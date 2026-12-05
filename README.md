@@ -10,7 +10,9 @@ AI夜勤は、個人開発の仕事を自然言語で受け取り、AIが計画�
 
 初回独立レビューは **CONDITIONAL GO** でした。F-01〜F-06 の全件解消を確認したレビューの判定は **GO** で、N-01 の軽微な文言修正を反映して要求ベースラインを確定しました。
 
-技術スパイク01では、Python から Claude Code を逐次起動し、Haiku 5.5 の構造化応答とモデル・使用量の証跡を取得しました。独立レビューは **GO** で、次工程は **PoC Phase 1 の設計**です。**Phase 1 の実行は C-1〜C-7 の充足が条件**です。既存プロジェクトでの無人運用は、OS レベルの隔離と実行前の課金防止が未確立のため、現時点では不可です。[検証報告書](docs/spikes/CLAUDE_CODE_INTERFACE.md)、[実行開始前条件](BACKLOG.md#phase-1-execution-conditions)
+技術スパイク01では、Python から Claude Code を逐次起動し、Haiku 5.5 の構造化応答とモデル・使用量の証跡を取得しました。独立レビューの判定は **GO** でした。[検証報告書](docs/spikes/CLAUDE_CODE_INTERFACE.md)
+
+Phase 1 の模擬実装は最終独立レビューで **GO** となり、ベースライン `milestone/poc-phase1-mock` を確定しました。次は管理者の承認を得て、D-09 の隔離環境を構築する工程です。Claude Code アダプターの実装開始は保留です。Haiku の実機実行には、残課題への対応と C-1〜C-7 の確認が必要です。[最終独立レビュー](docs/reviews/poc-phase1-mock-review-03.md)、[次工程](BACKLOG.md#phase-1-handoff)
 
 PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku で分解から検証・統合まで進め、成果物と実行証跡を得られるかを確認します。Phase 1 の成立を確認した後、Phase 2 で方式を比較します。
 
@@ -20,6 +22,7 @@ PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku
 | --- | --- |
 | [構想](docs/CONCEPT.md) | 開発背景、MM思想、クイック思考、運用の全体像 |
 | [要求仕様](docs/REQUIREMENTS.md) | 確定した要求ベースライン。要求IDと出典 |
+| [追加要求](docs/REQUIREMENTS_ADDENDUM.md) | 実行環境への依存を減らす ENV-01〜ENV-05 と出典 |
 | [設計判断](docs/DECISIONS.md) | 確定事項と理由、設計案、未検証の仮説、未決事項 |
 | [PoC計画](docs/POC_PLAN.md) | Phase 1 の実現性検証と Phase 2 の比較実験 |
 | [開発バックログ](BACKLOG.md) | AI夜勤自身の今後の開発課題 |
@@ -29,6 +32,7 @@ PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku
 | [確認レビュー](docs/reviews/initial-requirements-review-02.md) | Claude Code の確認レビュー結果全文。判定は GO |
 | [技術スパイク01](docs/spikes/CLAUDE_CODE_INTERFACE.md) | Claude Code の実測結果と Phase 1 への引き継ぎ |
 | [技術スパイク01の独立レビュー](docs/reviews/claude-code-interface-spike-review-01.md) | Phase 1 設計の判定は GO。実行開始前条件 C-1〜C-7 を提示 |
+| [Phase 1 模擬実装](docs/design/POC_PHASE1_MOCK.md) | 模擬実装の設計、確認結果、再現手順 |
 
 ## リポジトリとライセンス
 

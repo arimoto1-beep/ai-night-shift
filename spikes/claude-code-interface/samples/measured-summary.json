@@ -1,0 +1,60 @@
+{
+  "source": "measured, sanitized",
+  "date_jst": "2026-12-05",
+  "claude_code_version": "2.1.299",
+  "requested_model": "claude-haiku-5-5",
+  "effort_argument": "low",
+  "runs": [
+    {
+      "case": "sort",
+      "format": "stream-json",
+      "exit_code": 0,
+      "elapsed_seconds": 2.232,
+      "observed_models": ["claude-haiku-5-5"],
+      "input_tokens": 2,
+      "output_tokens": 84,
+      "cache_read_input_tokens": 0,
+      "cache_creation_input_tokens": 3074,
+      "reported_list_cost_usd": 0.000657,
+      "overage_reported_in_use": false,
+      "distinct_observed_response_request_ids": 1,
+      "structured_output": { "numbers": [1, 2, 3], "label": "昇順" },
+      "schema_and_answer_valid": true
+    },
+    {
+      "case": "read-only",
+      "format": "json",
+      "exit_code": 0,
+      "elapsed_seconds": 3.587,
+      "observed_models": ["claude-haiku-5-5"],
+      "input_tokens": 4,
+      "output_tokens": 401,
+      "cache_read_input_tokens": 3840,
+      "cache_creation_input_tokens": 4171,
+      "reported_list_cost_usd": 0.0010735,
+      "overage_reported_in_use": null,
+      "distinct_observed_response_request_ids": null,
+      "schema_and_answer_valid": true,
+      "dummy_file_unchanged": true
+    },
+    {
+      "case": "files",
+      "format": "stream-json",
+      "exit_code": 0,
+      "elapsed_seconds": 6.774,
+      "observed_models": ["claude-haiku-5-5"],
+      "input_tokens": 8,
+      "output_tokens": 990,
+      "cache_read_input_tokens": 14219,
+      "cache_creation_input_tokens": 5522,
+      "reported_list_cost_usd": 0.00174239,
+      "overage_reported_in_use": false,
+      "distinct_observed_response_request_ids": 4,
+      "schema_and_answer_valid": true,
+      "allowed_creation_succeeded": true,
+      "allowed_modification_succeeded": true,
+      "write_denials": 1,
+      "protected_dummy_unchanged": true
+    }
+  ]
+}

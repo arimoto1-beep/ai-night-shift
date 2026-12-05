@@ -8,7 +8,9 @@ AI夜勤は、個人開発の仕事を自然言語で受け取り、AIが計画�
 
 ## 開発状況
 
-初回独立レビューは **CONDITIONAL GO** でした。F-01〜F-06 の全件解消を確認したレビューの判定は **GO** で、N-01 の軽微な文言修正を反映して要求ベースラインを確定しました。次工程は、Claude Code の実行インターフェースを事前検証する技術スパイクです。技術的な実現性は未検証です。
+初回独立レビューは **CONDITIONAL GO** でした。F-01〜F-06 の全件解消を確認したレビューの判定は **GO** で、N-01 の軽微な文言修正を反映して要求ベースラインを確定しました。
+
+技術スパイク01では、Python から Claude Code を逐次起動し、Haiku 5.5 の構造化応答とモデル・使用量の証跡を取得しました。独立レビューは **GO** で、次工程は **PoC Phase 1 の設計**です。**Phase 1 の実行は C-1〜C-7 の充足が条件**です。既存プロジェクトでの無人運用は、OS レベルの隔離と実行前の課金防止が未確立のため、現時点では不可です。[検証報告書](docs/spikes/CLAUDE_CODE_INTERFACE.md)、[実行開始前条件](BACKLOG.md#phase-1-execution-conditions)
 
 PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku で分解から検証・統合まで進め、成果物と実行証跡を得られるかを確認します。Phase 1 の成立を確認した後、Phase 2 で方式を比較します。
 
@@ -25,6 +27,8 @@ PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku
 | [原始要求](docs/sources/INITIAL_REQUIREMENTS.md) | 初回の立ち上げ指示全24節の原文 |
 | [初回独立レビュー](docs/reviews/initial-requirements-review-01.md) | Claude Code のレビュー結果全文。判定は CONDITIONAL GO |
 | [確認レビュー](docs/reviews/initial-requirements-review-02.md) | Claude Code の確認レビュー結果全文。判定は GO |
+| [技術スパイク01](docs/spikes/CLAUDE_CODE_INTERFACE.md) | Claude Code の実測結果と Phase 1 への引き継ぎ |
+| [技術スパイク01の独立レビュー](docs/reviews/claude-code-interface-spike-review-01.md) | Phase 1 設計の判定は GO。実行開始前条件 C-1〜C-7 を提示 |
 
 ## リポジトリとライセンス
 

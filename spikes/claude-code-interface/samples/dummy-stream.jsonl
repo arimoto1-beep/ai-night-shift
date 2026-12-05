@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","model":"claude-haiku-5-5","source":"synthetic fixture"}
+{"type":"assistant","message":{"model":"claude-haiku-5-5","content":[{"type":"text","text":"昇順"}]}}
+{"type":"result","subtype":"success","is_error":false,"session_id":"dummy-session","stop_reason":"end_turn","num_turns":1,"structured_output":{"numbers":[1,2,3],"label":"昇順"},"usage":{"input_tokens":12,"output_tokens":8},"modelUsage":{"claude-haiku-5-5":{"inputTokens":12,"outputTokens":8}}}

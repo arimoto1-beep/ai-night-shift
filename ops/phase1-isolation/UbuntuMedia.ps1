@@ -34,7 +34,7 @@ if ($admin) {
 }
 $commonFile = [IO.File]::Open($commonPath, 'Open', 'Read', 'Read')
 try {
-    if ((Get-FileHash -InputStream $commonFile -Algorithm SHA256).Hash -cne 'E31B04B34EDD0E5328F0DED472E9E7B9A3587E42ED8EE5903693007689FE45F6') {
+    if ((Get-FileHash -InputStream $commonFile -Algorithm SHA256).Hash -cne '8B37AF5BDD69EC7284041926D5B9D3256A433CBCD953053FABC8CCA5997645F4') {
         throw 'Common.ps1 does not match the reviewed bytes.'
     }
     . $commonPath

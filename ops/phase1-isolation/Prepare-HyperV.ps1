@@ -9,9 +9,14 @@ param(
     [ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$VerifiedIsoSha256,
     [ValidateRange(24,128)][int]$SystemGiB = 32,
     [ValidateRange(4,32)][int]$WorkGiB = 8,
+    [guid]$RestartApprovalId,
     [switch]$Apply
 )
 $ErrorActionPreference = 'Stop'
+$hasApproval = $PSBoundParameters.ContainsKey('RestartApprovalId')
+if ($hasApproval -and ($Action -ne 'EnableHyperV' -or $RestartApprovalId -eq [guid]::Empty)) {
+    throw 'RestartApprovalId requires a nonempty ID and the EnableHyperV action.'
+}
 $commonPath = Join-Path $PSScriptRoot 'Common.ps1'
 $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -36,7 +41,7 @@ if ($admin) {
 }
 $commonFile = [IO.File]::Open($commonPath, 'Open', 'Read', 'Read')
 try {
-    if ((Get-FileHash -InputStream $commonFile -Algorithm SHA256).Hash -cne 'E31B04B34EDD0E5328F0DED472E9E7B9A3587E42ED8EE5903693007689FE45F6') {
+    if ((Get-FileHash -InputStream $commonFile -Algorithm SHA256).Hash -cne '8B37AF5BDD69EC7284041926D5B9D3256A433CBCD953053FABC8CCA5997645F4') {
         throw 'Common.ps1 does not match the reviewed bytes.'
     }
     . $commonPath
@@ -52,7 +57,7 @@ $cmdlets = @('Get-VM','Get-VMSwitch','New-VM','New-VHD','New-VMSwitch','Set-VMFi
 $available = @($cmdlets | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue })
 
 if ($Action -eq 'Inspect') {
-    $restart = Get-WindowsRestartReadiness
+    $restart = Get-WindowsRestartReadiness -IncludeFeatureState:$admin
     $version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $featureStatus = 'Unknown'
     try {
@@ -65,7 +70,10 @@ if ($Action -eq 'Inspect') {
     [pscustomobject]@{ Edition=$version.EditionID; Build=$version.CurrentBuildNumber; PowerShell=$PSVersionTable.PSVersion.ToString();
         Elevated=$admin; HyperVInstallState=$featureStatus; AvailableCmdlets=$available; VMCount=$vmCount; SwitchCount=$switchCount;
         CbsRebootPending=$restart.CbsRebootPending; WindowsUpdateRebootRequired=$restart.WindowsUpdateRebootRequired;
-        PendingFileRenameOperations=$restart.PendingFileRenameOperations; CFreeBytes=$restart.CFreeBytes }
+        WindowsUpdateApiRebootRequired=$restart.WindowsUpdateApiRebootRequired; WindowsUpdateInstallBusy=$restart.WindowsUpdateInstallBusy;
+        WindowsFeatureChangePending=$restart.WindowsFeatureChangePending; HyperVFeatureState=$restart.HyperVFeatureState;
+        PendingFileRenameOperations=$restart.PendingFileRenameOperations; FileReservations=$restart.FileReservations;
+        CFreeBytes=$restart.CFreeBytes }
     return
 }
 
@@ -84,6 +92,7 @@ $steps = @{
 }
 [pscustomobject]@{ Action=$Action; Changes=$steps[$Action]; VM=$Name; PrivateSwitch=$switchName; Root=$directory;
     IsoAcquisitionRoot=$acquisition; ProtectedMediaRoot=(Join-Path $parent 'media');
+    RestartApprovalId=$RestartApprovalId;
     SystemDiskGiB=$SystemGiB; WorkDiskGiB=$WorkGiB; Elevated=$admin; ApplyRequested=[bool]$Apply;
     HyperVCmdletsAvailable=($available.Count -eq $cmdlets.Count); AssetPathExists=(Test-Path -LiteralPath $directory) }
 if ($Action -ne 'VerifyVm' -and !$Apply) { return }
@@ -94,17 +103,24 @@ Assert-IsolationStoragePair $acquisition $parent
 Assert-ProtectedIsolationPath $parent -Confidential
 $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($parent))
 if ($Action -eq 'EnableHyperV') {
-    Assert-WindowsRestartReady (Get-WindowsRestartReadiness)
+    $approval = $null
+    if ($hasApproval) { $approval = Read-HyperVRestartApproval $PSScriptRoot $RestartApprovalId }
+    $readiness = Get-WindowsRestartReadiness -IncludeFeatureState
+    Assert-WindowsRestartReady $readiness $approval
     $log = Join-Path $parent ('hyperv-' + [guid]::NewGuid().ToString('N') + '.jsonl')
-    Write-IsolationEvent $log 'hyperv' 'started' @{ feature=$feature; noRestart=$true }
+    Write-IsolationEvent $log 'hyperv' 'started' @{ feature=$feature; noRestart=$true; restart_approval_id=$RestartApprovalId }
     try {
-        $state = Get-WindowsOptionalFeature -Online -FeatureName $feature
-        if ($state.State -eq 'Enabled') {
+        if ($readiness.HyperVFeatureState -eq 'Enabled') {
             Write-IsolationEvent $log 'hyperv' 'already-enabled'
             return
         }
-        if ($state.State -match 'Pending') { throw 'A pending Windows feature change must be resolved first.' }
-        Assert-WindowsRestartReady (Get-WindowsRestartReadiness)
+        if ($hasApproval) { $approval = Read-HyperVRestartApproval $PSScriptRoot $RestartApprovalId -Consume }
+        $readiness = Get-WindowsRestartReadiness -IncludeFeatureState
+        Assert-WindowsRestartReady $readiness $approval
+        if ($readiness.HyperVFeatureState -eq 'Enabled') {
+            Write-IsolationEvent $log 'hyperv' 'already-enabled'
+            return
+        }
         $outcome = Enable-WindowsOptionalFeature -Online -FeatureName $feature -All -NoRestart
         Write-IsolationEvent $log 'hyperv' 'completed' @{ restartNeeded=[bool]$outcome.RestartNeeded }
         $outcome

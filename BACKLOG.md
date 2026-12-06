@@ -69,11 +69,11 @@ Claude Code の実行インターフェースの初回検証を確定した。�
 
 Docker検査環境の技術スパイクは終了。Hyper-Vの2VMを基準案とし、両構成で共通するClaude Code用VMを先行する。Docker案の再評価はPython検査環境の構築工程で行う。[スパイク報告と証跡](spikes/docker-checker-isolation/README.md)、[Docker採用前の必須課題](#docker-checker-adoption)
 
-構築準備の最終独立レビューはP-1〜P-4解消、**条件付きGO**。構築準備資産とDocker技術スパイクの記録は `milestone/poc-phase1-isolation-preparation` を基準とする。Hyper-V有効化は、R-1の管理者実行環境の確認と、R-2の削除予約の解消まで保留する。 [構築準備と実行前レビュー](docs/design/POC_PHASE1_ISOLATION_PREPARATION.md#claude-vm-preexecution-review) [指摘対応と対象ハッシュ](docs/reviews/poc-phase1-claude-vm-preparation-review-01.md)
+構築準備とDocker技術スパイクの記録は `milestone/poc-phase1-isolation-preparation` が基準。R-2の個別承認機能は独立試験136件合格、確認事項11項目充足、重大・中程度の指摘なしで確定し、`milestone/poc-phase1-restart-approval` を基準とする。実機のHyper-V有効化は、管理者によるR-1・R-2と既存環境の確認、個別の有効化承認まで保留する。 [R-2の独立レビュー結果](docs/reviews/poc-phase1-claude-vm-preparation-review-01.md#restart-approval-review) [管理者用コマンド](docs/design/POC_PHASE1_ISOLATION_PREPARATION.md#hyperv-host-handoff)
 
 | 順序 | 人間が実施・承認すること | AIに任せられる作業と次の条件 |
 | --- | --- | --- |
-| 1. Hyper-V有効化と再起動 | Windows Updateの再起動は実施済み。管理者はR-1・R-2の解消を確認し、Hyper-V有効化と再起動をそれぞれ承認する。 | `Inspect` で再起動待ち3項目と空き容量を確認する。再起動待ちの残存・判定不能時は有効化を保留する。 |
+| 1. Hyper-V有効化と再起動 | 管理者がR-1・R-2と既存環境を確認する。予約が残る場合の承認候補は調査済みのGaming Servicesの削除予約1件。承認ファイルの作成、有効化、再起動をそれぞれ判断する。 | `Inspect` で再起動待ち、更新の進行、関連機能、予約一覧と空き容量を確認する。予約の追加や状態変化は再調査する。 |
 | 2. Claude Code用VMの構築 | 管理者がVM、専用実行アカウント、通信範囲、証跡保存先を承認する。 | 承認構成の雛形とダミーデータを準備する。 |
 | 3. I-01・I-02のダミー検証 | 管理者が許可先、管理権限の委任、試験VMを承認する。 | プロキシ・直接通信の拒否、VM操作の権限と登録対象、異常停止を検証し、証跡を残す。 |
 | 4. I-04〜I-06の該当部分を確認 | 管理者が保護領域と回収・保存範囲を確認する。 | チェックポイント・認証領域・ツール権限・ログ・成果物回収について、Claude用VMで確認可能な範囲をダミーで検証する。 |
@@ -88,7 +88,7 @@ Docker検査環境の技術スパイクは終了。Hyper-Vの2VMを基準案と�
 #### Claude Code用VMの後続工程の開始条件
 
 - [ ] **R-1 管理者実行環境の保護**。既存の承認済み管理者アカウントで、モジュール探索先をシステム領域に限定したセッションを準備し、保護コピーのSHA-256と使用コマンドの出所を確認する。 [管理者用実行環境](docs/design/POC_PHASE1_ISOLATION_PREPARATION.md#admin-powershell)
-- [ ] **R-2 再起動待ちの解消**。CBS・Windows Updateの待ちは解消し、削除予約7件が残存。管理者の判断を待ち、再確認で待ちがすべて解消するまでHyper-V有効化を保留する。 [読み取り専用の再確認](docs/reviews/poc-phase1-claude-vm-preparation-review-01.md#restart-readiness)
+- [ ] **R-2 再起動待ちと個別承認の実機確認**。更新や関連機能の状態、再起動待ち、コンポーネントの健全性を確認する。任意のプレビュー更新 `KB5132057` の失敗履歴のみで保留にはしない。今回は予約が空か、調査済みのGaming Servicesの削除予約1件について今回限りの管理者承認があることを確認する。予約の追加や対象の状態変化は再調査する。 [停止条件と承認手順](docs/design/POC_PHASE1_ISOLATION_PREPARATION.md#restart-approval)
 - [ ] **L-1 必要なソフトウェアの取得経路**。ISO・ゲストの必要パッケージ・Claude Codeの取得や持ち込みを始める前に、公式または承認済みの取得元、版・署名の検証、オフライン時の持ち込み手順を確認する。
 - [ ] **L-2 通信規則の読み込み失敗時の遮断**。I-01のゲスト通信試験・外向き通信の開始前に、起動時や再読込時に規則適用に失敗しても通信を許可しないことと、その判定証跡を確認する。
 - [ ] **L-3 Claude Code管理設定の正式仕様と実効性**。管理設定を本適用する前に対象版の公式仕様と優先順位を確認する。公式認証・実呼び出しの前に、候補設定の実効性を承認済みのダミーで確認する。
@@ -98,6 +98,16 @@ Docker検査環境の技術スパイクは終了。Hyper-Vの2VMを基準案と�
 - [ ] **ISO署名検証の実行経路（軽微な指摘）**。署名検証を始める前に `gpgv.exe` と依存DLLの出所、実行ディレクトリ、カレントディレクトリ、`PATH` の保護を確認する。 [ISO取得・再検証手順](docs/design/POC_PHASE1_ISOLATION_PREPARATION.md#構築手順)
 - [ ] **独立レビュー原文の保全**。全文の入手後、他の軽微な指摘があれば内容と対応時期をバックログへ追記する。 [レビュー記録](docs/reviews/poc-phase1-claude-vm-preparation-review-01.md)
 - [ ] **将来改善候補**。先行VMの初回構築と復旧の実績が得られた後に、手順と証跡取得の省力化を再評価する。今回の構築開始条件には含めない。
+
+<a id="restart-approval-review-followups"></a>
+
+#### 個別承認の独立レビュー残存指摘
+
+1. [ ] **除外リストと8.3形式**。短縮名では除外対象のパスを識別できない場合があり、除外リストだけでは中核ファイルのすべてを覆えない。一般化の際に短縮名の拒否、WindowsディレクトリのOS APIによる取得、アプリ由来の許可リスト方式を検討する。今回の承認候補は、実機で調査済みのGaming Servicesの削除予約1件に限る。
+2. [ ] **自動試験の追加**。未対応の承認バージョン、未来の日時、UTC以外のオフセットを含む日時の拒否を確認する。承認を使用済みにしてから予約を再取得・照合する順序はコードレビューで確認済み。モックによる自動試験を検討する。
+3. [ ] **CBS判定の範囲**。`RebootInProgress` と `PackagesPending` も考慮するか検討する。レビューでは、前版からの範囲であり、DISM側の待ち判定もあるため実際の危険は小さいと評価した。
+4. [ ] **承認対象の親フォルダーの実効アクセス**。一般ユーザーが親フォルダーに書き込みや置換をできないことを確認する手順を反映済み。承認の前にGaming Services候補の実機の結果を記録する。 [親フォルダーの確認手順](docs/design/POC_PHASE1_ISOLATION_PREPARATION.md#hyperv-host-handoff)
+5. [ ] **任意の改善**。承認のオブジェクト型検査を厳密にするか、Hyper-Vが既に有効な場合に未使用で残る承認をどう扱うかを検討する。文字化け対策として、Windows PowerShell 5.1の日本語入り承認例は管理者セッションへの対話入力と明記した。
 
 <a id="docker-checker-adoption"></a>
 

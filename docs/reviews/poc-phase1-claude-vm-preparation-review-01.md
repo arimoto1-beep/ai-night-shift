@@ -46,7 +46,30 @@ Git差分は作業開始時の3ファイルと修正後の3ファイルを `git 
 
 削除予約の内訳は Gaming Services のシステム領域にある旧DLL系ファイル1件、Edgeの一時領域にある旧実行ファイル1件とディレクトリ2件、Copilotの一時領域にある旧実行ファイル1件とディレクトリ2件。製品の更新・後処理に関連する可能性がある。再起動で削除できなかったか、起動後に更新側が登録したか、ファイル使用中だったかは未確認。Hyper-Vの有効化は保留し、管理者の判断を待つ。複数回の再起動後も残る場合は、各製品の更新・インストーラーログと予約の変化を照合し、公式の更新完了・修復手順の要否を報告する。予約の削除・書き換え・停止判定の無効化は行わない。
 
-## 確認結果と公開対象
+<a id="restart-approval-review"></a>
+
+## R-2個別承認の独立レビュー確定
+
+2026-12-06。人間から受領した独立レビュー結果により、個別承認機能を確定した。独立試験136件はすべて合格し、確認事項11項目はすべて充足。重大・中程度の指摘はなく、追加のコード修正は行わない。実機の個別承認、有効化、再起動はそれぞれ別途判断する。
+
+判定の要約と、レビュー原文のうち残存指摘1〜5の抜粋を人間から受領した。原文全文は未入手で、全文の非公開保存と照合は未実施。公開版には確認できた内容の要約を記録し、原文の転載やユーザー固有のパスは含めていない。差分レビューへ提出した3ファイルの完全なSHA-256を、現行ファイルの実バイトと照合し、全件の一致を確認した。
+
+| ファイル | レビュー済みSHA-256 |
+| --- | --- |
+| `Common.ps1` | `8B37AF5BDD69EC7284041926D5B9D3256A433CBCD953053FABC8CCA5997645F4` |
+| `Prepare-HyperV.ps1` | `EBEAE86BEA73D135F7BEDF87F24865FE93EA6F34222053F6B6312E671986D54B` |
+| `UbuntuMedia.ps1` | `BBA1F997B30CA308907505C89F16F504249D3FE8A529AF49492E76EE564DE51A` |
+
+- **変更根拠**。Windowsのファイル予約は起動時の移動・削除を表す。Hyper-Vの公式手順では予約一覧が空であることを事前要件としていないため、Windowsの更新・機能変更・再起動要求と、由来を調べたアプリの削除予約を区別する。 [ファイル予約の意味](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw#remarks) [Hyper-Vの導入手順](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/get-started/install-hyper-v#enable-hyper-v)
+- **主な確認対象**。予約値2つの型、順序、移動先を含む完全一致、判定不能の停止、必須フラグへの例外不可、承認JSONの範囲、保護領域と実効権限、同一ディレクトリ内での使用済みへの改名、改名後の実行直前再取得、別操作への流用拒否、`-NoRestart`、両エントリーによる共通ファイルのハッシュ照合。 [判定と承認検査](../../ops/phase1-isolation/Common.ps1) [有効化の入口](../../ops/phase1-isolation/Prepare-HyperV.ps1) [試験](../../ops/phase1-isolation/tests/test_preflight.ps1)
+- **ベースライン確定時の再検証**。既存92件と追加44件の計136件が合格。内訳はコア56件、CLIの技術スパイク7件、ダミー通信3件、PowerShell 70件。PowerShellは非昇格で実行し、改名と再利用拒否は一時領域のダミー承認で検証した。PowerShell 4ファイルと手順書のコマンド例12件は構文エラー0件。Markdown 29ファイルの内部リンク373件を確認した。公開差分に機密情報・ユーザー固有のパスがないことを点検し、AI夜勤コア、模擬実装、タスク契約は `milestone/poc-phase1-mock` との差分0件。本番の保護領域、有効化時の管理者実行、再起動後の動作は未検証。
+- **残存指摘**。5件とも軽微。今回のコードは変更せず、将来の一般化で除外リストの不足と8.3形式の短縮名を扱う。指摘4は、今回の承認前に対象ファイルの親フォルダーの実効アクセスを確認する手順に反映した。 [残存指摘1〜5](../../BACKLOG.md#restart-approval-review-followups)
+- **Gaming Servicesの候補**。再起動後、前回7件のうち `PendingFileRenameOperations` に送信元 `*1\??\C:\Windows\System32\gamingservicesproxy_17.dll.0`、移動先が空文字の削除1件が残った。12月5日17:03:10（JST）のWindows Update ID 19とAppX ID 478で `39.119.25001.0` の更新成功を確認した。予約対象、末尾に `.0` のないDLL、現行パッケージ内の `gamingservicesproxy.dll` のSHA-256はすべて `780D8ED1E659C7745BAF3C857BDA8655F9D8C44614D0C7C52C36A2A994A927C9`。AppX ID 471のアクセス拒否は旧パッケージ内の別ファイルに対するもの。対象DLLの起動時削除や再登録の記録は確認できず、Hyper-Vの機能変更との直接の関連を示す証拠は得られていない。今回の作業で承認ファイルは作成していない。
+- **更新状況**。12月6日17:33と17:53（JST）にWindows Updateのプレビュー更新 `KB5132057` が `0x800F081F` で失敗した。試験中、一度CBSの再起動待ちが検出された。18:16（JST）の読み取り専用確認ではCBS・Windows Updateの再起動要求およびWUAのインストール中はいずれも偽で、Gaming Servicesの予約は1件。状態が変動したため、有効化直前に保護領域の `Inspect` と Windows Update 画面を再確認する。WUAのインストール中判定の範囲はインストールとアンインストール。 [WUAの判定範囲](https://learn.microsoft.com/en-us/windows/win32/api/wuapi/nf-wuapi-iupdateinstaller-get_isbusy)
+- **プレビュー更新の扱い**。Microsoft Q&Aにも `KB5132057` の `0x800F081F` が複数報告されている。この端末の破損の有無は実機の診断結果で判断する。今回の方針は、任意のプレビュー更新の強制インストールやWindows Updateの修復を行わず、有効化前の更新進行・再起動待ち・コンポーネント健全性の確認をそれぞれ維持すること。実機のコンポーネントストア診断は未実施。 [KBの公開情報](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/11/kb5132057-windows-11-25h2-26h2-update) [Q&Aの報告1](https://learn.microsoft.com/en-us/answers/questions/6081719/how-to-fix-2026-11-preview-update-kb5132057-26300) [Q&Aの報告2](https://learn.microsoft.com/en-us/answers/questions/6088872/trying-to-download-and-install-2026-11-preview-upd)
+- **開始条件**。保護コピーの現地確認、R-1・R-2、コンポーネントの健全性、空き容量、既存環境への影響を管理者が確認する。今回の承認候補は調査済みのGaming Servicesの削除予約1件。予約の追加や対象ファイル、パッケージ、予約内容の変化があれば再調査する。承認ファイルの作成、有効化、再起動の各段階で人間が判断する。 [構築順序と開始条件](../../BACKLOG.md#claude-vm-next-gates) [管理者用コマンド](../design/POC_PHASE1_ISOLATION_PREPARATION.md#hyperv-host-handoff)
+
+## 構築準備ベースラインの確認結果と公開対象
 
 - 確定時の回帰試験は92件合格。内訳はコア56件、Claude Codeインターフェースの技術スパイク7件、ダミー通信設定3件、PowerShell 26件。PowerShellの回帰試験はGit作業ツリー外の一時領域を使い、非昇格で実施した。PowerShell 4ファイルの構文エラーは0件。ゲストのシェルスクリプトは `bash -n` を通過した。 [PowerShellの回帰試験](../../ops/phase1-isolation/tests/test_preflight.ps1)
 - 保護領域の本番ACLと実効アクセス、保護ISOの再検証、Hyper-Vの有効化・復旧・再起動後の既存環境は未検証。`gpgv` 本体と依存DLLの探索経路の保護を、ISO署名検証を始める前の確認事項として登録した。 [後続工程の開始条件](../../BACKLOG.md#claude-vm-next-gates)

@@ -128,14 +128,82 @@ function Assert-ProtectedIsolationPath {
     }
 }
 
+function ConvertTo-WindowsFileReservations {
+    param([string]$RegistryValue, [string[]]$Values)
+    if ($Values.Count % 2) { throw 'The Windows file reservation list has an incomplete pair.' }
+    for ($i = 0; $i -lt $Values.Count; $i += 2) {
+        $source = $Values[$i]
+        $destination = $Values[$i + 1]
+        if ([string]::IsNullOrWhiteSpace($source)) { throw 'The Windows file reservation has no source.' }
+        # Preserve the raw pair and its position. Only recognized local paths are eligible for approval.
+        $path = $source -creplace '^(?:\*1)?\\\?\?\\', ''
+        if ($path -notmatch '\A[A-Za-z]:\\[^\\]+(?:\\[^\\]+)*\z' -or
+            $path.Substring(3) -match '[:<>"|?*/\x00-\x1f]|[. ](?:\\|$)') { $path = $null }
+        [pscustomobject]@{ RegistryValue=$RegistryValue; Source=$source; Destination=$destination; Path=$path;
+            Operation=$(if ($destination -ceq '') { 'Delete' } else { 'Rename' }) }
+    }
+}
+
+function Get-WindowsFileReservations {
+    param([Microsoft.Win32.RegistryKey]$Machine)
+    $session = $Machine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager', $false)
+    if (!$session) { throw 'Cannot read the Windows Session Manager key.' }
+    try {
+        $names = $session.GetValueNames()
+        foreach ($name in 'PendingFileRenameOperations','PendingFileRenameOperations2') {
+            if ($name -notin $names) { continue }
+            if ($session.GetValueKind($name) -ne [Microsoft.Win32.RegistryValueKind]::MultiString) {
+                throw 'Unexpected registry type for the Windows file reservation list.'
+            }
+            $values = $session.GetValue($name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            if ($values -isnot [string[]]) { throw 'Cannot read the Windows file reservation list.' }
+            ConvertTo-WindowsFileReservations $name $values
+        }
+    } finally { $session.Dispose() }
+}
+
+function Get-HyperVFeatureReadiness {
+    $features = @(Get-WindowsOptionalFeature -Online -ErrorAction Stop | Where-Object {
+        $_.FeatureName -like 'Microsoft-Hyper-V*' -or $_.FeatureName -in
+            'VirtualMachinePlatform','HypervisorPlatform','Microsoft-Windows-Subsystem-Linux','Containers','Containers-DisposableClientVM'
+    })
+    $target = @($features | Where-Object FeatureName -EQ 'Microsoft-Hyper-V-All')
+    if ($target.Count -ne 1) { throw 'Cannot identify the Hyper-V feature state.' }
+    $pending = $false
+    foreach ($feature in $features) {
+        if ([string]$feature.State -in 'EnablePending','DisablePending','InstallPending','UninstallPending') {
+            $pending = $true
+        } elseif ([string]$feature.State -notin 'Enabled','Disabled','DisabledWithPayloadRemoved','Removed') {
+            throw 'Cannot identify a related Windows feature state.'
+        }
+    }
+    [pscustomobject]@{ TargetState=[string]$target[0].State; Pending=$pending }
+}
+
 function Get-WindowsRestartReadiness {
-    $result = [ordered]@{ CbsRebootPending=$null; WindowsUpdateRebootRequired=$null;
-        PendingFileRenameOperations=$null; CFreeBytes=$null }
-    $keys = [ordered]@{
+    param([switch]$IncludeFeatureState)
+    $result = [ordered]@{ CbsRebootPending=$null; WindowsUpdateRebootRequired=$null; WindowsUpdateApiRebootRequired=$null;
+        WindowsUpdateInstallBusy=$null; WindowsFeatureChangePending=$null; HyperVFeatureState=$null;
+        PendingFileRenameOperations=$null; FileReservations=$null; CFreeBytes=$null }
+    $keys = @{
         CbsRebootPending='SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
         WindowsUpdateRebootRequired='SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
-        PendingFileRenameOperations='SYSTEM\CurrentControlSet\Control\Session Manager'
     }
+    if ($IncludeFeatureState) {
+        try {
+            $feature = Get-HyperVFeatureReadiness
+            $result.WindowsFeatureChangePending = $feature.Pending
+            $result.HyperVFeatureState = $feature.TargetState
+        } catch { }
+    }
+    try { $result.WindowsUpdateApiRebootRequired = (New-Object -ComObject Microsoft.Update.SystemInfo -ErrorAction Stop).RebootRequired } catch { }
+    try {
+        $session = New-Object -ComObject Microsoft.Update.Session -ErrorAction Stop
+        $result.WindowsUpdateInstallBusy = $session.CreateUpdateInstaller().IsBusy
+    } catch { }
+    try {
+        $result.CFreeBytes = [IO.DriveInfo]::new('C:\').AvailableFreeSpace
+    } catch { }
     try {
         $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
         try {
@@ -143,36 +211,110 @@ function Get-WindowsRestartReadiness {
                 $entry = $null
                 try {
                     $entry = $machine.OpenSubKey($keys[$name], $false)
-                    if ($name -eq 'PendingFileRenameOperations') {
-                        if ($entry) {
-                            $values = $entry.GetValue($name)
-                            if ($null -eq $values -or $values -is [string[]]) {
-                                $result[$name] = @($values | Where-Object { $_ }).Count -gt 0
-                            }
-                        }
-                    } else {
-                        $result[$name] = $null -ne $entry
-                    }
+                    $result[$name] = $null -ne $entry
                 } catch { }
                 finally { if ($entry) { $entry.Dispose() } }
             }
+            try {
+                $result.FileReservations = @(Get-WindowsFileReservations $machine)
+                $result.PendingFileRenameOperations = $result.FileReservations.Count -gt 0
+            } catch { }
         } finally { $machine.Dispose() }
-    } catch { }
-    try {
-        $result.CFreeBytes = [IO.DriveInfo]::new('C:\').AvailableFreeSpace
     } catch { }
     return [pscustomobject]$result
 }
 
 function Assert-WindowsRestartReady {
-    param([psobject]$Readiness)
-    foreach ($name in 'CbsRebootPending','WindowsUpdateRebootRequired','PendingFileRenameOperations') {
+    param([psobject]$Readiness, [psobject]$Approval)
+    foreach ($name in 'CbsRebootPending','WindowsUpdateRebootRequired','WindowsUpdateApiRebootRequired',
+        'PendingFileRenameOperations','WindowsUpdateInstallBusy','WindowsFeatureChangePending') {
         if ($Readiness.$name -isnot [bool]) { throw "Cannot verify Windows restart status: $name." }
-        if ($Readiness.$name) { throw "Windows restart is pending: $name. Complete it separately and run Inspect again." }
+        if ($Readiness.$name -and $name -ne 'PendingFileRenameOperations') {
+            throw "Windows restart is pending or servicing is active: $name. Run Inspect again after it completes."
+        }
     }
     if ($null -eq $Readiness.CFreeBytes -or $Readiness.CFreeBytes -le 0) {
         throw 'C: free space is unavailable or exhausted.'
     }
+    $reservations = $Readiness.FileReservations
+    if ($reservations -isnot [array] -or ($reservations.Count -gt 0) -ne $Readiness.PendingFileRenameOperations) {
+        throw 'Cannot verify the Windows file reservation list.'
+    }
+    if ($null -eq $Approval) {
+        if ($reservations.Count) { throw 'Windows restart is pending: PendingFileRenameOperations. An individual approval is required.' }
+        return
+    }
+    if ($reservations.Count -ne $Approval.Reservations.Count) { throw 'The Windows file reservation list changed after approval.' }
+    for ($i = 0; $i -lt $reservations.Count; $i++) {
+        $current = $reservations[$i]
+        $approved = $Approval.Reservations[$i]
+        foreach ($field in 'RegistryValue','Source','Destination','Path','Operation') {
+            if (![string]::Equals($current.$field, $approved.$field, [StringComparison]::Ordinal)) {
+                throw 'The Windows file reservation list changed after approval.'
+            }
+        }
+    }
+}
+
+function Assert-HyperVRestartApproval {
+    param([psobject]$Approval, [guid]$Id, [datetime]$BootTimeUtc)
+    $approvedAt = [datetime]::MinValue
+    if ($null -eq $Approval -or $Approval -isnot [pscustomobject] -or
+        $Approval.Version -isnot [int] -or $Approval.Version -ne 1 -or
+        $Approval.Id -isnot [string] -or $Approval.Id -cne $Id.ToString('D') -or
+        $Approval.Action -isnot [string] -or $Approval.Action -cne 'EnableHyperV' -or
+        $Approval.Feature -isnot [string] -or $Approval.Feature -cne 'Microsoft-Hyper-V-All' -or
+        $Approval.ApprovedAtUtc -isnot [string] -or
+        ![datetime]::TryParseExact($Approval.ApprovedAtUtc, 'o', [Globalization.CultureInfo]::InvariantCulture,
+            [Globalization.DateTimeStyles]::RoundtripKind, [ref]$approvedAt) -or
+        $approvedAt.Kind -ne [DateTimeKind]::Utc -or $approvedAt -lt $BootTimeUtc -or $approvedAt -gt [datetime]::UtcNow -or
+        $Approval.Reservations -isnot [array] -or !$Approval.Reservations.Count) {
+        throw 'Invalid Hyper-V restart approval for this operation and boot.'
+    }
+    foreach ($entry in $Approval.Reservations) {
+        if ($entry -isnot [pscustomobject] -or $entry.RegistryValue -isnot [string] -or
+            $entry.RegistryValue -cnotin 'PendingFileRenameOperations','PendingFileRenameOperations2' -or
+            $entry.Source -isnot [string] -or $entry.Destination -isnot [string] -or $entry.Destination -cne '' -or
+            $entry.Path -isnot [string] -or $entry.Operation -isnot [string] -or $entry.Operation -cne 'Delete' -or
+            $entry.Application -isnot [string] -or [string]::IsNullOrWhiteSpace($entry.Application) -or
+            $entry.PlatformImpact -isnot [bool] -or $entry.PlatformImpact -or
+            $entry.Evidence -isnot [string] -or [string]::IsNullOrWhiteSpace($entry.Evidence)) {
+            throw 'Approval requires an investigated application deletion with no platform impact.'
+        }
+        $parsed = ConvertTo-WindowsFileReservations $entry.RegistryValue @($entry.Source,$entry.Destination)
+        if (!$parsed.Path -or ![string]::Equals($parsed.Path, $entry.Path, [StringComparison]::Ordinal)) {
+            throw 'The approved deletion path could not be verified.'
+        }
+        if ((Test-PathBelow $parsed.Path $env:SystemRoot) -and
+            $parsed.Path.Substring($env:SystemRoot.TrimEnd('\').Length + 1) -match
+            '\A(?:WinSxS|servicing|SoftwareDistribution|Boot|System32\\(?:drivers|DriverStore|config))(?:\\|$)') {
+            throw 'A Windows servicing or platform file reservation cannot be approved.'
+        }
+    }
+}
+
+function Read-HyperVRestartApproval {
+    param([string]$ProtectedRoot, [guid]$Id, [switch]$Consume)
+    $folder = Join-Path $ProtectedRoot 'restart-approvals'
+    $baseName = $Id.ToString('D')
+    $file = Join-Path $folder "$baseName.json"
+    $used = Join-Path $folder "$baseName.used.json"
+    Assert-ProtectedIsolationPath $folder -Confidential
+    if (Test-Path -LiteralPath $used -ErrorAction Stop) { throw 'This Hyper-V restart approval has already been used.' }
+    Assert-ProtectedIsolationPath $file -Confidential
+    $bootTime = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).LastBootUpTime
+    if ($bootTime -isnot [datetime]) { throw 'Cannot verify the current Windows boot for approval.' }
+    if ($Consume) {
+        # A same-directory, no-replace move claims a single attempt, even across processes.
+        [IO.File]::Move($file, $used)
+        $file = $used
+        Assert-ProtectedIsolationPath $file -Confidential
+    }
+    $json = [IO.File]::ReadAllText($file)
+    if (!$json.TrimStart().StartsWith('{', [StringComparison]::Ordinal)) { throw 'Invalid restart approval document.' }
+    $approval = ConvertFrom-Json -InputObject $json -ErrorAction Stop
+    Assert-HyperVRestartApproval $approval $Id $bootTime.ToUniversalTime()
+    return $approval
 }
 
 function Assert-NewLabAssets {

@@ -12,7 +12,7 @@ AI夜勤は、個人開発の仕事を自然言語で受け取り、AIが計画�
 
 技術スパイク01では、Python から Claude Code を逐次起動し、Haiku 5.5 の構造化応答とモデル・使用量の証跡を取得しました。独立レビューの判定は **GO** でした。[検証報告書](docs/spikes/CLAUDE_CODE_INTERFACE.md)
 
-Phase 1 の模擬実装は最終独立レビューで **GO** となり、ベースライン `milestone/poc-phase1-mock` を確定しました。次は管理者の承認を得て、D-09 の隔離環境を構築する工程です。Claude Code アダプターの実装開始は保留です。Haiku の実機実行には、残課題への対応と C-1〜C-7 の確認が必要です。[最終独立レビュー](docs/reviews/poc-phase1-mock-review-03.md)、[次工程](BACKLOG.md#phase-1-handoff)
+Phase 1 の模擬実装は最終独立レビューで **GO** となり、ベースライン `milestone/poc-phase1-mock` を確定しました。隔離環境の構築準備は **条件付きGO** となり、`milestone/poc-phase1-isolation-preparation` で記録しました。Hyper-V の有効化は、管理者の実行環境の保護と再起動待ちの解消を確認するまで保留です。Claude Code アダプターの実装開始は保留です。Haiku の実機実行には、残課題への対応と C-1〜C-7 の確認が必要です。 [構築準備](docs/design/POC_PHASE1_ISOLATION_PREPARATION.md) [次工程](BACKLOG.md#phase-1-handoff)
 
 PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku で分解から検証・統合まで進め、成果物と実行証跡を得られるかを確認します。Phase 1 の成立を確認した後、Phase 2 で方式を比較します。
 

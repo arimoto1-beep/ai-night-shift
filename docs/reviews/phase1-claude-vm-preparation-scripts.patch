@@ -1,0 +1,428 @@
+diff --git a/ops/phase1-isolation/Common.ps1 b/ops/phase1-isolation/Common.ps1
+index d76b1d5..6a5e44a 100644
+--- a/ops/phase1-isolation/Common.ps1
++++ b/ops/phase1-isolation/Common.ps1
+@@ -2,16 +2,13 @@ Set-StrictMode -Version Latest
+ 
+ function Get-IsolationPath {
+     param([Parameter(Mandatory)][string]$Path)
+-    if ($Path -notmatch '\A[A-Za-z]:\\[^\\/]') { throw 'Use an absolute path on a local drive.' }
++    if ($Path -notmatch '\A[A-Za-z]:\\[^\\/]' -or $Path.Contains('/')) {
++        throw 'Use an absolute path on a local drive with Windows separators.'
++    }
+     if ($Path.Substring(3) -match '[:<>"|?*\[\]\x00-\x1f]|(^|[\\/])\.{1,2}([\\/]|$)|[. ]([\\/]|$)') {
+         throw 'The path contains an ambiguous Windows component.'
+     }
+     $full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+-    $checkout = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..')).TrimEnd('\')
+-    $compare = [StringComparison]::OrdinalIgnoreCase
+-    if ($full.Equals($checkout, $compare) -or $full.StartsWith($checkout + '\', $compare)) {
+-        throw 'Choose a location outside this checkout.'
+-    }
+     $cursor = $full
+     while ($cursor) {
+         $entry = $null
+@@ -26,6 +23,158 @@ function Get-IsolationPath {
+     return $full
+ }
+ 
++function Test-PathBelow {
++    param([string]$Path, [string]$Root)
++    return $Path.StartsWith($Root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
++}
++
++function Get-LocalVolumeTarget {
++    param([string]$Root)
++    if (!('AiNightShift.StorageVolume' -as [type])) {
++        Add-Type -Name StorageVolume -Namespace AiNightShift -MemberDefinition @'
++[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
++public static extern uint QueryDosDevice(string name, System.Text.StringBuilder target, int size);
++'@
++    }
++    $buffer = [Text.StringBuilder]::new(4096)
++    $length = [AiNightShift.StorageVolume]::QueryDosDevice($Root.TrimEnd('\'), $buffer, $buffer.Capacity)
++    $target = $buffer.ToString().Split([char]0)[0]
++    if (!$length -or $target -notmatch '\A\\Device\\HarddiskVolume[0-9]+\z') {
++        throw 'The path uses a drive alias or the local volume mapping could not be verified.'
++    }
++    return $target
++}
++
++function Get-ExistingIsolationPath {
++    param([string]$Path)
++    $full = Get-IsolationPath $Path
++    $root = [IO.Path]::GetPathRoot($full)
++    $drive = [IO.DriveInfo]::new($root)
++    if ($drive.DriveType -ne [IO.DriveType]::Fixed -or $drive.DriveFormat -ne 'NTFS') {
++        throw 'Isolation paths require a fixed local NTFS volume.'
++    }
++    $null = Get-LocalVolumeTarget $root
++    # Directory enumeration returns the long name even when a filter matched an 8.3 alias.
++    $parent = $root
++    foreach ($name in ($full.Substring($root.Length) -split '\\')) {
++        $entries = @(Get-ChildItem -LiteralPath $parent -Filter $name -Force -ErrorAction Stop |
++            Where-Object { $_.Name -ieq $name })
++        if ($entries.Count -ne 1 -or ($entries[0].Attributes -band [IO.FileAttributes]::ReparsePoint)) {
++            throw 'The isolation path is missing, aliased, or uses a reparse point.'
++        }
++        $parent = $entries[0].FullName
++    }
++    return $parent
++}
++
++function Assert-IsolationStoragePair {
++    param([string]$AcquisitionRoot, [string]$StorageRoot)
++    $acquisition = Get-ExistingIsolationPath $AcquisitionRoot
++    $storage = Get-ExistingIsolationPath $StorageRoot
++    $acquisitionVolume = Get-LocalVolumeTarget ([IO.Path]::GetPathRoot($acquisition))
++    $storageVolume = Get-LocalVolumeTarget ([IO.Path]::GetPathRoot($storage))
++    $acquisitionLocation = $acquisitionVolume + $acquisition.Substring(2)
++    $storageLocation = $storageVolume + $storage.Substring(2)
++    if ($acquisitionLocation -ieq $storageLocation -or (Test-PathBelow $acquisitionLocation $storageLocation) -or
++        (Test-PathBelow $storageLocation $acquisitionLocation)) {
++        throw 'ISO acquisition and VM storage must be separate and must not contain one another.'
++    }
++    if (!(Test-Path -LiteralPath $acquisition -PathType Container) -or
++        !(Test-Path -LiteralPath $storage -PathType Container)) {
++        throw 'Both storage roots must be existing directories.'
++    }
++}
++
++function Assert-ProtectedAcl {
++    param([System.Security.AccessControl.RawSecurityDescriptor]$Descriptor, [switch]$Ancestor, [switch]$Confidential)
++    # SYSTEM, built-in Administrators, and the Windows TrustedInstaller service.
++    $trusted = @('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
++    if (!$Descriptor.Owner -or $Descriptor.Owner.Value -notin $trusted -or
++        $null -eq $Descriptor.DiscretionaryAcl) {
++        throw 'The protected path has an untrusted owner or unverifiable permissions.'
++    }
++    $mask = [int][Security.AccessControl.FileSystemRights]'DeleteSubdirectoriesAndFiles, Delete, ChangePermissions, TakeOwnership, WriteAttributes, WriteExtendedAttributes'
++    if (!$Ancestor) { $mask = $mask -bor [int][Security.AccessControl.FileSystemRights]'WriteData, AppendData' }
++    # Generic-write and generic-all may be present in a raw ACL.
++    $mask = $mask -bor 0x50000000
++    if ($Confidential -and !$Ancestor) {
++        $mask = $mask -bor [int][Security.AccessControl.FileSystemRights]::ReadData -bor [int]::MinValue
++    }
++    foreach ($ace in $Descriptor.DiscretionaryAcl) {
++        if ($ace -isnot [Security.AccessControl.CommonAce] -or $ace.IsCallback -or
++            $ace.AceQualifier -notin @('AccessAllowed','AccessDenied')) {
++            throw 'Unsupported access rule on a protected path.'
++        }
++        if ($Ancestor -and ([int]$ace.AceFlags -band [int][Security.AccessControl.AceFlags]::InheritOnly)) { continue }
++        # A deny or a group membership is never used to justify an unapproved allow.
++        if ($ace.AceQualifier -eq 'AccessAllowed' -and $ace.SecurityIdentifier.Value -notin $trusted -and
++            ($ace.AccessMask -band $mask)) {
++            throw 'An unapproved principal can access the protected path in a disallowed way.'
++        }
++    }
++}
++
++function Assert-ProtectedIsolationPath {
++    param([string]$Path, [switch]$Confidential)
++    $cursor = Get-ExistingIsolationPath $Path
++    $ancestor = $false
++    while ($cursor) {
++        $acl = Get-Acl -LiteralPath $cursor -ErrorAction Stop
++        if (!$acl.AreAccessRulesCanonical) { throw 'Cannot verify a non-canonical access list.' }
++        $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
++        Assert-ProtectedAcl $descriptor -Ancestor:$ancestor -Confidential:$Confidential
++        $ancestor = $true
++        $cursor = Split-Path -LiteralPath $cursor
++    }
++}
++
++function Get-WindowsRestartReadiness {
++    $result = [ordered]@{ CbsRebootPending=$null; WindowsUpdateRebootRequired=$null;
++        PendingFileRenameOperations=$null; CFreeBytes=$null }
++    $keys = [ordered]@{
++        CbsRebootPending='SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
++        WindowsUpdateRebootRequired='SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
++        PendingFileRenameOperations='SYSTEM\CurrentControlSet\Control\Session Manager'
++    }
++    try {
++        $machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
++        try {
++            foreach ($name in $keys.Keys) {
++                $entry = $null
++                try {
++                    $entry = $machine.OpenSubKey($keys[$name], $false)
++                    if ($name -eq 'PendingFileRenameOperations') {
++                        if ($entry) {
++                            $values = $entry.GetValue($name)
++                            if ($null -eq $values -or $values -is [string[]]) {
++                                $result[$name] = @($values | Where-Object { $_ }).Count -gt 0
++                            }
++                        }
++                    } else {
++                        $result[$name] = $null -ne $entry
++                    }
++                } catch { }
++                finally { if ($entry) { $entry.Dispose() } }
++            }
++        } finally { $machine.Dispose() }
++    } catch { }
++    try {
++        $result.CFreeBytes = [IO.DriveInfo]::new('C:\').AvailableFreeSpace
++    } catch { }
++    return [pscustomobject]$result
++}
++
++function Assert-WindowsRestartReady {
++    param([psobject]$Readiness)
++    foreach ($name in 'CbsRebootPending','WindowsUpdateRebootRequired','PendingFileRenameOperations') {
++        if ($Readiness.$name -isnot [bool]) { throw "Cannot verify Windows restart status: $name." }
++        if ($Readiness.$name) { throw "Windows restart is pending: $name. Complete it separately and run Inspect again." }
++    }
++    if ($null -eq $Readiness.CFreeBytes -or $Readiness.CFreeBytes -le 0) {
++        throw 'C: free space is unavailable or exhausted.'
++    }
++}
++
+ function Assert-NewLabAssets {
+     param([string]$Name, [string]$SwitchName, [string]$Directory, [object[]]$VMs, [object[]]$Switches)
+     if (@($VMs | Where-Object Name -EQ $Name).Count -or @($Switches | Where-Object Name -EQ $SwitchName).Count -or
+diff --git a/ops/phase1-isolation/Prepare-HyperV.ps1 b/ops/phase1-isolation/Prepare-HyperV.ps1
+index c7e06d8..c064933 100644
+--- a/ops/phase1-isolation/Prepare-HyperV.ps1
++++ b/ops/phase1-isolation/Prepare-HyperV.ps1
+@@ -4,6 +4,7 @@ param(
+     [ValidateSet('Inspect','EnableHyperV','CreateVm','AttachWorkDisk','VerifyVm')][string]$Action = 'Inspect',
+     [ValidatePattern('\Aans-p1-[a-z0-9][a-z0-9-]{0,26}\z')][string]$Name = 'ans-p1-claude',
+     [string]$StorageParent,
++    [string]$IsoAssetRoot,
+     [string]$VerifiedIso,
+     [ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$VerifiedIsoSha256,
+     [ValidateRange(24,128)][int]$SystemGiB = 32,
+@@ -11,15 +12,47 @@ param(
+     [switch]$Apply
+ )
+ $ErrorActionPreference = 'Stop'
+-. (Join-Path $PSScriptRoot 'Common.ps1')
+-$feature = 'Microsoft-Hyper-V-All'
+-$switchName = $Name + '-private'
++$commonPath = Join-Path $PSScriptRoot 'Common.ps1'
+ $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+ $admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
++if ((Get-Item -LiteralPath $commonPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
++    throw 'The reviewed dependency cannot be a reparse point.'
++}
++if ($admin) {
++    # Check the dependency before loading it. Common performs the full ancestor check after loading.
++    $acl = Get-Acl -LiteralPath $commonPath
++    $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
++    $trusted = @('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
++    if (!$acl.AreAccessRulesCanonical -or !$descriptor.Owner -or $descriptor.Owner.Value -notin $trusted -or
++        $null -eq $descriptor.DiscretionaryAcl) { throw 'The reviewed dependency has an unverified ACL.' }
++    $writeMask = 0x50000000 -bor [int][Security.AccessControl.FileSystemRights]'Write, Delete, ChangePermissions, TakeOwnership'
++    foreach ($ace in $descriptor.DiscretionaryAcl) {
++        if ($ace -isnot [Security.AccessControl.CommonAce] -or $ace.IsCallback -or
++            ($ace.AceQualifier -eq 'AccessAllowed' -and $ace.SecurityIdentifier.Value -notin $trusted -and
++             ($ace.AccessMask -band $writeMask))) {
++            throw 'The reviewed dependency is writable by an unapproved principal or has an unsupported ACL.'
++        }
++    }
++}
++$commonFile = [IO.File]::Open($commonPath, 'Open', 'Read', 'Read')
++try {
++    if ((Get-FileHash -InputStream $commonFile -Algorithm SHA256).Hash -cne 'E31B04B34EDD0E5328F0DED472E9E7B9A3587E42ED8EE5903693007689FE45F6') {
++        throw 'Common.ps1 does not match the reviewed bytes.'
++    }
++    . $commonPath
++} finally { $commonFile.Dispose() }
++$feature = 'Microsoft-Hyper-V-All'
++$switchName = $Name + '-private'
++if ($admin) {
++    Assert-ProtectedIsolationPath $PSScriptRoot -Confidential
++    Assert-ProtectedIsolationPath $PSCommandPath -Confidential
++    Assert-ProtectedIsolationPath $commonPath -Confidential
++}
+ $cmdlets = @('Get-VM','Get-VMSwitch','New-VM','New-VHD','New-VMSwitch','Set-VMFirmware')
+ $available = @($cmdlets | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue })
+ 
+ if ($Action -eq 'Inspect') {
++    $restart = Get-WindowsRestartReadiness
+     $version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+     $featureStatus = 'Unknown'
+     try {
+@@ -30,12 +63,15 @@ if ($Action -eq 'Inspect') {
+         try { $vmCount = @(Get-VM).Count; $switchCount = @(Get-VMSwitch).Count } catch { }
+     }
+     [pscustomobject]@{ Edition=$version.EditionID; Build=$version.CurrentBuildNumber; PowerShell=$PSVersionTable.PSVersion.ToString();
+-        Elevated=$admin; HyperVInstallState=$featureStatus; AvailableCmdlets=$available; VMCount=$vmCount; SwitchCount=$switchCount }
++        Elevated=$admin; HyperVInstallState=$featureStatus; AvailableCmdlets=$available; VMCount=$vmCount; SwitchCount=$switchCount;
++        CbsRebootPending=$restart.CbsRebootPending; WindowsUpdateRebootRequired=$restart.WindowsUpdateRebootRequired;
++        PendingFileRenameOperations=$restart.PendingFileRenameOperations; CFreeBytes=$restart.CFreeBytes }
+     return
+ }
+ 
+-if (!$StorageParent) { throw 'Supply an approved local StorageParent outside Git for assets and records.' }
++if (!$StorageParent -or !$IsoAssetRoot) { throw 'Supply separate approved StorageParent and IsoAssetRoot directories.' }
+ $parent = Get-IsolationPath $StorageParent
++$acquisition = Get-IsolationPath $IsoAssetRoot
+ $directory = Get-IsolationPath (Join-Path $parent $Name)
+ $receiptPath = Join-Path $directory 'vm-receipt.json'
+ $systemDisk = Join-Path $directory 'system.vhdx'
+@@ -47,35 +83,18 @@ $steps = @{
+     VerifyVm = 'Read settings, checkpoints, switch membership and disk paths for the registered VM.'
+ }
+ [pscustomobject]@{ Action=$Action; Changes=$steps[$Action]; VM=$Name; PrivateSwitch=$switchName; Root=$directory;
++    IsoAcquisitionRoot=$acquisition; ProtectedMediaRoot=(Join-Path $parent 'media');
+     SystemDiskGiB=$SystemGiB; WorkDiskGiB=$WorkGiB; Elevated=$admin; ApplyRequested=[bool]$Apply;
+     HyperVCmdletsAvailable=($available.Count -eq $cmdlets.Count); AssetPathExists=(Test-Path -LiteralPath $directory) }
+ if ($Action -ne 'VerifyVm' -and !$Apply) { return }
+ 
+-function Assert-RestrictedDirectory {
+-    param([string]$Path)
+-    $broad = @('S-1-1-0','S-1-5-7','S-1-5-11','S-1-5-32-545')
+-    foreach ($rule in (Get-Acl -LiteralPath $Path).GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
+-        if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -in $broad -and
+-            ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]'ReadData, WriteData, AppendData, ChangePermissions, TakeOwnership')) {
+-            throw 'Storage allows broad access. Have an administrator provision a restricted directory.'
+-        }
+-    }
+-}
+-
+-function Assert-HostStorage {
+-    if (!(Test-Path -LiteralPath $parent -PathType Container)) { throw 'The approved parent directory does not exist.' }
+-    $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($parent))
+-    if ($drive.DriveType -ne [IO.DriveType]::Fixed -or $drive.DriveFormat -ne 'NTFS') {
+-        throw 'Choose a fixed local NTFS volume.'
+-    }
+-    Assert-RestrictedDirectory $parent
+-    return $drive
+-}
+-
+ if ($Action -ne 'VerifyVm' -and (!$PSCmdlet.ShouldProcess($directory,$steps[$Action]))) { return }
+ if ($Action -ne 'VerifyVm' -and !$admin) { throw 'This action requires an elevated Windows PowerShell session.' }
++Assert-IsolationStoragePair $acquisition $parent
++Assert-ProtectedIsolationPath $parent -Confidential
++$drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($parent))
+ if ($Action -eq 'EnableHyperV') {
+-    $null = Assert-HostStorage
++    Assert-WindowsRestartReady (Get-WindowsRestartReadiness)
+     $log = Join-Path $parent ('hyperv-' + [guid]::NewGuid().ToString('N') + '.jsonl')
+     Write-IsolationEvent $log 'hyperv' 'started' @{ feature=$feature; noRestart=$true }
+     try {
+@@ -85,6 +104,7 @@ if ($Action -eq 'EnableHyperV') {
+             return
+         }
+         if ($state.State -match 'Pending') { throw 'A pending Windows feature change must be resolved first.' }
++        Assert-WindowsRestartReady (Get-WindowsRestartReadiness)
+         $outcome = Enable-WindowsOptionalFeature -Online -FeatureName $feature -All -NoRestart
+         Write-IsolationEvent $log 'hyperv' 'completed' @{ restartNeeded=[bool]$outcome.RestartNeeded }
+         $outcome
+@@ -97,7 +117,7 @@ if ($available.Count -ne $cmdlets.Count -or (Get-Service vmms).Status -ne 'Runni
+ }
+ 
+ function Read-LabReceipt {
+-    if (!(Test-Path -LiteralPath (Get-IsolationPath $receiptPath) -PathType Leaf)) { throw 'The VM receipt is missing.' }
++    Assert-ProtectedIsolationPath $receiptPath -Confidential
+     $record = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
+     if ($record.version -ne 1 -or $record.name -cne $Name -or $record.switch_name -cne $switchName -or
+         $record.system_disk -ine $systemDisk -or $record.work_disk -ine $workDisk -or
+@@ -127,14 +147,16 @@ function Get-GuestCopyService {
+ }
+ 
+ if ($Action -eq 'CreateVm') {
+-    $drive = Assert-HostStorage
+     if ($drive.AvailableFreeSpace -lt ($SystemGiB + $WorkGiB + 5) * 1GB) { throw 'Insufficient storage for the maximum disk allocation.' }
+-    if (!$VerifiedIso -or !$VerifiedIsoSha256) { throw 'Provide the ISO and verified SHA-256 from UbuntuMedia.ps1.' }
+-    $iso = Get-IsolationPath $VerifiedIso
++    if (!$VerifiedIso -or !$VerifiedIsoSha256) { throw 'Provide the protected ISO copy and the SHA-256 from its signed-manifest verification.' }
++    $iso = Get-ExistingIsolationPath $VerifiedIso
++    if (!(Test-PathBelow $iso (Join-Path $parent 'media'))) { throw 'The ISO must be imported into the protected VM media directory.' }
++    Assert-ProtectedIsolationPath $iso
+     if ((Split-Path $iso -Leaf) -notmatch '\Aubuntu-24\.04(?:\.[0-9]{1,2})?-live-server-amd64\.iso\z' -or
+         (Get-FileHash -LiteralPath $iso -Algorithm SHA256).Hash -ne $VerifiedIsoSha256) { throw 'The ISO name or verified SHA-256 does not match.' }
+     Assert-NewLabAssets $Name $switchName $directory @(Get-VM) @(Get-VMSwitch)
+     New-Item -Path $directory -ItemType Directory | Out-Null
++    Assert-ProtectedIsolationPath $directory -Confidential
+     $log = Join-Path $directory 'build.jsonl'
+     try {
+         Write-IsolationEvent $log 'create' 'started' @{ name=$Name; switch=$switchName; iso_sha256=$VerifiedIsoSha256 }
+@@ -162,7 +184,7 @@ if ($Action -eq 'CreateVm') {
+     return
+ }
+ 
+-Assert-RestrictedDirectory $directory
++Assert-ProtectedIsolationPath $directory -Confidential
+ $receipt = Read-LabReceipt
+ $vm = Get-RegisteredLab $receipt
+ $null = Get-IsolationPath $systemDisk
+@@ -184,7 +206,6 @@ if ($Action -eq 'VerifyVm') {
+     return
+ }
+ 
+-$drive = Assert-HostStorage
+ if ($unsafe -or $vm.State -ne 'Off' -or $disks.Count -ne 1 -or (Test-Path -LiteralPath $workDisk)) {
+     throw 'Work disk changes require the registered VM Off with only its original system disk and no work-disk collision.'
+ }
+diff --git a/ops/phase1-isolation/UbuntuMedia.ps1 b/ops/phase1-isolation/UbuntuMedia.ps1
+index 5c53023..b104c93 100644
+--- a/ops/phase1-isolation/UbuntuMedia.ps1
++++ b/ops/phase1-isolation/UbuntuMedia.ps1
+@@ -10,13 +10,49 @@ param(
+     [switch]$Apply
+ )
+ $ErrorActionPreference = 'Stop'
+-. (Join-Path $PSScriptRoot 'Common.ps1')
++$commonPath = Join-Path $PSScriptRoot 'Common.ps1'
++$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
++$admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
++if ((Get-Item -LiteralPath $commonPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
++    throw 'The reviewed dependency cannot be a reparse point.'
++}
++if ($admin) {
++    # Check the dependency before loading it. Common performs the full ancestor check after loading.
++    $acl = Get-Acl -LiteralPath $commonPath
++    $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
++    $trusted = @('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
++    if (!$acl.AreAccessRulesCanonical -or !$descriptor.Owner -or $descriptor.Owner.Value -notin $trusted -or
++        $null -eq $descriptor.DiscretionaryAcl) { throw 'The reviewed dependency has an unverified ACL.' }
++    $writeMask = 0x50000000 -bor [int][Security.AccessControl.FileSystemRights]'Write, Delete, ChangePermissions, TakeOwnership'
++    foreach ($ace in $descriptor.DiscretionaryAcl) {
++        if ($ace -isnot [Security.AccessControl.CommonAce] -or $ace.IsCallback -or
++            ($ace.AceQualifier -eq 'AccessAllowed' -and $ace.SecurityIdentifier.Value -notin $trusted -and
++             ($ace.AccessMask -band $writeMask))) {
++            throw 'The reviewed dependency is writable by an unapproved principal or has an unsupported ACL.'
++        }
++    }
++}
++$commonFile = [IO.File]::Open($commonPath, 'Open', 'Read', 'Read')
++try {
++    if ((Get-FileHash -InputStream $commonFile -Algorithm SHA256).Hash -cne 'E31B04B34EDD0E5328F0DED472E9E7B9A3587E42ED8EE5903693007689FE45F6') {
++        throw 'Common.ps1 does not match the reviewed bytes.'
++    }
++    . $commonPath
++} finally { $commonFile.Dispose() }
++if ($admin) {
++    Assert-ProtectedIsolationPath $PSScriptRoot -Confidential
++    Assert-ProtectedIsolationPath $PSCommandPath -Confidential
++    Assert-ProtectedIsolationPath $commonPath -Confidential
++}
+ $root = Get-IsolationPath $AssetRoot
+ $directory = Join-Path $root ($ImageName -replace '\.iso$','')
+ $base = 'https://releases.ubuntu.com/24.04/'
+ $names = @('SHA256SUMS','SHA256SUMS.gpg',$ImageName)
+ [pscustomobject]@{ Action=$Action; AssetDirectory=$directory; URLs=@($names | ForEach-Object { $base + $_ }) }
+ if ($Action -eq 'Plan' -or ($Action -eq 'Download' -and -not $Apply)) { return }
++if ($admin -and $Action -eq 'Download' -and $Apply) {
++    throw 'Acquire media in the standard-user acquisition area, then verify the protected copy separately.'
++}
+ 
+ if (!$TrustedKeyring -or !$GpgvPath -or !$SigningFingerprint) {
+     throw 'Supply an approved gpgv.exe, Canonical image-signing keyring, and independently verified full fingerprint.'
+@@ -25,6 +61,13 @@ $keyring = Get-IsolationPath $TrustedKeyring
+ $gpgv = Get-IsolationPath $GpgvPath
+ if ((Split-Path $gpgv -Leaf) -ine 'gpgv.exe' -or !(Test-Path -LiteralPath $gpgv -PathType Leaf) -or
+     !(Test-Path -LiteralPath $keyring -PathType Leaf)) { throw 'The verifier or keyring is unavailable.' }
++if ($admin) {
++    Assert-ProtectedIsolationPath $gpgv
++    Assert-ProtectedIsolationPath $keyring
++    foreach ($path in @($root, $directory) + @($names | ForEach-Object { Join-Path $directory $_ })) {
++        Assert-ProtectedIsolationPath $path
++    }
++}
+ 
+ function Assert-SignedManifest {
+     param([string]$Folder)

@@ -1,0 +1,9 @@
+{
+  "mode": "dummy",
+  "runner_uid": 1001,
+  "proxy_uid": 200,
+  "interface": "eth0",
+  "resolver": "198.18.0.53",
+  "domains": ["allowed.ans.test"],
+  "dummy_tls_addresses": ["198.18.0.10"]
+}

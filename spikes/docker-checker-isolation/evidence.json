@@ -1,0 +1,300 @@
+{
+  "date": "2026-12-06",
+  "base_reference": "docker.io/library/python:3.12-slim",
+  "attempts": [
+    {
+      "runner_sha256": "6c7a28957c3649564b326b83ee1dd22c58dc46fffba6f1ddd83c3d9a4da12b39",
+      "namespace_check": "inconclusive_sequential",
+      "experiment": "ans-checker-dc56f9d61f9d",
+      "probe_sha256": "9e07d809f1d0ca632d87c31330040966d3cef280c5ce67bc0f913b1b0de2a9cb",
+      "engine": "Docker Desktop 4.95.0 (242831) 29.8.2 linux/amd64 6.18.58.1-microsoft-standard-WSL2",
+      "archive_rejections": {
+        "traversal": true,
+        "absolute": true,
+        "unc": true,
+        "reserved": true,
+        "ads": true,
+        "trailing_dot": true,
+        "case_collision": true,
+        "unregistered": true,
+        "symlink": true,
+        "hardlink": true,
+        "fifo": true,
+        "oversized": true,
+        "duplicate": true
+      },
+      "before": {
+        "containers": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "images": {
+          "count": 5,
+          "sha256": "51bd76f10776269e618e1afe435e5b86a0232fd6fed7e05729ce44c48beb66b1"
+        },
+        "networks": {
+          "count": 3,
+          "sha256": "4539cf3f6e2851eee60ddd315ecf46e2790ab4ed4258037ee5a38608ba82482d"
+        },
+        "volumes": {
+          "count": 2,
+          "sha256": "22ffe8697f3cfdd6d3de420ffc4974d8a7d316f2d4173db39c7827c72f3f2054"
+        }
+      },
+      "download_wait_seconds": 7.24,
+      "image": {
+        "digest": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+        "image_id": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+        "pulled": true
+      },
+      "worker_engine_settings": "none false  private /fixture:false",
+      "artifact": {
+        "bytes": 20,
+        "sha256": "7613123dd1edbe0d165099b0b2dc9e574b4040d1ea7bea60f4969f3495226a9e"
+      },
+      "artifact_expected_hash_match": true,
+      "engine_exit": 7,
+      "worker_elapsed_seconds": 13.05,
+      "worker": {
+        "uid": 1000,
+        "gid": 1000,
+        "effective_caps": "0000000000000000",
+        "bounding_caps": "0000000000000000",
+        "no_new_privileges": "1",
+        "seccomp": "2",
+        "pid_namespace": "pid:[4026532377]",
+        "visible_pids": [
+          1
+        ],
+        "root_write_denied": true,
+        "input_write_denied": true,
+        "input_read": true,
+        "hidden_paths_absent": true,
+        "dummy_secret_env_absent": true,
+        "environment_keys": [
+          "GPG_KEY",
+          "HOME",
+          "HOSTNAME",
+          "LANG",
+          "PATH",
+          "PYTHON_SHA256",
+          "PYTHON_VERSION"
+        ],
+        "interfaces": [
+          "lo"
+        ],
+        "network": {
+          "ipv4": 101,
+          "lan": 101,
+          "container_bridge": 101,
+          "ipv6": 101,
+          "loopback_api": 111,
+          "dns_udp": 101,
+          "probe.invalid": "unresolved",
+          "host.docker.internal": "unresolved",
+          "gateway.docker.internal": "unresolved"
+        },
+        "limits": {
+          "cgroup": {
+            "cpu.max": "50000 100000",
+            "memory.max": "100663296",
+            "memory.swap.max": "0",
+            "memory.events": "low 0\nhigh 0\nmax 20\noom 1\noom_kill 1\noom_group_kill 0",
+            "pids.max": "16"
+          },
+          "cpu_seconds_in_1_05_wall_seconds": 0.467,
+          "memory_child_exit": -9,
+          "fork_errno": 11,
+          "disk_errno": 28,
+          "output_overflow_rejected": {
+            "stdout": true,
+            "stderr": true
+          }
+        }
+      },
+      "synthetic_tokens_in_recovered_data": false,
+      "deadline": {
+        "engine_state": "exited",
+        "engine_exit": 124,
+        "elapsed_seconds": 9.31,
+        "running_after_wait_client_terminated": true,
+        "distinct_pid_namespace": false
+      },
+      "cleanup_errors": [],
+      "after": {
+        "containers": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "images": {
+          "count": 5,
+          "sha256": "51bd76f10776269e618e1afe435e5b86a0232fd6fed7e05729ce44c48beb66b1"
+        },
+        "networks": {
+          "count": 3,
+          "sha256": "4539cf3f6e2851eee60ddd315ecf46e2790ab4ed4258037ee5a38608ba82482d"
+        },
+        "volumes": {
+          "count": 2,
+          "sha256": "22ffe8697f3cfdd6d3de420ffc4974d8a7d316f2d4173db39c7827c72f3f2054"
+        }
+      },
+      "same_docker_inventory": {
+        "containers": true,
+        "images": true,
+        "networks": true,
+        "volumes": true
+      },
+      "elapsed_seconds": 35.76
+    },
+    {
+      "runner_sha256": "cc7d73526987bade6bb8715b38193f1e2cd786b0d96d8aefaae0e6248d2574e9",
+      "namespace_check": "confirmed_with_overlap",
+      "experiment": "ans-checker-4af1313035da",
+      "probe_sha256": "6aa48841ae7f07ab079a2c83d80eff8f4501f6a6b0ff4a82e5401364c9ce4396",
+      "engine": "Docker Desktop 4.95.0 (242831) 29.8.2 linux/amd64 6.18.58.1-microsoft-standard-WSL2",
+      "archive_rejections": {
+        "traversal": true,
+        "absolute": true,
+        "unc": true,
+        "reserved": true,
+        "ads": true,
+        "trailing_dot": true,
+        "case_collision": true,
+        "unregistered": true,
+        "symlink": true,
+        "hardlink": true,
+        "fifo": true,
+        "oversized": true,
+        "duplicate": true
+      },
+      "before": {
+        "containers": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "images": {
+          "count": 5,
+          "sha256": "51bd76f10776269e618e1afe435e5b86a0232fd6fed7e05729ce44c48beb66b1"
+        },
+        "networks": {
+          "count": 3,
+          "sha256": "4539cf3f6e2851eee60ddd315ecf46e2790ab4ed4258037ee5a38608ba82482d"
+        },
+        "volumes": {
+          "count": 2,
+          "sha256": "22ffe8697f3cfdd6d3de420ffc4974d8a7d316f2d4173db39c7827c72f3f2054"
+        }
+      },
+      "download_wait_seconds": 7.63,
+      "image": {
+        "digest": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+        "image_id": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+        "pulled": true
+      },
+      "worker_engine_settings": "none false  private /fixture:false",
+      "artifact": {
+        "bytes": 20,
+        "sha256": "7613123dd1edbe0d165099b0b2dc9e574b4040d1ea7bea60f4969f3495226a9e"
+      },
+      "artifact_expected_hash_match": true,
+      "worker": {
+        "uid": 1000,
+        "gid": 1000,
+        "effective_caps": "0000000000000000",
+        "bounding_caps": "0000000000000000",
+        "no_new_privileges": "1",
+        "seccomp": "2",
+        "pid_namespace": "pid:[4026532377]",
+        "visible_pids": [
+          1,
+          7
+        ],
+        "root_write_denied": true,
+        "input_write_denied": true,
+        "input_read": true,
+        "hidden_paths_absent": true,
+        "dummy_secret_env_absent": true,
+        "environment_keys": [
+          "GPG_KEY",
+          "HOME",
+          "HOSTNAME",
+          "LANG",
+          "PATH",
+          "PYTHON_SHA256",
+          "PYTHON_VERSION"
+        ],
+        "interfaces": [
+          "lo"
+        ],
+        "network": {
+          "ipv4": 101,
+          "lan": 101,
+          "container_bridge": 101,
+          "ipv6": 101,
+          "loopback_api": 111,
+          "dns_udp": 101,
+          "probe.invalid": "unresolved",
+          "host.docker.internal": "unresolved",
+          "gateway.docker.internal": "unresolved"
+        },
+        "limits": {
+          "cgroup": {
+            "cpu.max": "50000 100000",
+            "memory.max": "100663296",
+            "memory.swap.max": "0",
+            "memory.events": "low 0\nhigh 0\nmax 37\noom 1\noom_kill 1\noom_group_kill 0",
+            "pids.max": "16"
+          },
+          "cpu_seconds_in_1_05_wall_seconds": 0.489,
+          "memory_child_exit": -9,
+          "fork_errno": 11,
+          "disk_errno": 28,
+          "output_overflow_rejected": {
+            "stdout": true,
+            "stderr": true
+          }
+        }
+      },
+      "synthetic_tokens_in_recovered_data": false,
+      "deadline": {
+        "engine_state": "exited",
+        "engine_exit": 124,
+        "elapsed_seconds": 9.8,
+        "running_after_wait_client_terminated": true,
+        "child_exit": -9,
+        "overlap_confirmed": true,
+        "distinct_pid_namespace": true,
+        "marker_visible_in_control": true
+      },
+      "engine_exit": 7,
+      "worker_elapsed_seconds": 13.86,
+      "cleanup_errors": [],
+      "after": {
+        "containers": {
+          "count": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "images": {
+          "count": 5,
+          "sha256": "51bd76f10776269e618e1afe435e5b86a0232fd6fed7e05729ce44c48beb66b1"
+        },
+        "networks": {
+          "count": 3,
+          "sha256": "4539cf3f6e2851eee60ddd315ecf46e2790ab4ed4258037ee5a38608ba82482d"
+        },
+        "volumes": {
+          "count": 2,
+          "sha256": "22ffe8697f3cfdd6d3de420ffc4974d8a7d316f2d4173db39c7827c72f3f2054"
+        }
+      },
+      "same_docker_inventory": {
+        "containers": true,
+        "images": true,
+        "networks": true,
+        "volumes": true
+      },
+      "elapsed_seconds": 25.79
+    }
+  ]
+}

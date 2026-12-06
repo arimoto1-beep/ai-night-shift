@@ -1,0 +1,20 @@
+{
+  "disableAllHooks": true,
+  "disableClaudeAiConnectors": true,
+  "allowedMcpServers": [],
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "disableBypassPermissionsMode": "disable",
+    "blockReadsOutsideWorkingDirectories": true,
+    "allow": [
+      "Read(//mnt/ans-experiment/ans-work/**)",
+      "Edit(//mnt/ans-experiment/ans-work/**)"
+    ],
+    "deny": [
+      "Read(~/**)",
+      "Read(//var/lib/ans-claude/**)",
+      "Edit(//var/lib/ans-claude/**)",
+      "Bash", "PowerShell", "WebFetch", "WebSearch", "Agent", "mcp__*"
+    ]
+  }
+}

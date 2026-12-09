@@ -266,6 +266,53 @@ class StageTests(unittest.TestCase):
                 session("direct", "x" * (run.PROMPT_CHAR_LIMIT + 1), "N")
 
 
+class ResumeTests(unittest.TestCase):
+    def _fake_run(self, statuses, overage):
+        events = [{"type": "rate_limit_event", "rate_limit_info": {
+            "status": statuses, "isUsingOverage": overage, "overageStatus": "allowed"}},
+            {"type": "system", "subtype": "init", "model": run.MODEL, "claude_code_version": run.EXPECTED_CLI_VERSION,
+             "permissionMode": "dontAsk", "mcp_servers": []},
+            {"type": "result", "subtype": "success", "is_error": False, "result": "{}",
+             "modelUsage": {run.MODEL: {"inputTokens": 10, "outputTokens": 10}}}]
+        stdout = "\n".join(json.dumps(e) for e in events)
+        return lambda *a, **k: type("P", (), {"stdout": stdout, "stderr": "", "returncode": 0})()
+
+    def test_rejected_with_overage_continues(self):
+        original = run.subprocess.run
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                run.subprocess.run = self._fake_run("rejected", True)
+                record, text = run.live_backend("x", Path(folder))
+                self.assertTrue(record["rejected_with_overage"])
+                run.subprocess.run = self._fake_run("rejected", False)
+                with self.assertRaises(run.GlobalStop):
+                    run.live_backend("x", Path(folder))
+        finally:
+            run.subprocess.run = original
+
+    def test_resume_compare_from_stopped_stage1(self):
+        out = run.execute("dry")
+        try:
+            progress = json.loads((out / "progress.json").read_text(encoding="utf-8"))
+            for path in (out / "compare").glob("*/*/*"):
+                path.unlink()
+            import shutil
+            shutil.rmtree(out / "compare")
+            del progress["stages"]["compare"]
+            progress.update(stop="screen:usage_limit:['rejected']", selection=None)
+            run.dump(out / "progress.json", progress)
+            run.resume_compare(out, mode="dry")
+            progress = json.loads((out / "progress.json").read_text(encoding="utf-8"))
+            self.assertEqual(progress["selection"]["chosen"], {"F1": "L3", "F2": "L3"})
+            self.assertEqual(len(progress["stages"]["compare"]["runs"]), 12)
+            self.assertEqual(progress["resume"]["previous_stop"], "screen:usage_limit:['rejected']")
+            with self.assertRaises(SystemExit):
+                run.resume_compare(out, mode="dry")
+        finally:
+            import shutil
+            shutil.rmtree(out.parent)
+
+
 class StreamTests(unittest.TestCase):
     def test_parse_stream(self):
         lines = [

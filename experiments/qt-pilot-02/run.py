@@ -280,7 +280,13 @@ def live_backend(prompt, call_dir):
     record = {"returncode": code, "timed_out": timed_out, "raw_sha256": sha(out), **info}
     dump(call_dir / "call.json", record)  # 停止判定の前に保存する
     # 追加利用は QT-P02 に限り人間が許可した（2026-12-09）。検出しても止めず、記録だけする。
-    if set(info["rate_limit_statuses"]) - {"allowed", "allowed_warning"}:
+    # 人間の判断（2026-12-10、QT-P02 に限る）: rejected でも追加利用が使用中かつ許可なら記録して続ける。
+    # 追加利用なしの rejected と、その他の想定外の状態では従来どおり全体を止める。
+    unexpected = set(info["rate_limit_statuses"]) - {"allowed", "allowed_warning"}
+    overage_ok = info["overage_in_use"] and info["overage_status"] == ["allowed"]
+    record["rejected_with_overage"] = unexpected == {"rejected"} and overage_ok
+    dump(call_dir / "call.json", record)
+    if unexpected and not record["rejected_with_overage"]:
         raise GlobalStop(f"usage_limit:{info['rate_limit_statuses']}")
     failed_text = err + (info["text"] or "" if info["is_error"] or not info["has_result"] else "")
     if (code != 0 or info["is_error"] or not info["has_result"]) and LIMIT_TEXT.search(failed_text):
@@ -436,6 +442,39 @@ def stage_rows(out, stage):
     return rows
 
 
+def resume_compare(out, mode="live", billing=None):
+    """段階1で全体停止した結果フォルダから、事前に固定した選定基準で水準を決め、段階2だけを行う。
+    人間の判断（2026-12-10）による再開。段階1の題材・記録には手を加えない。"""
+    out = Path(out)
+    progress = json.loads((out / "progress.json").read_text(encoding="utf-8"))
+    if "compare" in progress["stages"]:
+        raise SystemExit("この結果フォルダの段階2はすでに実行されています。")
+    progress["resume"] = {"previous_stop": progress["stop"], "started_jst": now(), "mode": mode,
+                          "reason": "段階1の最後の呼び出しで5時間枠が上限に達し rejected で全体停止。人間が再開を判断"}
+    if mode == "live":
+        progress["resume"].update(billing_permission=billing)
+        progress["resume"]["revision"], progress["resume"]["pinned_sha256"] = locked_revision()
+        progress["resume"]["environment"] = preflight()
+    progress["stop"] = None
+    rows = stage_rows(out, "screen")
+    verdicts = {}
+    for f in FAMILIES:
+        fam_rows = [r for r in rows if r["family"] == f]
+        levels = (*SCREEN_LEVELS, EXTRA_LEVEL) if any(r["level"] == EXTRA_LEVEL for r in fam_rows) else SCREEN_LEVELS
+        verdicts[f] = select_level(fam_rows, levels)
+    selection = {f: verdicts[f][0] for f in FAMILIES}
+    progress["selection"] = {"chosen": selection, "verdicts": {f: verdicts[f][1] for f in FAMILIES},
+                             "held_families": [f for f in FAMILIES if selection[f] is None],
+                             "decided_jst": now(), "decided_at_resume": True}
+    dump(out / "progress.json", progress)
+    print("selection", json.dumps(progress["selection"], ensure_ascii=False), flush=True)
+    if any(selection.values()):
+        run_stage("compare", compare_schedule(selection), out, mode, progress)
+    progress.update(finished_jst=now())
+    dump(out / "progress.json", progress)
+    return out
+
+
 def execute(mode, billing=None):
     stamp = datetime.now(JST).strftime("%Y%m%d-%H%M%S")
     out = RESULTS / ("qt-pilot-02" if mode == "live" else "qt-pilot-02-dry") / stamp
@@ -554,6 +593,10 @@ def main():
     billing.add_argument("--allow-usage-credits-for-qt-p02", action="store_true",
                          help="人間が QT-P02 に限り追加利用を許可した")
     live.add_argument("--approved", action="store_true", help="人間が実験条件と上限を承認した")
+    resume = sub.add_parser("resume-compare", help="段階1で停止した結果フォルダから段階2だけを行う")
+    resume.add_argument("folder")
+    resume.add_argument("--allow-usage-credits-for-qt-p02", action="store_true")
+    resume.add_argument("--approved", action="store_true")
     summ = sub.add_parser("summarize")
     summ.add_argument("folder")
     args = parser.parse_args()
@@ -566,6 +609,10 @@ def main():
             sys.exit("実機実行には --approved と、--usage-credits-off または --allow-usage-credits-for-qt-p02 が必要です。")
         billing = "usage_credits_off" if args.usage_credits_off else "usage_credits_allowed_for_qt_p02"
         summarize(execute("live", billing))
+    elif args.mode == "resume-compare":
+        if not args.approved or not args.allow_usage_credits_for_qt_p02:
+            sys.exit("段階2の再開には --approved と --allow-usage-credits-for-qt-p02 が必要です。")
+        summarize(resume_compare(args.folder, "live", "usage_credits_allowed_for_qt_p02"))
     else:
         summarize(args.folder)
 

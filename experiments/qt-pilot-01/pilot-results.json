@@ -1,0 +1,792 @@
+{
+ "experiment": "QT-P01",
+ "source": "live run, sanitized (no session IDs, raw logs, usage-window values or local paths)",
+ "revision": "86fb73544fb68a52dd816fece80adbd5ea8a7c59",
+ "started_jst": "2026-12-09T21:47:26+09:00",
+ "finished_jst": "2026-12-09T22:07:32+09:00",
+ "elapsed_seconds": 1193.485,
+ "limits": {
+  "per_run_calls": {
+   "A": 1,
+   "B": 13,
+   "C": 60
+  },
+  "total_calls": 300,
+  "cost_limit_usd": 2.0,
+  "reserve_usd": 0.05,
+  "call_timeout": 300,
+  "total_seconds": 10800,
+  "max_output_tokens": 32000,
+  "model": "claude-haiku-5-5",
+  "effort": "medium"
+ },
+ "billing_permission": "usage_credits_allowed_for_qt_p01",
+ "stop": null,
+ "invalid_runs": 0,
+ "total_calls": 95,
+ "total_api_usd": 0.162132,
+ "overage_calls": 0,
+ "cli_version": "2.1.302 (Claude Code)",
+ "auth_method": "claude.ai",
+ "runs": [
+  {
+   "run_id": "r1-T1-A",
+   "task": "T1",
+   "method": "A",
+   "status": "completed",
+   "failure": null,
+   "calls": 1,
+   "wall_seconds": 15.432,
+   "tokens": {
+    "input": 2,
+    "output": 3650,
+    "cache_read": 649,
+    "cache_write": 4034
+   },
+   "thinking_tokens": 3380,
+   "api_usd": 0.002638,
+   "max_prompt_chars": 2350,
+   "roles": {
+    "direct": 1
+   },
+   "tree": {
+    "nodes": 1,
+    "max_depth": 0,
+    "splits": 0,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 22,
+     "correct": 22
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r1-T1-B",
+   "task": "T1",
+   "method": "B",
+   "status": "completed",
+   "failure": null,
+   "calls": 9,
+   "wall_seconds": 80.13,
+   "tokens": {
+    "input": 18,
+    "output": 12736,
+    "cache_read": 20403,
+    "cache_write": 18700
+   },
+   "thinking_tokens": 10450,
+   "api_usd": 0.010314,
+   "max_prompt_chars": 4219,
+   "roles": {
+    "execute": 7,
+    "integrate": 1,
+    "plan": 1
+   },
+   "tree": {
+    "nodes": 8,
+    "max_depth": 1,
+    "splits": 1,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 22,
+     "correct": 22
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r1-T1-C",
+   "task": "T1",
+   "method": "C",
+   "status": "completed",
+   "failure": null,
+   "calls": 36,
+   "wall_seconds": 362.112,
+   "tokens": {
+    "input": 72,
+    "output": 56264,
+    "cache_read": 81612,
+    "cache_write": 115596
+   },
+   "thinking_tokens": 45903,
+   "api_usd": 0.052075,
+   "max_prompt_chars": 6876,
+   "roles": {
+    "decide": 9,
+    "decide_repair": 1,
+    "execute": 10,
+    "integrate": 3,
+    "verify": 13
+   },
+   "tree": {
+    "nodes": 8,
+    "max_depth": 2,
+    "splits": 2,
+    "forced_splits": 1,
+    "retries": 4,
+    "unverified": 1
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 22,
+     "correct": 22
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r1-T2-A",
+   "task": "T2",
+   "method": "A",
+   "status": "completed",
+   "failure": null,
+   "calls": 1,
+   "wall_seconds": 42.88,
+   "tokens": {
+    "input": 2,
+    "output": 9695,
+    "cache_read": 2267,
+    "cache_write": 1802
+   },
+   "thinking_tokens": 9384,
+   "api_usd": 0.005231,
+   "max_prompt_chars": 1409,
+   "roles": {
+    "direct": 1
+   },
+   "tree": {
+    "nodes": 1,
+    "max_depth": 0,
+    "splits": 0,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true,
+     "R8": true,
+     "R9": true
+    },
+    "violations": {
+     "R1": 0,
+     "R2": 0,
+     "R3": 0,
+     "R4": 0,
+     "R5": 0,
+     "R6": 0,
+     "R7": 0,
+     "R8": 0,
+     "R9": 0
+    },
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r1-T2-B",
+   "task": "T2",
+   "method": "B",
+   "status": "completed",
+   "failure": null,
+   "calls": 10,
+   "wall_seconds": 144.482,
+   "tokens": {
+    "input": 20,
+    "output": 28389,
+    "cache_read": 22670,
+    "cache_write": 32567
+   },
+   "thinking_tokens": 20668,
+   "api_usd": 0.020937,
+   "max_prompt_chars": 9736,
+   "roles": {
+    "execute": 8,
+    "integrate": 1,
+    "plan": 1
+   },
+   "tree": {
+    "nodes": 9,
+    "max_depth": 1,
+    "splits": 1,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true,
+     "R8": true,
+     "R9": true
+    },
+    "violations": {
+     "R1": 0,
+     "R2": 0,
+     "R3": 0,
+     "R4": 0,
+     "R5": 0,
+     "R6": 0,
+     "R7": 0,
+     "R8": 0,
+     "R9": 0
+    },
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r1-T2-C",
+   "task": "T2",
+   "method": "C",
+   "status": "completed",
+   "failure": null,
+   "calls": 3,
+   "wall_seconds": 45.204,
+   "tokens": {
+    "input": 6,
+    "output": 8818,
+    "cache_read": 6801,
+    "cache_write": 6454
+   },
+   "thinking_tokens": 8382,
+   "api_usd": 0.005768,
+   "max_prompt_chars": 2215,
+   "roles": {
+    "decide": 1,
+    "execute": 1,
+    "verify": 1
+   },
+   "tree": {
+    "nodes": 1,
+    "max_depth": 0,
+    "splits": 0,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true,
+     "R8": true,
+     "R9": true
+    },
+    "violations": {
+     "R1": 0,
+     "R2": 0,
+     "R3": 0,
+     "R4": 0,
+     "R5": 0,
+     "R6": 0,
+     "R7": 0,
+     "R8": 0,
+     "R9": 0
+    },
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r2-T1-A",
+   "task": "T1",
+   "method": "A",
+   "status": "completed",
+   "failure": null,
+   "calls": 1,
+   "wall_seconds": 15.331,
+   "tokens": {
+    "input": 2,
+    "output": 3564,
+    "cache_read": 4683,
+    "cache_write": 0
+   },
+   "thinking_tokens": 3294,
+   "api_usd": 0.001829,
+   "max_prompt_chars": 2350,
+   "roles": {
+    "direct": 1
+   },
+   "tree": {
+    "nodes": 1,
+    "max_depth": 0,
+    "splits": 0,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 22,
+     "correct": 22
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r2-T1-B",
+   "task": "T1",
+   "method": "B",
+   "status": "completed",
+   "failure": null,
+   "calls": 9,
+   "wall_seconds": 74.488,
+   "tokens": {
+    "input": 18,
+    "output": 12403,
+    "cache_read": 23207,
+    "cache_write": 20303
+   },
+   "thinking_tokens": 9127,
+   "api_usd": 0.010496,
+   "max_prompt_chars": 5682,
+   "roles": {
+    "execute": 7,
+    "integrate": 1,
+    "plan": 1
+   },
+   "tree": {
+    "nodes": 8,
+    "max_depth": 1,
+    "splits": 1,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 22,
+     "correct": 22
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r2-T1-C",
+   "task": "T1",
+   "method": "C",
+   "status": "completed",
+   "failure": null,
+   "calls": 12,
+   "wall_seconds": 130.593,
+   "tokens": {
+    "input": 24,
+    "output": 23587,
+    "cache_read": 33009,
+    "cache_write": 33327
+   },
+   "thinking_tokens": 20524,
+   "api_usd": 0.018791,
+   "max_prompt_chars": 5413,
+   "roles": {
+    "decide": 4,
+    "execute": 3,
+    "integrate": 1,
+    "verify": 4
+   },
+   "tree": {
+    "nodes": 4,
+    "max_depth": 1,
+    "splits": 1,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 22,
+     "correct": 22
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r2-T2-A",
+   "task": "T2",
+   "method": "A",
+   "status": "completed",
+   "failure": null,
+   "calls": 1,
+   "wall_seconds": 44.798,
+   "tokens": {
+    "input": 2,
+    "output": 9940,
+    "cache_read": 4069,
+    "cache_write": 0
+   },
+   "thinking_tokens": 9629,
+   "api_usd": 0.005011,
+   "max_prompt_chars": 1409,
+   "roles": {
+    "direct": 1
+   },
+   "tree": {
+    "nodes": 1,
+    "max_depth": 0,
+    "splits": 0,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true,
+     "R8": true,
+     "R9": true
+    },
+    "violations": {
+     "R1": 0,
+     "R2": 0,
+     "R3": 0,
+     "R4": 0,
+     "R5": 0,
+     "R6": 0,
+     "R7": 0,
+     "R8": 0,
+     "R9": 0
+    },
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r2-T2-B",
+   "task": "T2",
+   "method": "B",
+   "status": "completed",
+   "failure": null,
+   "calls": 9,
+   "wall_seconds": 180.569,
+   "tokens": {
+    "input": 18,
+    "output": 37043,
+    "cache_read": 22593,
+    "cache_write": 19135
+   },
+   "thinking_tokens": 31829,
+   "api_usd": 0.022576,
+   "max_prompt_chars": 6826,
+   "roles": {
+    "execute": 7,
+    "integrate": 1,
+    "plan": 1
+   },
+   "tree": {
+    "nodes": 8,
+    "max_depth": 1,
+    "splits": 1,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true,
+     "R8": true,
+     "R9": true
+    },
+    "violations": {
+     "R1": 0,
+     "R2": 0,
+     "R3": 0,
+     "R4": 0,
+     "R5": 0,
+     "R6": 0,
+     "R7": 0,
+     "R8": 0,
+     "R9": 0
+    },
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  },
+  {
+   "run_id": "r2-T2-C",
+   "task": "T2",
+   "method": "C",
+   "status": "completed",
+   "failure": null,
+   "calls": 3,
+   "wall_seconds": 57.419,
+   "tokens": {
+    "input": 6,
+    "output": 11793,
+    "cache_read": 10959,
+    "cache_write": 2296
+   },
+   "thinking_tokens": 11347,
+   "api_usd": 0.006466,
+   "max_prompt_chars": 2215,
+   "roles": {
+    "decide": 1,
+    "execute": 1,
+    "verify": 1
+   },
+   "tree": {
+    "nodes": 1,
+    "max_depth": 0,
+    "splits": 0,
+    "forced_splits": 0,
+    "retries": 0,
+    "unverified": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true,
+     "R8": true,
+     "R9": true
+    },
+    "violations": {
+     "R1": 0,
+     "R2": 0,
+     "R3": 0,
+     "R4": 0,
+     "R5": 0,
+     "R6": 0,
+     "R7": 0,
+     "R8": 0,
+     "R9": 0
+    },
+    "parsed": true,
+    "all_correct": true,
+    "requirement_rate": 1.0
+   }
+  }
+ ],
+ "groups": [
+  {
+   "group": "T1-A",
+   "runs": 2,
+   "valid": 2,
+   "all_correct": 2,
+   "requirement_rate": 1.0,
+   "calls": 1.0,
+   "max_depth": 0,
+   "output_tokens": 3607.0,
+   "prompt_tokens": 4685.0,
+   "api_usd": 0.002,
+   "wall_seconds": 15.381
+  },
+  {
+   "group": "T1-B",
+   "runs": 2,
+   "valid": 2,
+   "all_correct": 2,
+   "requirement_rate": 1.0,
+   "calls": 9.0,
+   "max_depth": 1,
+   "output_tokens": 12569.5,
+   "prompt_tokens": 41324.5,
+   "api_usd": 0.01,
+   "wall_seconds": 77.309
+  },
+  {
+   "group": "T1-C",
+   "runs": 2,
+   "valid": 2,
+   "all_correct": 2,
+   "requirement_rate": 1.0,
+   "calls": 24.0,
+   "max_depth": 2,
+   "output_tokens": 39925.5,
+   "prompt_tokens": 131820.0,
+   "api_usd": 0.035,
+   "wall_seconds": 246.353
+  },
+  {
+   "group": "T2-A",
+   "runs": 2,
+   "valid": 2,
+   "all_correct": 2,
+   "requirement_rate": 1.0,
+   "calls": 1.0,
+   "max_depth": 0,
+   "output_tokens": 9817.5,
+   "prompt_tokens": 4071.0,
+   "api_usd": 0.005,
+   "wall_seconds": 43.839
+  },
+  {
+   "group": "T2-B",
+   "runs": 2,
+   "valid": 2,
+   "all_correct": 2,
+   "requirement_rate": 1.0,
+   "calls": 9.5,
+   "max_depth": 1,
+   "output_tokens": 32716.0,
+   "prompt_tokens": 48501.5,
+   "api_usd": 0.022,
+   "wall_seconds": 162.525
+  },
+  {
+   "group": "T2-C",
+   "runs": 2,
+   "valid": 2,
+   "all_correct": 2,
+   "requirement_rate": 1.0,
+   "calls": 3.0,
+   "max_depth": 0,
+   "output_tokens": 10305.5,
+   "prompt_tokens": 13261.0,
+   "api_usd": 0.006,
+   "wall_seconds": 51.311
+  }
+ ]
+}

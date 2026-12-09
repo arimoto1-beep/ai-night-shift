@@ -14,7 +14,7 @@ AI夜勤は、個人開発の仕事を自然言語で受け取り、AIが計画�
 
 Phase 1 の模擬実装は最終独立レビューで **GO** となり、ベースライン `milestone/poc-phase1-mock` を確定しました。隔離環境の構築準備は **条件付きGO** となり、`milestone/poc-phase1-isolation-preparation` で記録しました。Hyper-V の有効化は、管理者の実行環境の保護と再起動待ちの解消を確認するまで保留です。Claude Code アダプターの実装開始は保留です。Haiku の実機実行には、残課題への対応と C-1〜C-7 の確認が必要です。 [構築準備](docs/design/POC_PHASE1_ISOLATION_PREPARATION.md) [次工程](BACKLOG.md#phase-1-handoff)
 
-2026-12-09 に方針を転換し、実行基盤の開発を一旦凍結して、クイック思考そのものの研究を先行しています。これまでの設計・実装・構築準備の資産は維持します。最初の予備実験 QT-P01 では、同じ仕事を Haiku に3方式（通常、一括分解、クイック思考）で行わせて比較します。計画と最小限の準備が完了し、Haiku の実行は人間の承認待ちです。 [予備実験の計画](docs/research/QUICK_THINKING_PILOT_01.md)
+2026-12-09 に方針を転換し、実行基盤の開発を一旦凍結して、クイック思考そのものの研究を先行しています。これまでの設計・実装・構築準備の資産は維持します。最初の予備実験 QT-P01 では、同じ仕事を Haiku に3方式（通常、一括分解、クイック思考）で行わせて比較します。12実行を完了し、全方式が両題材で完全正答でした（題材が易しすぎた）。途中では分解が原因の失敗が起きていました。 [予備実験の計画](docs/research/QUICK_THINKING_PILOT_01.md) [結果](docs/research/QUICK_THINKING_PILOT_01_RESULTS.md)
 
 PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku で分解から検証・統合まで進め、成果物と実行証跡を得られるかを確認します。Phase 1 の成立を確認した後、Phase 2 で方式を比較します。
 
@@ -36,6 +36,7 @@ PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku
 | [技術スパイク01の独立レビュー](docs/reviews/claude-code-interface-spike-review-01.md) | Phase 1 設計の判定は GO。実行開始前条件 C-1〜C-7 を提示 |
 | [Phase 1 模擬実装](docs/design/POC_PHASE1_MOCK.md) | 模擬実装の設計、確認結果、再現手順 |
 | [予備実験 QT-P01](docs/research/QUICK_THINKING_PILOT_01.md) | クイック思考の研究の最初の比較実験の計画。仮説、題材、3方式、評価、上限 |
+| [予備実験 QT-P01 の結果](docs/research/QUICK_THINKING_PILOT_01_RESULTS.md) | 12実行の結果、分解・検証の事例、仮説の考察、改善候補 |
 
 ## リポジトリとライセンス
 

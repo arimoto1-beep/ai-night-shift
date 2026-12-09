@@ -140,14 +140,14 @@ class StreamTests(unittest.TestCase):
         self.assertTrue(info["overage_in_use"])
         self.assertEqual(info["max_window_utilization"], 0.93)
 
-    def test_session_stops_near_usage_window(self):
+    def test_overage_is_recorded_not_stopped(self):
         with tempfile.TemporaryDirectory() as folder:
-            session = run.Session(Path(folder), lambda p, d: ({"max_window_utilization": 0.95, "api_usd": 0.0}, "{}"))
+            backend = lambda p, d: ({"overage_in_use": True, "max_window_utilization": 1.0, "api_usd": 0.002}, "{}")
+            session = run.Session(Path(folder), backend)
             session.begin("w")
             session("direct", "x", "N")
-            with self.assertRaises(run.GlobalStop):
-                session("direct", "x", "N")
-
+            session("direct", "x", "N")
+            self.assertEqual((session.overage_calls, round(session.overage_cost, 6)), (2, 0.004))
 
 if __name__ == "__main__":
     unittest.main()

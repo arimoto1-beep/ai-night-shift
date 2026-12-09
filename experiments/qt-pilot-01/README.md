@@ -23,4 +23,6 @@ python -B run.py preflight              # 固定イメージ、CLI の版、認�
 python -B run.py live --usage-credits-off --approved
 ```
 
+人間が当該実験に限り追加利用を許可した場合は `--usage-credits-off` の代わりに `--allow-usage-credits-for-qt-p01` を使う（QT-P01 では 2026-12-09 に許可済み）。追加利用中の呼び出しは件数と API 換算額を別に記録する。実際の追加課金額は CLI の記録から算出できないため、本人が Settings → Usage で確認する。
+
 生ログはリポジトリ直下の `results/qt-pilot-01/<日時>/`（Git 管理外）に保存され、終了時に `summary.json` と集計表を出力する。人間の作業時間は同じフォルダの `human_time.json` に手で記録する。再集計は `python -B run.py summarize <結果フォルダ>`。

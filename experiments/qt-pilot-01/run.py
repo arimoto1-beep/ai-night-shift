@@ -44,7 +44,6 @@ RESERVE_USD = 0.05          # 1呼び出しの留保
 CLI_BUDGET_USD = "0.10"
 PROMPT_CHAR_LIMIT = 24000   # Windows のコマンドライン長の制約に対する安全域
 MAX_INVALID_RUNS = 2
-WINDOW_STOP = 0.9           # 5時間・週間の利用枠の使用率がこれ以上なら止める（メイン開発の枠を残す）
 LIMIT_TEXT = re.compile(r"rate.?limit|usage limit|hit your limit|too many requests|overage|usage credits|"
                         r"authentication|oauth|unauthorized|not logged in|please run /login", re.I)
 PRICE = {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.20}  # USD/100万トークン（1h書込を仮定）
@@ -185,7 +184,8 @@ class Session:
     def __init__(self, out, backend):
         self.out, self.backend = out, backend
         self.started = time.perf_counter()
-        self.calls, self.cost, self.window = 0, 0.0, None
+        self.calls, self.cost = 0, 0.0
+        self.overage_calls, self.overage_cost = 0, 0.0
         self.run_dir, self.run_calls = None, []
 
     def begin(self, run_id):
@@ -200,8 +200,6 @@ class Session:
             raise GlobalStop("cost_reserve")
         if TOTAL_SECONDS - (time.perf_counter() - self.started) < CALL_TIMEOUT:
             raise GlobalStop("total_time")
-        if self.window is not None and self.window >= WINDOW_STOP:
-            raise GlobalStop(f"usage_window_near_limit:{self.window}")
         if len(prompt) > PROMPT_CHAR_LIMIT:
             raise RunInvalid(f"prompt_too_long:{len(prompt)}")
         self.calls += 1
@@ -216,8 +214,9 @@ class Session:
         dump(call_dir / "call.json", record)
         if record.get("api_usd") is not None:
             self.cost += record["api_usd"]
-        if record.get("max_window_utilization") is not None:
-            self.window = record["max_window_utilization"]
+        if record.get("overage_in_use"):
+            self.overage_calls += 1
+            self.overage_cost += record.get("api_usd") or 0.0
         return text
 
 
@@ -238,8 +237,7 @@ def live_backend(prompt, call_dir):
     info = parse_stream(out)
     record = {"returncode": code, "timed_out": timed_out, "raw_sha256": sha(out), **info}
     dump(call_dir / "call.json", record)  # 停止判定の前に保存する
-    if info["overage_in_use"]:
-        raise GlobalStop("overage_in_use")
+    # 追加利用は QT-P01 に限り人間が許可した（2026-12-09）。検出しても止めず、記録だけする。
     if set(info["rate_limit_statuses"]) - {"allowed", "allowed_warning"}:
         raise GlobalStop(f"usage_limit:{info['rate_limit_statuses']}")
     failed_text = err + (info["text"] or "" if info["is_error"] or not info["has_result"] else "")
@@ -312,16 +310,16 @@ def locked_revision():
     return head, {name: sha((HERE / name).read_text(encoding="utf-8")) for name in PINNED}
 
 
-def execute(mode):
+def execute(mode, billing=None):
     stamp = datetime.now(JST).strftime("%Y%m%d-%H%M%S")
     out = RESULTS / ("qt-pilot-01" if mode == "live" else "qt-pilot-01-dry") / stamp
     out.mkdir(parents=True)
     progress = {"mode": mode, "started_jst": now(), "runs": [], "stop": None, "invalid_runs": 0,
                 "limits": {"per_run_calls": LIMITS, "total_calls": TOTAL_CALLS, "cost_limit_usd": COST_LIMIT_USD,
                            "reserve_usd": RESERVE_USD, "call_timeout": CALL_TIMEOUT, "total_seconds": TOTAL_SECONDS,
-                           "max_output_tokens": MAX_OUTPUT_TOKENS, "model": MODEL, "effort": EFFORT,
-                           "window_stop": WINDOW_STOP}}
+                           "max_output_tokens": MAX_OUTPUT_TOKENS, "model": MODEL, "effort": EFFORT}}
     if mode == "live":
+        progress["billing_permission"] = billing
         progress["revision"], progress["pinned_sha256"] = locked_revision()
         progress["environment"] = preflight()
     dump(out / "progress.json", progress)
@@ -350,13 +348,18 @@ def execute(mode):
         dump(session.run_dir / "run.json", record)
         progress["runs"].append({"run_id": run_id, "status": status, "failure": result.get("failure"),
                                  "calls": len(session.run_calls), "cumulative_calls": session.calls,
-                                 "cumulative_api_usd": round(session.cost, 6)})
+                                 "cumulative_api_usd": round(session.cost, 6),
+                                 "cumulative_overage_calls": session.overage_calls,
+                                 "cumulative_overage_api_usd": round(session.overage_cost, 6)})
         dump(out / "progress.json", progress)
         print(run_id, status, result.get("failure"), len(session.run_calls), f"USD {session.cost:.4f}", flush=True)
         if progress["stop"] or progress["invalid_runs"] > MAX_INVALID_RUNS:
             progress["stop"] = progress["stop"] or "too_many_invalid_runs"
             break
-    progress.update(finished_jst=now(), elapsed_seconds=round(time.perf_counter() - session.started, 3))
+    progress.update(finished_jst=now(), elapsed_seconds=round(time.perf_counter() - session.started, 3),
+                    total_calls=session.calls, total_api_usd=round(session.cost, 6),
+                    overage_calls=session.overage_calls, overage_api_usd=round(session.overage_cost, 6),
+                    actual_extra_charge="未確認（CLIの記録からは算出できない。本人が Settings→Usage で確認する）")
     dump(out / "progress.json", progress)
     return out
 
@@ -410,8 +413,11 @@ def main():
     sub.add_parser("preflight")
     sub.add_parser("dry-run")
     live = sub.add_parser("live")
-    live.add_argument("--usage-credits-off", action="store_true",
-                      help="本人が Settings→Usage で Usage credits の無効を確認した")
+    billing = live.add_mutually_exclusive_group()
+    billing.add_argument("--usage-credits-off", action="store_true",
+                         help="本人が Settings→Usage で Usage credits の無効を確認した")
+    billing.add_argument("--allow-usage-credits-for-qt-p01", action="store_true",
+                         help="人間が QT-P01 に限り追加利用を許可した")
     live.add_argument("--approved", action="store_true", help="人間が実験条件と上限を承認した")
     summ = sub.add_parser("summarize")
     summ.add_argument("folder")
@@ -421,9 +427,10 @@ def main():
     elif args.mode == "dry-run":
         summarize(execute("dry"))
     elif args.mode == "live":
-        if not (args.usage_credits_off and args.approved):
-            sys.exit("実機実行には --usage-credits-off と --approved の両方が必要です。")
-        summarize(execute("live"))
+        if not args.approved or not (args.usage_credits_off or args.allow_usage_credits_for_qt_p01):
+            sys.exit("実機実行には --approved と、--usage-credits-off または --allow-usage-credits-for-qt-p01 が必要です。")
+        billing = "usage_credits_off" if args.usage_credits_off else "usage_credits_allowed_for_qt_p01"
+        summarize(execute("live", billing))
     else:
         summarize(args.folder)
 

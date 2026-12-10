@@ -1,0 +1,3563 @@
+{
+ "experiment": "QT-P04",
+ "source": "results/qt-pilot-04/20261210-180012（Git管理外の生ログから run.py summarize で集計）",
+ "revision": "50d97aee2580aea91ab3858a09200b327e456d8e",
+ "started_jst": "2026-12-10T18:00:12+09:00",
+ "finished_jst": "2026-12-10T19:47:05+09:00",
+ "instance": "F1-L4-compare",
+ "limits": {
+  "per_run_calls": {
+   "A": 1,
+   "CT": 60,
+   "CTS": 60
+  },
+  "caps": {
+   "calls": 400,
+   "usd": 2.0,
+   "seconds": 10800
+  },
+  "reserve_usd": 0.05,
+  "call_timeout": 300,
+  "max_invalid_runs": 2,
+  "prompt_char_limit": 200000,
+  "old_prompt_char_limit": 24000,
+  "window_pause_at": 0.8,
+  "max_total_wait": 43200,
+  "max_output_tokens": 32000,
+  "model": "claude-haiku-5-5",
+  "effort": "medium",
+  "transport": "stdin"
+ },
+ "billing_permission": "usage_credits_allowed_for_qt_p04",
+ "cli_version": "2.1.302 (Claude Code)",
+ "auth_method": "claude.ai",
+ "totals": {
+  "total_calls": 312,
+  "total_api_usd": 1.215311,
+  "overage_calls": 0,
+  "overage_api_usd": 0.0,
+  "processing_seconds": 6410.2,
+  "wait_seconds": 0.0,
+  "invalid_runs": 0,
+  "stop": null
+ },
+ "waits": [],
+ "actual_extra_charge": "未確認",
+ "stdin_check": "実行環境（固定イメージ・CLI 2.1.302・認証方式）が QT-P03 と同じため、承認に従い行わなかった",
+ "runs": [
+  {
+   "run_id": "r1-CT",
+   "rep": 1,
+   "method": "CT",
+   "status": "completed",
+   "failure": null,
+   "calls": 35,
+   "wall_seconds": 657.349,
+   "wait_seconds": 0.0,
+   "processing_seconds": 657.349,
+   "tokens": {
+    "input": 70,
+    "output": 161611,
+    "cache_read": 77727,
+    "cache_write": 301084
+   },
+   "thinking_tokens": 142095,
+   "output_tokens": {
+    "output": 161611,
+    "thinking": 142095,
+    "visible": 19516,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 7e-06,
+    "output": 0.080806,
+    "cache_read": 0.000777,
+    "cache_write": 0.060217
+   },
+   "api_usd": 0.141807,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.61,
+   "prompts": {
+    "max_chars": 25478,
+    "total_chars": 499997,
+    "max_tokens": 16437,
+    "total_tokens": 378881,
+    "over_old_limit": 1,
+    "by_role": {
+     "decide": {
+      "calls": 11,
+      "max_chars": 23393,
+      "total_chars": 144718,
+      "total_tokens": 114625,
+      "output_tokens": {
+       "output": 20704,
+       "thinking": 15495,
+       "visible": 5209,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.028844
+     },
+     "execute": {
+      "calls": 8,
+      "max_chars": 22090,
+      "total_chars": 99076,
+      "total_tokens": 76961,
+      "output_tokens": {
+       "output": 43800,
+       "thinking": 32391,
+       "visible": 11409,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.033845
+     },
+     "integrate": {
+      "calls": 4,
+      "max_chars": 25478,
+      "total_chars": 81990,
+      "total_tokens": 56506,
+      "output_tokens": {
+       "output": 30056,
+       "thinking": 27680,
+       "visible": 2376,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.024605
+     },
+     "verify": {
+      "calls": 12,
+      "max_chars": 22822,
+      "total_chars": 174213,
+      "total_tokens": 130789,
+      "output_tokens": {
+       "output": 67051,
+       "thinking": 66529,
+       "visible": 522,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.054512
+     }
+    }
+   },
+   "tree": {
+    "nodes": 11,
+    "max_depth": 2,
+    "splits": 3,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 3,
+    "executes": 8,
+    "retries": 1,
+    "unverified": 0,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 11,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 3,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 3,
+     "execute": 8
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 8,
+    "many_items_simple_executed": 8,
+    "many_items_simple_executed_passed": 8,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 10,
+    "inputs_total": 20,
+    "inputs_max": 3,
+    "inputs_chars_total": 102191,
+    "inputs_chars_max": 20689,
+    "child_output_chars_total": 24227,
+    "child_output_chars_max": 10352,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {
+    "内容": 2
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 7933,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 2404,
+      "copied_rows": 38
+     },
+     "N.C3": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1274,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 10352,
+      "copied_rows": 125
+     },
+     "N.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 316,
+      "copied_rows": 0
+     },
+     "N.C3.C3": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 325,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 263,
+      "copied_rows": 0
+     },
+     "N.C4.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 933,
+      "copied_rows": 0
+     },
+     "N.C4.C2": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 277,
+      "copied_rows": 0
+     },
+     "N.C4.C3": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 6,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 150,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 86,
+     "誤": 0
+    },
+    "copied_rows": 288,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C3.C1",
+     "N.C3.C2",
+     "N.C4.C1"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 64
+     },
+     "fields": 64
+    }
+   }
+  },
+  {
+   "run_id": "r1-CTS",
+   "rep": 1,
+   "method": "CTS",
+   "status": "completed",
+   "failure": "call_limit:verify",
+   "calls": 60,
+   "wall_seconds": 1257.9,
+   "wait_seconds": 0.0,
+   "processing_seconds": 1257.9,
+   "tokens": {
+    "input": 120,
+    "output": 298209,
+    "cache_read": 136020,
+    "cache_write": 368933
+   },
+   "thinking_tokens": 277751,
+   "output_tokens": {
+    "output": 298209,
+    "thinking": 277751,
+    "visible": 20458,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 1.2e-05,
+    "output": 0.149105,
+    "cache_read": 0.00136,
+    "cache_write": 0.073787
+   },
+   "api_usd": 0.224263,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.63,
+   "prompts": {
+    "max_chars": 12930,
+    "total_chars": 479136,
+    "max_tokens": 11331,
+    "total_tokens": 505073,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 14,
+      "max_chars": 10208,
+      "total_chars": 113022,
+      "total_tokens": 121213,
+      "output_tokens": {
+       "output": 39333,
+       "thinking": 31329,
+       "visible": 8004,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.037876
+     },
+     "decide_repair": {
+      "calls": 1,
+      "max_chars": 7742,
+      "total_chars": 7742,
+      "total_tokens": 8445,
+      "output_tokens": {
+       "output": 1688,
+       "thinking": 1313,
+       "visible": 375,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.002102
+     },
+     "execute": {
+      "calls": 15,
+      "max_chars": 10125,
+      "total_chars": 106933,
+      "total_tokens": 117653,
+      "output_tokens": {
+       "output": 56180,
+       "thinking": 50938,
+       "visible": 5242,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.045157
+     },
+     "integrate": {
+      "calls": 8,
+      "max_chars": 12930,
+      "total_chars": 79341,
+      "total_tokens": 76823,
+      "output_tokens": {
+       "output": 76883,
+       "thinking": 72274,
+       "visible": 4609,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.050359
+     },
+     "verify": {
+      "calls": 22,
+      "max_chars": 11275,
+      "total_chars": 172098,
+      "total_tokens": 180939,
+      "output_tokens": {
+       "output": 124125,
+       "thinking": 121897,
+       "visible": 2228,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.08877
+     }
+    }
+   },
+   "tree": {
+    "nodes": 18,
+    "max_depth": 3,
+    "splits": 6,
+    "range_splits": 0,
+    "forced_splits": 1,
+    "normal_splits": 5,
+    "executes": 13,
+    "retries": 4,
+    "unverified": 0,
+    "repaired_decisions": 1,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": false,
+    "requirements": {
+     "R1": false,
+     "R2": false,
+     "R3": false,
+     "R4": false,
+     "R5": false,
+     "R6": false,
+     "R7": false
+    },
+    "fields": {
+     "total": 64,
+     "correct": 0
+    },
+    "all_correct": false,
+    "requirement_rate": 0.0,
+    "parsed": false
+   },
+   "has_final": false,
+   "questions": {
+    "answered_nodes": 14,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 6,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 6,
+     "execute": 8
+    },
+    "input_shortage_notes": 1,
+    "many_items_simple": 8,
+    "many_items_simple_executed": 8,
+    "many_items_simple_executed_passed": 7,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 18,
+    "inputs_total": 40,
+    "inputs_max": 5,
+    "inputs_chars_total": 17389,
+    "inputs_chars_max": 3210,
+    "child_output_chars_total": 11026,
+    "child_output_chars_max": 1267,
+    "data_added_nodes": 15,
+    "data_added_tables": 21,
+    "data_added_chars": 20360
+   },
+   "verify_causes": {
+    "内容": 18
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 25,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 328,
+      "copied_rows": 0
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 298,
+      "copied_rows": 0
+     },
+     "N.C2.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 1,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 4,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 16,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 159,
+      "copied_rows": 0
+     },
+     "N.C2.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 1,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 4,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 16,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 238,
+      "copied_rows": 0
+     },
+     "N.C2.C3": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 1,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 12,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 8,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 314,
+      "copied_rows": 0
+     },
+     "N.C3": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1070,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1267,
+      "copied_rows": 0
+     },
+     "N.C3.C2": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1137,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 658,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 659,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C3": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1101,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 840,
+      "copied_rows": 0
+     },
+     "N.C4.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 293,
+      "copied_rows": 0
+     },
+     "N.C4.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 438,
+      "copied_rows": 0
+     },
+     "N.C4.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 724,
+      "copied_rows": 0
+     },
+     "N.C4.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 412,
+      "copied_rows": 0
+     },
+     "N.C4.C3": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 792,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 170,
+     "誤": 0
+    },
+    "copied_rows": 0,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C3.C1",
+     "N.C3.C2.C1",
+     "N.C3.C2.C2",
+     "N.C4.C1",
+     "N.C4.C2",
+     "N.C4.C2.C1",
+     "N.C4.C2.C2"
+    ]
+   }
+  },
+  {
+   "run_id": "r2-CT",
+   "rep": 2,
+   "method": "CT",
+   "status": "completed",
+   "failure": null,
+   "calls": 41,
+   "wall_seconds": 717.133,
+   "wait_seconds": 0.0,
+   "processing_seconds": 717.133,
+   "tokens": {
+    "input": 82,
+    "output": 174213,
+    "cache_read": 105866,
+    "cache_write": 364306
+   },
+   "thinking_tokens": 144125,
+   "output_tokens": {
+    "output": 174213,
+    "thinking": 144125,
+    "visible": 30088,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 8e-06,
+    "output": 0.087107,
+    "cache_read": 0.001059,
+    "cache_write": 0.072861
+   },
+   "api_usd": 0.161035,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.1,
+   "prompts": {
+    "max_chars": 19305,
+    "total_chars": 526045,
+    "max_tokens": 16053,
+    "total_tokens": 470254,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 9,
+      "max_chars": 14235,
+      "total_chars": 98046,
+      "total_tokens": 92477,
+      "output_tokens": {
+       "output": 21109,
+       "thinking": 15687,
+       "visible": 5422,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.023949
+     },
+     "execute": {
+      "calls": 10,
+      "max_chars": 15948,
+      "total_chars": 115043,
+      "total_tokens": 105084,
+      "output_tokens": {
+       "output": 42464,
+       "thinking": 28601,
+       "visible": 13863,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.03794
+     },
+     "integrate": {
+      "calls": 6,
+      "max_chars": 19144,
+      "total_chars": 96080,
+      "total_tokens": 81819,
+      "output_tokens": {
+       "output": 44130,
+       "thinking": 33567,
+       "visible": 10563,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.035843
+     },
+     "verify": {
+      "calls": 16,
+      "max_chars": 19305,
+      "total_chars": 216876,
+      "total_tokens": 190874,
+      "output_tokens": {
+       "output": 66510,
+       "thinking": 66270,
+       "visible": 240,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.063302
+     }
+    }
+   },
+   "tree": {
+    "nodes": 16,
+    "max_depth": 3,
+    "splits": 6,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 6,
+    "executes": 10,
+    "retries": 0,
+    "unverified": 0,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 9,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 6,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 6,
+     "execute": 3
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 3,
+    "many_items_simple_executed": 3,
+    "many_items_simple_executed_passed": 3,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 15,
+    "inputs_total": 22,
+    "inputs_max": 4,
+    "inputs_chars_total": 139044,
+    "inputs_chars_max": 13987,
+    "child_output_chars_total": 35550,
+    "child_output_chars_max": 10041,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {},
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 2,
+      "counts": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       },
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 10041,
+      "copied_rows": 145
+     },
+     "N.C1.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 9239,
+      "copied_rows": 125
+     },
+     "N.C1.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 3009,
+      "copied_rows": 20
+     },
+     "N.C1.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 4748,
+      "copied_rows": 42
+     },
+     "N.C1.C2.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 2988,
+      "copied_rows": 20
+     },
+     "N.C2": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1089,
+      "copied_rows": 0
+     },
+     "N.C3": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 413,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 980,
+      "copied_rows": 0
+     },
+     "N.C3.C1.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1145,
+      "copied_rows": 20
+     },
+     "N.C3.C1.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 321,
+      "copied_rows": 0
+     },
+     "N.C3.C1.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 227,
+      "copied_rows": 0
+     },
+     "N.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 579,
+      "copied_rows": 0
+     },
+     "N.C3.C3": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 313,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 347,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 111,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 108,
+     "誤": 0
+    },
+    "copied_rows": 372,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C1.C2.C1",
+     "N.C3.C1",
+     "N.C3.C1.C1",
+     "N.C3.C1.C2",
+     "N.C3.C1.C3",
+     "N.C3.C2",
+     "N.C3.C3.C2"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 64
+     },
+     "fields": 64
+    }
+   }
+  },
+  {
+   "run_id": "r2-CTS",
+   "rep": 2,
+   "method": "CTS",
+   "status": "completed",
+   "failure": null,
+   "calls": 59,
+   "wall_seconds": 1473.972,
+   "wait_seconds": 0.0,
+   "processing_seconds": 1473.972,
+   "tokens": {
+    "input": 118,
+    "output": 359372,
+    "cache_read": 147058,
+    "cache_write": 347511
+   },
+   "thinking_tokens": 342682,
+   "output_tokens": {
+    "output": 359372,
+    "thinking": 342682,
+    "visible": 16690,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 1.2e-05,
+    "output": 0.179686,
+    "cache_read": 0.001471,
+    "cache_write": 0.069502
+   },
+   "api_usd": 0.250671,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.07,
+   "prompts": {
+    "max_chars": 10880,
+    "total_chars": 463652,
+    "max_tokens": 10228,
+    "total_tokens": 494687,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 13,
+      "max_chars": 10236,
+      "total_chars": 109049,
+      "total_tokens": 115328,
+      "output_tokens": {
+       "output": 45240,
+       "thinking": 38045,
+       "visible": 7195,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.038788
+     },
+     "execute": {
+      "calls": 16,
+      "max_chars": 9556,
+      "total_chars": 116426,
+      "total_tokens": 127779,
+      "output_tokens": {
+       "output": 63032,
+       "thinking": 59791,
+       "visible": 3241,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.050177
+     },
+     "integrate": {
+      "calls": 7,
+      "max_chars": 10880,
+      "total_chars": 61666,
+      "total_tokens": 63227,
+      "output_tokens": {
+       "output": 84099,
+       "thinking": 80715,
+       "visible": 3384,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.051678
+     },
+     "verify": {
+      "calls": 23,
+      "max_chars": 8901,
+      "total_chars": 176511,
+      "total_tokens": 188353,
+      "output_tokens": {
+       "output": 167001,
+       "thinking": 164131,
+       "visible": 2870,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.110027
+     }
+    }
+   },
+   "tree": {
+    "nodes": 19,
+    "max_depth": 3,
+    "splits": 6,
+    "range_splits": 0,
+    "forced_splits": 1,
+    "normal_splits": 5,
+    "executes": 14,
+    "retries": 3,
+    "unverified": 1,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 13,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 6,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 6,
+     "execute": 7
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 6,
+    "many_items_simple_executed": 6,
+    "many_items_simple_executed_passed": 6,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 19,
+    "inputs_total": 55,
+    "inputs_max": 5,
+    "inputs_chars_total": 18439,
+    "inputs_chars_max": 1673,
+    "child_output_chars_total": 6802,
+    "child_output_chars_max": 644,
+    "data_added_nodes": 17,
+    "data_added_tables": 36,
+    "data_added_chars": 50738
+   },
+   "verify_causes": {
+    "内容": 24
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 25,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 315,
+      "copied_rows": 0
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 327,
+      "copied_rows": 0
+     },
+     "N.C3": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 644,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 334,
+      "copied_rows": 0
+     },
+     "N.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 375,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 331,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 304,
+      "copied_rows": 0
+     },
+     "N.C3.C3": {
+      "extracted": 40,
+      "counts": {
+       "正": 40,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 40,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 551,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 274,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C2": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 332,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C3": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 258,
+      "copied_rows": 0
+     },
+     "N.C3.C4": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 6,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 80,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 481,
+      "copied_rows": 0
+     },
+     "N.C4.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 462,
+      "copied_rows": 0
+     },
+     "N.C4.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 267,
+      "copied_rows": 0
+     },
+     "N.C4.C3": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 533,
+      "copied_rows": 0
+     },
+     "N.C4.C3.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 9,
+       "誤": 11,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 9,
+       "誤": 11,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [
+       "items.P01.revenue",
+       "items.P02.revenue",
+       "items.P04.revenue",
+       "items.P07.revenue",
+       "items.P08.revenue",
+       "items.P12.revenue",
+       "items.P14.revenue",
+       "items.P16.revenue",
+       "items.P17.revenue",
+       "items.P19.revenue",
+       "items.P20.revenue"
+      ],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 302,
+      "copied_rows": 0
+     },
+     "N.C4.C3.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 0,
+       "誤": 1,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 1,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [
+       "total_revenue"
+      ],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 99,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 175,
+     "誤": 12
+    },
+    "copied_rows": 0,
+    "json_invalid_nodes": [],
+    "wrong": {
+     "N.C4.C3.C1": [
+      "items.P01.revenue",
+      "items.P02.revenue",
+      "items.P04.revenue",
+      "items.P07.revenue",
+      "items.P08.revenue",
+      "items.P12.revenue",
+      "items.P14.revenue",
+      "items.P16.revenue",
+      "items.P17.revenue",
+      "items.P19.revenue",
+      "items.P20.revenue"
+     ],
+     "N.C4.C3.C2": [
+      "total_revenue"
+     ]
+    },
+    "unextractable_nodes": [
+     "N.C3.C1",
+     "N.C3.C2",
+     "N.C3.C2.C1",
+     "N.C3.C2.C2",
+     "N.C3.C3.C1",
+     "N.C4.C1",
+     "N.C4.C2"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 64
+     },
+     "fields": 64
+    }
+   }
+  },
+  {
+   "run_id": "r3-CT",
+   "rep": 3,
+   "method": "CT",
+   "status": "completed",
+   "failure": null,
+   "calls": 57,
+   "wall_seconds": 1097.409,
+   "wait_seconds": 0.0,
+   "processing_seconds": 1097.409,
+   "tokens": {
+    "input": 114,
+    "output": 250249,
+    "cache_read": 142138,
+    "cache_write": 488536
+   },
+   "thinking_tokens": 223004,
+   "output_tokens": {
+    "output": 250249,
+    "thinking": 223004,
+    "visible": 27245,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 1.1e-05,
+    "output": 0.125124,
+    "cache_read": 0.001421,
+    "cache_write": 0.097707
+   },
+   "api_usd": 0.224264,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.13,
+   "prompts": {
+    "max_chars": 20564,
+    "total_chars": 697259,
+    "max_tokens": 16688,
+    "total_tokens": 630788,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 13,
+      "max_chars": 19990,
+      "total_chars": 152400,
+      "total_tokens": 140692,
+      "output_tokens": {
+       "output": 30405,
+       "thinking": 23640,
+       "visible": 6765,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.036517
+     },
+     "execute": {
+      "calls": 15,
+      "max_chars": 18687,
+      "total_chars": 154287,
+      "total_tokens": 145681,
+      "output_tokens": {
+       "output": 51500,
+       "thinking": 36966,
+       "visible": 14534,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.048422
+     },
+     "integrate": {
+      "calls": 7,
+      "max_chars": 20298,
+      "total_chars": 115335,
+      "total_tokens": 97454,
+      "output_tokens": {
+       "output": 58046,
+       "thinking": 53771,
+       "visible": 4275,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.045497
+     },
+     "verify": {
+      "calls": 22,
+      "max_chars": 20564,
+      "total_chars": 275237,
+      "total_tokens": 246961,
+      "output_tokens": {
+       "output": 110298,
+       "thinking": 108627,
+       "visible": 1671,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.093828
+     }
+    }
+   },
+   "tree": {
+    "nodes": 18,
+    "max_depth": 3,
+    "splits": 6,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 6,
+    "executes": 12,
+    "retries": 4,
+    "unverified": 1,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 13,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 6,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 6,
+     "execute": 7
+    },
+    "input_shortage_notes": 1,
+    "many_items_simple": 6,
+    "many_items_simple_executed": 6,
+    "many_items_simple_executed_passed": 6,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 17,
+    "inputs_total": 33,
+    "inputs_max": 3,
+    "inputs_chars_total": 133063,
+    "inputs_chars_max": 13381,
+    "child_output_chars_total": 25798,
+    "child_output_chars_max": 8179,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {
+    "入力不足": 3,
+    "内容": 2
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 8179,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1567,
+      "copied_rows": 20
+     },
+     "N.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 5202,
+      "copied_rows": 40
+     },
+     "N.C2.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1508,
+      "copied_rows": 20
+     },
+     "N.C3": {
+      "extracted": 41,
+      "counts": {
+       "正": 34,
+       "誤": 7,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 34,
+       "誤": 7,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [
+       "items.P01.net_quantity",
+       "items.P01.revenue",
+       "items.P02.net_quantity",
+       "items.P02.revenue",
+       "items.P12.net_quantity",
+       "items.P12.revenue",
+       "total_revenue"
+      ],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1338,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 498,
+      "copied_rows": 0
+     },
+     "N.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 248,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1565,
+      "copied_rows": 38
+     },
+     "N.C3.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1576,
+      "copied_rows": 4
+     },
+     "N.C3.C2.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 301,
+      "copied_rows": 0
+     },
+     "N.C3.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 537,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 277,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 221,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 22,
+      "counts": {
+       "正": 18,
+       "誤": 4,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 18,
+       "誤": 4,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [
+       "items.P01.ending_stock",
+       "items.P02.ending_stock",
+       "items.P12.ending_stock",
+       "total_revenue"
+      ],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1155,
+      "copied_rows": 0
+     },
+     "N.C4.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 17,
+       "誤": 3,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 17,
+       "誤": 3,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [
+       "items.P01.ending_stock",
+       "items.P02.ending_stock",
+       "items.P12.ending_stock"
+      ],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 849,
+      "copied_rows": 0
+     },
+     "N.C4.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 391,
+      "copied_rows": 0
+     },
+     "N.C4.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 386,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 72,
+     "誤": 14
+    },
+    "copied_rows": 247,
+    "json_invalid_nodes": [],
+    "wrong": {
+     "N.C3": [
+      "items.P01.net_quantity",
+      "items.P01.revenue",
+      "items.P02.net_quantity",
+      "items.P02.revenue",
+      "items.P12.net_quantity",
+      "items.P12.revenue",
+      "total_revenue"
+     ],
+     "N.C4": [
+      "items.P01.ending_stock",
+      "items.P02.ending_stock",
+      "items.P12.ending_stock",
+      "total_revenue"
+     ],
+     "N.C4.C1": [
+      "items.P01.ending_stock",
+      "items.P02.ending_stock",
+      "items.P12.ending_stock"
+     ]
+    },
+    "unextractable_nodes": [
+     "N.C2.C1",
+     "N.C3.C1",
+     "N.C3.C2",
+     "N.C3.C2.C1",
+     "N.C3.C2.C2",
+     "N.C3.C2.C3",
+     "N.C3.C3",
+     "N.C3.C3.C1",
+     "N.C3.C3.C2",
+     "N.C4.C2",
+     "N.C4.C3"
+    ],
+    "integrator": {
+     "classes": {
+      "修正": 10,
+      "引継ぎ(正)": 54
+     },
+     "fields": 64
+    }
+   }
+  },
+  {
+   "run_id": "r3-CTS",
+   "rep": 3,
+   "method": "CTS",
+   "status": "completed",
+   "failure": "call_limit:execute",
+   "calls": 60,
+   "wall_seconds": 1206.363,
+   "wait_seconds": 0.0,
+   "processing_seconds": 1206.363,
+   "tokens": {
+    "input": 120,
+    "output": 286829,
+    "cache_read": 142838,
+    "cache_write": 342081
+   },
+   "thinking_tokens": 268549,
+   "output_tokens": {
+    "output": 286829,
+    "thinking": 268549,
+    "visible": 18280,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 1.2e-05,
+    "output": 0.143415,
+    "cache_read": 0.001428,
+    "cache_write": 0.068416
+   },
+   "api_usd": 0.213271,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.17,
+   "prompts": {
+    "max_chars": 9798,
+    "total_chars": 445683,
+    "max_tokens": 9624,
+    "total_tokens": 485039,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 11,
+      "max_chars": 9798,
+      "total_chars": 89315,
+      "total_tokens": 95450,
+      "output_tokens": {
+       "output": 36165,
+       "thinking": 29199,
+       "visible": 6966,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.031137
+     },
+     "decide_repair": {
+      "calls": 1,
+      "max_chars": 6368,
+      "total_chars": 6368,
+      "total_tokens": 7446,
+      "output_tokens": {
+       "output": 3299,
+       "thinking": 2976,
+       "visible": 323,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.002708
+     },
+     "execute": {
+      "calls": 17,
+      "max_chars": 8769,
+      "total_chars": 118226,
+      "total_tokens": 131726,
+      "output_tokens": {
+       "output": 75239,
+       "thinking": 69576,
+       "visible": 5663,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.056639
+     },
+     "integrate": {
+      "calls": 7,
+      "max_chars": 9364,
+      "total_chars": 57357,
+      "total_tokens": 60644,
+      "output_tokens": {
+       "output": 41456,
+       "thinking": 39047,
+       "visible": 2409,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.02984
+     },
+     "verify": {
+      "calls": 24,
+      "max_chars": 9245,
+      "total_chars": 174417,
+      "total_tokens": 189773,
+      "output_tokens": {
+       "output": 130670,
+       "thinking": 127751,
+       "visible": 2919,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.092947
+     }
+    }
+   },
+   "tree": {
+    "nodes": 21,
+    "max_depth": 3,
+    "splits": 7,
+    "range_splits": 0,
+    "forced_splits": 1,
+    "normal_splits": 6,
+    "executes": 15,
+    "retries": 4,
+    "unverified": 0,
+    "repaired_decisions": 1,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": false,
+    "requirements": {
+     "R1": false,
+     "R2": false,
+     "R3": false,
+     "R4": false,
+     "R5": false,
+     "R6": false,
+     "R7": false
+    },
+    "fields": {
+     "total": 64,
+     "correct": 0
+    },
+    "all_correct": false,
+    "requirement_rate": 0.0,
+    "parsed": false
+   },
+   "has_final": false,
+   "questions": {
+    "answered_nodes": 11,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 7,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 7,
+     "execute": 4
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 4,
+    "many_items_simple_executed": 4,
+    "many_items_simple_executed_passed": 2,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 21,
+    "inputs_total": 24,
+    "inputs_max": 3,
+    "inputs_chars_total": 13393,
+    "inputs_chars_max": 2096,
+    "child_output_chars_total": 9684,
+    "child_output_chars_max": 1555,
+    "data_added_nodes": 15,
+    "data_added_tables": 22,
+    "data_added_chars": 22876
+   },
+   "verify_causes": {
+    "形式": 2,
+    "内容": 28
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 2,
+      "counts": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 25,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       },
+       "invalid_returns": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 541,
+      "copied_rows": 0
+     },
+     "N.C1.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 25,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 332,
+      "copied_rows": 0
+     },
+     "N.C1.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 399,
+      "copied_rows": 0
+     },
+     "N.C1.C2.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 266,
+      "copied_rows": 0
+     },
+     "N.C1.C2.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 1,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 9,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 11,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 275,
+      "copied_rows": 0
+     },
+     "N.C2": {
+      "extracted": 40,
+      "counts": {
+       "正": 40,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 40,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 960,
+      "copied_rows": 0
+     },
+     "N.C2.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 434,
+      "copied_rows": 0
+     },
+     "N.C2.C1.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 379,
+      "copied_rows": 0
+     },
+     "N.C2.C1.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 428,
+      "copied_rows": 0
+     },
+     "N.C2.C1.C3": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 359,
+      "copied_rows": 0
+     },
+     "N.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 472,
+      "copied_rows": 0
+     },
+     "N.C2.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 272,
+      "copied_rows": 0
+     },
+     "N.C2.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 310,
+      "copied_rows": 0
+     },
+     "N.C2.C2.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 217,
+      "copied_rows": 0
+     },
+     "N.C2.C2.C4": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 408,
+      "copied_rows": 0
+     },
+     "N.C2.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 484,
+      "copied_rows": 0
+     },
+     "N.C2.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1555,
+      "copied_rows": 0
+     },
+     "N.C2.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 427,
+      "copied_rows": 0
+     },
+     "N.C3": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 694,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 106,
+     "誤": 0
+    },
+    "copied_rows": 0,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C2.C1.C1",
+     "N.C2.C1.C2",
+     "N.C2.C2",
+     "N.C2.C2.C1",
+     "N.C2.C2.C2",
+     "N.C2.C2.C3",
+     "N.C2.C2.C4",
+     "N.C2.C3",
+     "N.C2.C3.C1",
+     "N.C2.C3.C2"
+    ]
+   }
+  }
+ ],
+ "groups": [
+  {
+   "method": "CT",
+   "runs": 3,
+   "final": 3,
+   "all_correct": 3,
+   "requirement_rate": 1.0,
+   "calls": 44.333,
+   "nodes": 15.0,
+   "max_depth": 3,
+   "max_prompt_chars": 25478,
+   "total_prompt_tokens": 493307.667,
+   "over_old_limit": 1,
+   "total_prompt_chars": 574433.667,
+   "thinking_tokens": 169741.333,
+   "visible_output_tokens": 25616.333,
+   "child_output_chars": 28525.0,
+   "copied_rows": 302.333,
+   "data_added_chars": 0.0,
+   "api_usd": 0.176,
+   "processing_seconds": 823.964
+  },
+  {
+   "method": "CTS",
+   "runs": 3,
+   "final": 1,
+   "all_correct": 1,
+   "requirement_rate": 0.333,
+   "calls": 59.667,
+   "nodes": 19.333,
+   "max_depth": 3,
+   "max_prompt_chars": 12930,
+   "total_prompt_tokens": 494933.0,
+   "over_old_limit": 0,
+   "total_prompt_chars": 462823.667,
+   "thinking_tokens": 296327.333,
+   "visible_output_tokens": 18476.0,
+   "child_output_chars": 9170.667,
+   "copied_rows": 0.0,
+   "data_added_chars": 31324.667,
+   "api_usd": 0.229,
+   "processing_seconds": 1312.745
+  }
+ ],
+ "root_integration_attempts": {
+  "note": "ルートの統合の各回の出力を、直下の子の成果物と正解に照らして evaluate.integrator_f1 で分類した（開発AIが生ログから算出）。",
+  "r1-CT": [
+   {
+    "引継ぎ(正)": 64,
+    "all_correct": true
+   }
+  ],
+  "r2-CT": [
+   {
+    "引継ぎ(正)": 64,
+    "all_correct": true
+   }
+  ],
+  "r3-CT": [
+   {
+    "引継ぎ(正)": 54,
+    "修正": 10,
+    "all_correct": true
+   }
+  ],
+  "r1-CTS": [
+   {
+    "引継ぎ(正)": 55,
+    "改悪": 9,
+    "all_correct": false,
+    "note": "検証の呼び出しで1実行60回の上限に達したため最終成果物なし"
+   }
+  ],
+  "r2-CTS": [
+   {
+    "引継ぎ(正)": 60,
+    "改悪": 4,
+    "all_correct": false
+   },
+   {
+    "引継ぎ(正)": 64,
+    "all_correct": true
+   }
+  ],
+  "r3-CTS": []
+ },
+ "verification_failures": {
+  "note": "検証の不合格（CT 6/50回、CTS 15/69回）を開発AIが原文で分類した。",
+  "CT": {
+   "内容の誤り（計算）": 1,
+   "検証担当の誤り（返品の累計順の誤解）": 1,
+   "検証担当の誤りに従って直した結果の不整合": 1,
+   "検証側の入力不足（検証担当が元データで確かめ直せない）": 3
+  },
+  "CTS": {
+   "集計値の定義の揺れ（返品控除の前後・二重控除・範囲外の控除）": 5,
+   "検証担当の誤り（元データの読み違い）": 3,
+   "内容の誤り（計算）": 3,
+   "最終統合の改悪": 2,
+   "形式（キー名）": 1,
+   "検証の誤りに従って直した結果の誤り": 1
+  }
+ },
+ "manual_review": {
+  "note": "開発AIが生ログの原文と、題材の生成規則から計算した途中の量（返品前の販売数量・金額、有効な返品の数量・金額、入荷数量、純販売数量、売上金額、月末在庫）を照合した結果。",
+  "unextractable": "抽出不能の45ノードの数値（商品別）は、r3-CT N.C3.C3 を除き、すべて参照値のいずれかと一致した。行の一覧の形の成果物（CT の販売・返品の写し）は判定の対象外。",
+  "r3-CT": "検証担当が返品の累計順を「返品日・数量・返品ID順」と誤解して正しい N.C3.C3 を不合格とし、それに従った修正で P01・P02・P12 の純販売数量が誤った（再検証は合格）。その不整合を後の検証が指摘し、最終統合が10項目を修正して完全正答。検証の入力不足3件は、子が先行成果物の値で計算できたのに、検証担当が価格表・入荷記録で確かめ直せないと指摘したもの（検証側）。",
+  "r1-CTS": "子の成果物はすべて正しかったが、60回目の最終統合が P01・P12 の数量と金額・月末在庫、P11 の売上金額、合計、発注対象の9項目を誤った（改悪）。検証で上限に達した。N.C2 では検証担当が S089 の販売日を読み違えて正しい判定を不合格とし、それに従った修正が次の検証で不合格になり強制分割になった。",
+  "r2-CTS": "N.C4.C1 の sales_amount（返品控除後の値）から N.C4.C3.C1 がさらに返品を引いた二重控除（11商品の売上金額と合計が誤り）。親 N.C4.C3 の統合で修正された。最初の最終統合は P01 の4項目を改悪し、検証の指摘で直した。2回目の検証は誤って不合格とし、規則どおり未検証のまま採用された（内容は完全正答）。",
+  "r3-CTS": "返品前の販売金額を求める子と返品後の売上金額を求める子で、返品を引くかどうかの解釈が揺れ、検証の不合格と強制分割が続いた。返品の判定（R2）の部分木も深くなり、発注対象と売上金額の合計（R6・R7）を担う N.C4 の判断の後、実行の呼び出しで上限に達した。"
+ }
+}

@@ -1,6 +1,6 @@
 # クイック思考研究　予備実験 QT-P04 の計画案　成果物の受け渡し方法
 
-**状態：承認済み（2026-12-10、§14）。実装し、条件を固定して（§15）実行した。結果は [QT-P04 の結果](QUICK_THINKING_PILOT_04_RESULTS.md)。**
+**状態：承認済み（2026-12-10、§14）。実装し、条件を固定して（§15）実行した。結果は [QT-P04 の結果](QUICK_THINKING_PILOT_04_RESULTS.md)（2026-12-11 確定、タグ `research/qt-pilot-04`）。**
 
 作成 2026-12-10（JST）。前提は [QT-P03 の結果](QUICK_THINKING_PILOT_03_RESULTS.md)（タグ `research/qt-pilot-03`）と、2026-12-10 の人間の判断（同 §10）である。
 

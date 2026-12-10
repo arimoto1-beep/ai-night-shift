@@ -1,6 +1,6 @@
 # クイック思考研究　予備実験 QT-P03 の結果
 
-**状態：確定（2026-12-10、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-03`。** 計画は [QT-P03 の計画](QUICK_THINKING_PILOT_03_PLAN.md)、前回は [QT-P02 の結果](QUICK_THINKING_PILOT_02_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-03/pilot-results.json)、生ログは Git 管理外の `results/qt-pilot-03/20261210-133350/` にある。
+**状態：確定（2026-12-10、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-03`。** 次は [QT-P04 の計画案](QUICK_THINKING_PILOT_04_PLAN.md)。 計画は [QT-P03 の計画](QUICK_THINKING_PILOT_03_PLAN.md)、前回は [QT-P02 の結果](QUICK_THINKING_PILOT_02_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-03/pilot-results.json)、生ログは Git 管理外の `results/qt-pilot-03/20261210-133350/` にある。
 
 予備実験のため回数は少なく（各条件2回）、一般的な優劣は判断しない。同じ C0 でも QT-P02 では2回とも最終成果物なし、今回は2回とも完全正答で、ばらつきが大きいことにも注意する。
 

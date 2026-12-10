@@ -1,6 +1,6 @@
 # クイック思考研究　予備実験 QT-P04 の結果
 
-**状態：確定（2026-12-11、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-04`。** 計画は [QT-P04 の計画](QUICK_THINKING_PILOT_04_PLAN.md)、前回は [QT-P03 の結果](QUICK_THINKING_PILOT_03_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-04/pilot-results.json)、生ログは Git 管理外の `results/qt-pilot-04/20261210-180012/` にある。
+**状態：確定（2026-12-11、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-04`。** 次は [QT-P05 の計画案](QUICK_THINKING_PILOT_05_PLAN.md)。 計画は [QT-P04 の計画](QUICK_THINKING_PILOT_04_PLAN.md)、前回は [QT-P03 の結果](QUICK_THINKING_PILOT_03_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-04/pilot-results.json)、生ログは Git 管理外の `results/qt-pilot-04/20261210-180012/` にある。
 
 予備実験のため回数は少なく（各条件3回）、一般的な優劣は判断しない。CTS は、成果物の簡潔化（S の規則）と参照先の表の自動添付を組み合わせた方式であり、以下の結果はその組み合わせの評価である。それぞれ単独の効果は分けられない（§6）。
 

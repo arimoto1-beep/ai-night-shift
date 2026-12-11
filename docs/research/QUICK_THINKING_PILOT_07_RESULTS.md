@@ -1,6 +1,6 @@
 # クイック思考研究　予備実験 QT-P07 の結果　分解時の要件と責任範囲の分離
 
-**状態：確定（2026-12-11、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-07`。CR を今後の暫定的な基本方式とする（§12、研究上の制約つき）。** 次は QT-P08（クイック思考の汎用性）。計画・承認の記録・段階0の結果・固定した条件は [QT-P07 の計画](QUICK_THINKING_PILOT_07_PLAN.md)（§13・§14）。前回は [QT-P06 の結果](QUICK_THINKING_PILOT_06_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-07/pilot-results.json)、開発AIの判定は [manual_labels.json](../../experiments/qt-pilot-07/manual_labels.json)。生ログは Git 管理外の `results/qt-pilot-07/20261211-204351/` にある（中断した1回目は `20261211-202438/`）。
+**状態：確定（2026-12-11、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-07`。CR を今後の暫定的な基本方式とする（§12、研究上の制約つき）。** 次は [QT-P08 の計画案](QUICK_THINKING_PILOT_08_PLAN.md)（クイック思考の汎用性）。計画・承認の記録・段階0の結果・固定した条件は [QT-P07 の計画](QUICK_THINKING_PILOT_07_PLAN.md)（§13・§14）。前回は [QT-P06 の結果](QUICK_THINKING_PILOT_06_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-07/pilot-results.json)、開発AIの判定は [manual_labels.json](../../experiments/qt-pilot-07/manual_labels.json)。生ログは Git 管理外の `results/qt-pilot-07/20261211-204351/` にある（中断した1回目は `20261211-202438/`）。
 
 予備実験のため件数は少なく（題材1つ × CT・CR 各4回）、差は記述的に扱う。題材は F1-L4-compare（在庫照合）だけで、**汎用性は判断しない。** 判定は **CR 全体の効果**であり、4項目の定義・要件の振り分け・検証の範囲のどれが効いたかは分けられない。
 

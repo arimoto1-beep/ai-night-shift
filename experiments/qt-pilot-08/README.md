@@ -23,6 +23,8 @@
 | run.py | 27実行、上限、記録（QT-P07 と同じ証跡）、採点、集計 |
 | evaluate.py | 評価項目と判定の規則（計画書 §6）。規則は実行前に固定 |
 | test_pilot.py | 試験（方式の指示が QT-P07 と同一、採点、実行順と上限、隔離実行の確認結果） |
+| manual_labels.json | 開発AIの判定（検証の不合格の正誤と分類 A〜D、分割ごとの意味的な充足）。機械的な採点とは別 |
+| pilot-results.json | 公開用の集計（実機実行 `results/qt-pilot-08/20261211-225001/summary.json` の写し） |
 
 ## モデルを呼ばずに確認する
 
@@ -47,3 +49,5 @@ python -B run.py live --allow-usage-credits-for-qt-p08 --approved   # 3題材 ×
 生ログはリポジトリ直下の `results/qt-pilot-08/<日時>/`（Git 管理外）に保存される。各実行のフォルダの `grade.json` に採点の結果（T3 は隔離実行の結果）を保存し、再集計で再利用する。`summary.json` の `qt_p08` に、評価項目と判定の規則の結果が入る。
 
 検証の不合格の正誤と分類、分割ごとの意味的な充足は、開発AIが原文と正解で判定して `manual_labels.json` に記録し、`python -B run.py summarize <結果フォルダ>` で再集計する。記録がそろうまで、CR の維持の判定は `null` になる。
+
+実機実行（2026-12-11〜12）の結果は [QT-P08 の結果](../../docs/research/QUICK_THINKING_PILOT_08_RESULTS.md) にまとめた。

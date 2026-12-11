@@ -29,6 +29,7 @@ QT-P03 の methods.py（タグ research/qt-pilot-03）を複製し、次のと�
 """
 
 import json
+import re
 
 from design import parse_json, render_request
 
@@ -139,9 +140,14 @@ def check_steps(steps, req_ids, data_ids, prefix, count, input_ids=None):
     return errors
 
 
+REQ_ID = re.compile(r"^R\d+$")
+
+
 def check_steps_r(value, req_ids, data_ids, count, inherited=()):
     """CR の分解案の検査。子作業の4項目と、要件IDの振り分けの網羅性（計画書 §4 (2)）。空なら受理。
-    inherited は親から受け継いだ共通の制約のID。挙げてもよいが、振り分けの対象ではない。"""
+    inherited は親から受け継いだ共通の制約のID。挙げてもよいが、振り分けの対象ではない。
+    common には要件IDのほか、短い文の制約も入れてよい（2026-12-11 の修正。§14 の記録を参照）。
+    要件IDの形（R と数字）の項目だけを要件IDとして扱い、網羅性の検査に使う。"""
     if not isinstance(value, dict):
         return ["JSONオブジェクトにしてください。"]
     steps = value.get("children")
@@ -157,10 +163,10 @@ def check_steps_r(value, req_ids, data_ids, count, inherited=()):
                                               for i in integ):
         errors.append('integration は {"requirement_id": "要件ID", "reason": "一文"} の配列にしてください（なければ空配列）。')
         integ = []
-    if not isinstance(common, list) or not all(isinstance(c, str) for c in common):
-        errors.append("common は要件IDの配列にしてください（なければ空配列）。")
+    if not isinstance(common, list) or not all(isinstance(c, str) and c.strip() for c in common):
+        errors.append("common は要件IDか短い文の配列にしてください（なければ空配列）。")
         common = []
-    named = {i["requirement_id"] for i in integ} | set(common)
+    named = {i["requirement_id"] for i in integ} | {c for c in common if REQ_ID.match(c.strip())}
     if named - set(req_ids) - set(inherited):
         errors.append(f"integration・common に使えない要件ID {sorted(named - set(req_ids) - set(inherited))} があります。")
     covered = named.copy()
@@ -206,8 +212,9 @@ def _contract_r(task, node):
              "## この仕事", f"変換目的: {node['goal']}", f"出力: {node['output']}", "完了条件:"]
     lines += [f"- K{n}: {c}" for n, c in enumerate(node["done_when"], 1)]
     lines += ["", "## 入力データ", _data_text(task, node["data_ids"])]
-    if node.get("common_ids"):
-        lines += ["## 共通の制約（必ず守る）"] + _req_lines(task, node["common_ids"]) + [""]
+    if node.get("common_ids") or node.get("common_texts"):
+        lines += ["## 共通の制約（必ず守る）"] + _req_lines(task, node.get("common_ids") or [])
+        lines += [f"- {c}" for c in node.get("common_texts") or []] + [""]
     if node.get("req_ids"):
         lines += ["## 関係する親の要件（参考。この仕事が担うのは完了条件の範囲で、要件全体を満たすかは親の作業の統合の段階で確かめる）"]
         lines += _req_lines(task, node["req_ids"]) + [""]
@@ -552,7 +559,8 @@ class Solver:
                   "children": [], "child_input_ids": {}, "verifications": [], "retries": 0,
                   "accepted_unverified": False}
         if node.get("done_when") is not None:
-            record.update(done_when=list(node["done_when"]), common_ids=list(node.get("common_ids") or []))
+            record.update(done_when=list(node["done_when"]), common_ids=list(node.get("common_ids") or []),
+                          common_texts=list(node.get("common_texts") or []))
         self.trace["nodes"].append(record)
         output = self._solve(node, depth, forced, previous, record)
         record["output"] = output
@@ -598,9 +606,13 @@ class Solver:
             "integration": value.get("integration") if self.responsibility else None,
             "common": value.get("common") if self.responsibility else None}
         common_ids = list(node.get("common_ids") or [])
+        common_texts = list(node.get("common_texts") or [])
         if self.responsibility:
             node["integration"] = {i["requirement_id"]: str(i.get("reason") or "") for i in value.get("integration") or []}
-            common_ids += [c for c in value.get("common") or [] if c not in common_ids]
+            for c in (c.strip() for c in value.get("common") or []):
+                target = common_ids if REQ_ID.match(c) else common_texts
+                if c not in target:
+                    target.append(c)
         outputs, labels, produced = {}, {}, {}
         for child in value["children"]:
             cid = f"{node['id']}.{child['id']}"
@@ -624,7 +636,7 @@ class Solver:
                    "req_ids": child["requirement_ids"], "data_ids": data_ids, "inputs": inputs,
                    "input_data": sources, "data_added": added}
             if self.responsibility:
-                sub.update(done_when=list(child["done_when"]), common_ids=common_ids)
+                sub.update(done_when=list(child["done_when"]), common_ids=common_ids, common_texts=common_texts)
             record["children"].append(cid)
             outputs[child["id"]] = self.solve(sub, depth + 1)
             produced[child["id"]] = data_ids

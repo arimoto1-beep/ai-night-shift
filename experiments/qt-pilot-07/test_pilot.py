@@ -165,6 +165,15 @@ class MethodTests(unittest.TestCase):
         self.assertTrue(any("done_when" in e for e in methods.check_steps_r(no_done, reqs, ["D1"], (2, 5))))
         self.assertTrue(methods.check_steps_r(dict(good, integration=[{"requirement_id": "R9"}]), reqs, ["D1"], (2, 5)))
         inherited = dict(good, common=["R3", "R7"])  # 親から受け継いだ共通の制約 R7 は挙げてもよい
+        texts = dict(good, common=["R3", "数値はすべて整数で扱う。"])  # 文の制約も受け付ける（2026-12-11 の修正）
+        self.assertEqual(methods.check_steps_r(texts, reqs, ["D1"], (2, 5)), [])
+        self.assertTrue(methods.check_steps_r(dict(good, common=["R3", "R9"]), reqs, ["D1"], (2, 5)))
+        self.assertTrue(any("R3" in e for e in methods.check_steps_r(dict(good, common=["文だけ"]), reqs, ["D1"], (2, 5))))
+        node_text = methods._contract_r(inst()["public"], {"id": "N.C1", "goal": "g", "output": "o", "done_when": ["k"],
+                                                           "final": False, "req_ids": [], "common_ids": ["R3"],
+                                                           "common_texts": ["数値はすべて整数で扱う。"],
+                                                           "data_ids": [], "inputs": {}})
+        self.assertIn("- 数値はすべて整数で扱う。", node_text)
         self.assertEqual(methods.check_steps_r(inherited, reqs, ["D1"], (2, 5), ["R7"]), [])
 
     def test_effort_for(self):

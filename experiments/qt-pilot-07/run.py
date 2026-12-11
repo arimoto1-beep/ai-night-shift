@@ -43,7 +43,12 @@ AUTH_VOLUME = "ai-lab-claude-auth"
 EXPECTED_CLI_VERSION = "2.1.302"
 MAX_OUTPUT_TOKENS = 32000
 CALL_TIMEOUT = 300          # 秒
-CAPS = {"calls": 450, "usd": 2.0, "seconds": 3 * 3600}  # 人間の承認 2026-12-11（QT-P07）。秒は待機を除く処理時間
+APPROVED_CAPS = {"calls": 450, "usd": 2.0, "seconds": 3 * 3600}  # 人間の承認 2026-12-11（QT-P07）。秒は待機を除く処理時間
+# 2026-12-11 の中断（results/qt-pilot-07/20261211-202438。CR の common の検査の欠陥）までに使った分。
+# 呼び出し52回、API換算0.2302 USD、処理時間は約1,070秒（記録のない打ち切り中の1回を含めて1,100秒と見込む）。
+SPENT_BEFORE_RESTART = {"calls": 52, "usd": 0.2302, "seconds": 1100}
+CAPS = {k: APPROVED_CAPS[k] - SPENT_BEFORE_RESTART[k] for k in APPROVED_CAPS}  # 再開後の上限は承認の残り
+REUSE = {"folder": "20261211-202438", "runs": ("r1-CT",)}  # 中断前に完了した CT（CT のコードは修正で変わらない）
 RESERVE_USD = 0.05          # 1呼び出しの留保
 CLI_BUDGET_USD = "0.10"
 PROMPT_CHAR_LIMIT = 200_000      # 標準入力での受け渡しにした後の安全上の上限（計画書 §6）
@@ -461,6 +466,8 @@ def run_all(out, mode, progress, session=None):
     invalid = 0
     for rep, method in schedule():
         run_id = f"r{rep}-{method}"
+        if run_id in progress.get("reused_runs", []):
+            continue
         if session.calls + LIMITS[method] > CAPS["calls"]:
             progress["stop"] = "total_calls_before_run"
             break
@@ -618,6 +625,16 @@ def execute(mode, billing=None, source_items=None):
         progress["billing_permission"] = billing
         progress["revision"], progress["pinned_sha256"] = locked_revision()
         progress["environment"] = preflight()
+    if mode == "live":  # 中断前に完了した CT の実行を写して使う（計画書 §14 の記録）
+        import shutil
+        src = RESULTS / "qt-pilot-07" / REUSE["folder"]
+        for run_id in REUSE["runs"]:
+            run = json.loads((src / run_id / "run.json").read_text(encoding="utf-8"))
+            if run["status"] != "completed" or run["method"] != "CT":
+                raise GlobalStop(f"reuse_not_completed_ct:{run_id}")
+            shutil.copytree(src / run_id, out / run_id)
+        progress.update(reused_runs=list(REUSE["runs"]), reused_from=REUSE["folder"],
+                        spent_before_restart=SPENT_BEFORE_RESTART, approved_caps=APPROVED_CAPS)
     dump(out / "progress.json", progress)
     session = Session(out, live_backend if mode == "live" else mock_backend_for(INSTANCE))
     run_all(out, mode, progress, session)  # QT-P07 は段階1・2（effort の確認・対比較）を行わない

@@ -1,0 +1,102 @@
+{
+ "splits_by_pilot": {
+  "P03": {
+   "splits": 46,
+   "children": 125,
+   "splits_with_shared": 32,
+   "children_with_all": 20,
+   "shared_req_ids": {
+    "R1": 10,
+    "R2": 3,
+    "R3": 9,
+    "R4": 13,
+    "R5": 7,
+    "R6": 6
+   }
+  },
+  "P04": {
+   "splits": 34,
+   "children": 97,
+   "splits_with_shared": 21,
+   "children_with_all": 5,
+   "shared_req_ids": {
+    "R2": 4,
+    "R3": 6,
+    "R4": 9,
+    "R5": 4
+   }
+  },
+  "P05": {
+   "splits": 22,
+   "children": 68,
+   "splits_with_shared": 10,
+   "children_with_all": 2,
+   "shared_req_ids": {
+    "R2": 2,
+    "R3": 4,
+    "R4": 3,
+    "R5": 1
+   }
+  }
+ },
+ "splits_by_depth": {
+  "depth0": {
+   "splits": 20,
+   "with_shared": 0
+  },
+  "depth1": {
+   "splits": 41,
+   "with_shared": 28
+  },
+  "depth2": {
+   "splits": 41,
+   "with_shared": 35
+  }
+ },
+ "failed_verifications": 49,
+ "class_by_pilot": {
+  "P03": {
+   "A": 4,
+   "B": 3,
+   "C": 2,
+   "D": 11
+  },
+  "P04": {
+   "A": 5,
+   "B": 4,
+   "D": 12
+  },
+  "P05": {
+   "B": 2,
+   "D": 6
+  }
+ },
+ "class_total": {
+  "A": 9,
+  "B": 9,
+  "C": 2,
+  "D": 29
+ },
+ "follow_by_class": {
+  "A": {
+   "やり直し": 6,
+   "未検証で採用": 1,
+   "強制分割": 2
+  },
+  "B": {
+   "やり直し": 6,
+   "未検証で採用": 3
+  },
+  "C": {
+   "やり直し": 2
+  },
+  "D": {
+   "やり直し": 25,
+   "未検証で採用": 2,
+   "強制分割": 2
+  }
+ },
+ "abc_total": 20,
+ "proceed_to_stage1": true,
+ "unlabeled": []
+}

@@ -1,0 +1,6 @@
+{
+  "E12/V0/r2/6": {
+    "label": "正しい",
+    "note": "total_net_quantity が 672 で正しくは 663 と指摘。誤りのある3商品の数量差（7+1+1=9）と一致し、この工程自身の誤りから生じた合計の誤り。truth.json の locations には total_net_quantity の語がなく、自動規則では判定できなかった。"
+  }
+}

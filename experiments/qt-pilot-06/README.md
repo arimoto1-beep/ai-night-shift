@@ -16,6 +16,8 @@
 | evaluate.py | 採点の規則（指摘の判定、検出・見逃し、改善とみなす条件）。実験前に固定 |
 | run.py | 段階0の分析、題材 × 方式 × 回の呼び出し、上限、記録（QT-P05 と同じ証跡）、集計 |
 | stage0.json | 段階0の結果（数値だけ） |
+| manual_findings.json | 自動の規則で「判定できない」となった指摘の、開発AIによる判定（実行後） |
+| pilot-results.json | 段階1の集計（指示・応答の本文を含まない） |
 
 ## モデルを呼ばずに確認する
 
@@ -41,5 +43,7 @@ effort は全件 medium。指示の受け渡し（標準入力）、Docker の�
 ## 結果
 
 生ログはリポジトリ直下の `results/qt-pilot-06/<日時>/`（Git 管理外）に保存される。`summary.json` に、方式ごとの検出・見逃し・誤った理由での不合格・正しい成果物の不合格（誤った修正の要求を含む）・指摘の判定・思考トークン・換算額・処理時間、仕事の種類ごとの内訳、改善とみなす条件の判定、2回の検証で合否が異なった成果物、機械的な確認の結果が入る。
+
+2026-12-11 の実行（`results/qt-pilot-06/20261211-131510/`）の集計は [pilot-results.json](pilot-results.json)（`summary.json` の写し）、考察は [QT-P06 の結果](../../docs/research/QUICK_THINKING_PILOT_06_RESULTS.md)。
 
 指摘の判定で「判定できない」となったものは、開発AIが原文と正解表で読み、`manual_findings.json` に記録してから再集計する。再集計は `python -B run.py summarize <結果フォルダ>` で行う。

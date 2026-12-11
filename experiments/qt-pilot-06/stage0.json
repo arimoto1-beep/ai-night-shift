@@ -1,0 +1,46 @@
+{
+ "thinking_ratio_by_kind": {
+  "aggregate": {
+   "calls": 206,
+   "median": 1.22,
+   "over_1": 147
+  },
+  "final": {
+   "calls": 23,
+   "median": 1.177,
+   "over_1": 16
+  },
+  "judge": {
+   "calls": 101,
+   "median": 1.081,
+   "over_1": 63
+  },
+  "price": {
+   "calls": 12,
+   "median": 1.221,
+   "over_1": 8
+  }
+ },
+ "thinking_ratio_by_pilot": {
+  "P03": {
+   "calls": 145,
+   "median": 1.138,
+   "over_1": 95
+  },
+  "P04": {
+   "calls": 119,
+   "median": 1.201,
+   "over_1": 80
+  },
+  "P05": {
+   "calls": 78,
+   "median": 1.24,
+   "over_1": 59
+  }
+ },
+ "failed_responses": {
+  "responses": 49,
+  "with_recompute": 27
+ },
+ "recompute_pattern": "\\d\\s*[×xX*＊]\\s*\\d|\\d\\s*[−\\-+＋]\\s*\\d[\\d,]*\\s*[=＝]|[=＝]\\s*\\d"
+}

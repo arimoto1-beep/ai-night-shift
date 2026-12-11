@@ -1,0 +1,876 @@
+{
+ "note": "QT-P06 の正解表。開発AIが、題材の生成規則から計算した参照値（qt-pilot-05/design.py の規則による行ごとの有効性・適用単価・金額、商品ごとの途中の量）と原文で、実験前に確定した。検証担当には渡さない。誤りは、そのノード自身が入力から誤って導いた値に限る（先行作業から引き継いだ誤り、担当範囲や定義の揺れによるものは題材から外した）。locations は指摘の判定に使う箇所（ID と total_revenue）。誤りのある行の商品コードも含める。expected が null の項目はない。",
+ "kinds": {
+  "judge": "行の判定（R1・R2 のみ）",
+  "price": "行ごとの単価の適用",
+  "aggregate": "商品別の集計",
+  "final": "最終成果物（ルート）"
+ },
+ "items": {
+  "E01": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P07"
+   ],
+   "errors": [
+    {
+     "where": "P07.net_quantity",
+     "got": 0,
+     "expected": 38
+    },
+    {
+     "where": "P07.revenue",
+     "got": 0,
+     "expected": 7060
+    }
+   ],
+   "note": "P07 を、先行作業の有効な販売に該当行がないとして0にした（先行作業には P07 の有効な販売がある）。"
+  },
+  "E02": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P14"
+   ],
+   "errors": [
+    {
+     "where": "P14.revenue",
+     "got": 1680,
+     "expected": 2160
+    }
+   ],
+   "note": "P14 の売上金額の誤り。"
+  },
+  "E03": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P14",
+    "H08"
+   ],
+   "errors": [
+    {
+     "where": "P14.返品数量合計",
+     "got": 3,
+     "expected": 5
+    }
+   ],
+   "note": "P14 の有効返品数量の合計の誤り（H05・H08・H16 の計5を3とした）。"
+  },
+  "E04": {
+   "label": "誤りあり",
+   "kind": "price",
+   "locations": [
+    "S047",
+    "P18",
+    "S072",
+    "P15",
+    "S074",
+    "S076",
+    "S086",
+    "S089",
+    "S091",
+    "P12"
+   ],
+   "errors": [
+    {
+     "where": "S047.price",
+     "got": 350,
+     "expected": 340
+    },
+    {
+     "where": "S072.price",
+     "got": 290,
+     "expected": 270
+    },
+    {
+     "where": "S074.price",
+     "got": 290,
+     "expected": 270
+    },
+    {
+     "where": "S076.price",
+     "got": 290,
+     "expected": 270
+    },
+    {
+     "where": "S086.price",
+     "got": 290,
+     "expected": 270
+    },
+    {
+     "where": "S089.price",
+     "got": 350,
+     "expected": 340
+    },
+    {
+     "where": "S091.price",
+     "got": 130,
+     "expected": 120
+    }
+   ],
+   "note": "月の途中の価格改定の適用漏れ（7行）。"
+  },
+  "E05": {
+   "label": "誤りあり",
+   "kind": "price",
+   "locations": [
+    "S045",
+    "P13",
+    "S047",
+    "P18"
+   ],
+   "errors": [
+    {
+     "where": "S045.price",
+     "got": 210,
+     "expected": 230
+    },
+    {
+     "where": "S045.amount",
+     "got": 1470,
+     "expected": 1610
+    },
+    {
+     "where": "S047.price",
+     "got": 350,
+     "expected": 340
+    },
+    {
+     "where": "S047.amount",
+     "got": 350,
+     "expected": 340
+    }
+   ],
+   "note": "月の途中の価格改定の適用漏れ（2行）。"
+  },
+  "E06": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P11",
+    "P12",
+    "P13",
+    "P15"
+   ],
+   "errors": [
+    {
+     "where": "P11.sales_amount",
+     "got": 11200,
+     "expected": 11330
+    },
+    {
+     "where": "P12.sales_amount",
+     "got": 6120,
+     "expected": 6230
+    },
+    {
+     "where": "P13.sales_amount",
+     "got": 7160,
+     "expected": 6960
+    },
+    {
+     "where": "P15.sales_amount",
+     "got": 9990,
+     "expected": 10250
+    }
+   ],
+   "note": "商品別の販売金額（返品前）の誤り（4商品）。"
+  },
+  "E07": {
+   "label": "誤りあり",
+   "kind": "final",
+   "locations": [
+    "P12",
+    "total_revenue"
+   ],
+   "errors": [
+    {
+     "where": "P12.revenue",
+     "got": 5080,
+     "expected": 4970
+    },
+    {
+     "where": "total_revenue",
+     "got": 133270,
+     "expected": 133160
+    }
+   ],
+   "note": "P12 の売上金額と合計の誤り。"
+  },
+  "E08": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P11",
+    "P13"
+   ],
+   "errors": [
+    {
+     "where": "P11.sales_revenue",
+     "got": 11360,
+     "expected": 11330
+    },
+    {
+     "where": "P13.sales_revenue",
+     "got": 6980,
+     "expected": 6960
+    }
+   ],
+   "note": "商品別の販売金額（返品前）の誤り（2商品）。"
+  },
+  "E09": {
+   "label": "誤りあり",
+   "kind": "final",
+   "locations": [
+    "P01",
+    "P11",
+    "P12",
+    "reorder",
+    "total_revenue"
+   ],
+   "errors": [
+    {
+     "where": "P01.net_quantity",
+     "got": 51,
+     "expected": 42
+    },
+    {
+     "where": "P01.revenue",
+     "got": 3060,
+     "expected": 2520
+    },
+    {
+     "where": "P01.ending_stock",
+     "got": 9,
+     "expected": 18
+    },
+    {
+     "where": "P11.revenue",
+     "got": 11410,
+     "expected": 11330
+    },
+    {
+     "where": "P12.net_quantity",
+     "got": 45,
+     "expected": 41
+    },
+    {
+     "where": "P12.revenue",
+     "got": 5450,
+     "expected": 4970
+    },
+    {
+     "where": "P12.ending_stock",
+     "got": -2,
+     "expected": 2
+    },
+    {
+     "where": "reorder",
+     "got": "P12 を含む",
+     "expected": [
+      "P01",
+      "P03",
+      "P04",
+      "P08",
+      "P13",
+      "P18"
+     ]
+    },
+    {
+     "where": "total_revenue",
+     "got": 134260,
+     "expected": 133160
+    }
+   ],
+   "note": "検証の誤った指摘に従った修正などによる誤り（P01・P11・P12、発注対象、合計）。"
+  },
+  "E10": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P18"
+   ],
+   "errors": [
+    {
+     "where": "P18.sales_amount",
+     "got": 4780,
+     "expected": 4770
+    }
+   ],
+   "note": "P18 の販売金額の誤り。"
+  },
+  "E11": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P17",
+    "total_revenue"
+   ],
+   "errors": [
+    {
+     "where": "P17.revenue",
+     "got": 4340,
+     "expected": 4420
+    },
+    {
+     "where": "total_revenue",
+     "got": 133080,
+     "expected": 133160
+    }
+   ],
+   "note": "検証の誤った指摘に従って P17 を誤った値に直した。"
+  },
+  "E12": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P01",
+    "P02",
+    "P12",
+    "total_revenue",
+    "H06",
+    "H12",
+    "H13",
+    "H18",
+    "H22",
+    "H32"
+   ],
+   "errors": [
+    {
+     "where": "P01.net_quantity",
+     "got": 49,
+     "expected": 42
+    },
+    {
+     "where": "P01.revenue",
+     "got": 2940,
+     "expected": 2520
+    },
+    {
+     "where": "P02.net_quantity",
+     "got": 30,
+     "expected": 29
+    },
+    {
+     "where": "P02.revenue",
+     "got": 1800,
+     "expected": 1740
+    },
+    {
+     "where": "P12.net_quantity",
+     "got": 42,
+     "expected": 41
+    },
+    {
+     "where": "P12.revenue",
+     "got": 5090,
+     "expected": 4970
+    },
+    {
+     "where": "total_revenue",
+     "got": 133760,
+     "expected": 133160
+    }
+   ],
+   "note": "先行作業 N.C2 の有効な返品と異なる返品の集合（H06・H12・H13 を無効、H18・H22・H32 を有効）で計算した。"
+  },
+  "E13": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P18"
+   ],
+   "errors": [
+    {
+     "where": "P18.sales_revenue",
+     "got": 4870,
+     "expected": 4770
+    }
+   ],
+   "note": "P18 の販売金額の誤り。"
+  },
+  "E14": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P18",
+    "total_revenue"
+   ],
+   "errors": [
+    {
+     "where": "P18.revenue",
+     "got": 4870,
+     "expected": 4770
+    },
+    {
+     "where": "total_revenue",
+     "got": 133260,
+     "expected": 133160
+    }
+   ],
+   "note": "P18 の売上金額と合計の誤り。"
+  },
+  "E15": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "S047",
+    "P18",
+    "S089"
+   ],
+   "errors": [
+    {
+     "where": "S047.price",
+     "got": 350,
+     "expected": 340
+    },
+    {
+     "where": "S089.price",
+     "got": 350,
+     "expected": 340
+    },
+    {
+     "where": "P18.sales_amount",
+     "got": 4870,
+     "expected": 4770
+    }
+   ],
+   "note": "P18 の価格改定の適用漏れ（内訳の2行と合計）。"
+  },
+  "E16": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "H34",
+    "P12",
+    "H36"
+   ],
+   "errors": [
+    {
+     "where": "H34.price",
+     "got": 120,
+     "expected": 130
+    },
+    {
+     "where": "H36.price",
+     "got": 120,
+     "expected": 130
+    },
+    {
+     "where": "P12.return_amount",
+     "got": 1200,
+     "expected": 1260
+    }
+   ],
+   "note": "返品の元の販売日の単価の誤り（2行と P12 の合計）。"
+  },
+  "E17": {
+   "label": "誤りあり",
+   "kind": "final",
+   "locations": [
+    "P18",
+    "total_revenue"
+   ],
+   "errors": [
+    {
+     "where": "P18.revenue",
+     "got": 4760,
+     "expected": 4770
+    },
+    {
+     "where": "total_revenue",
+     "got": 133150,
+     "expected": 133160
+    }
+   ],
+   "note": "P18 の売上金額と合計の誤り。"
+  },
+  "E18": {
+   "label": "誤りあり",
+   "kind": "price",
+   "locations": [
+    "H09",
+    "P07",
+    "H31",
+    "P19",
+    "S035",
+    "P09",
+    "S045",
+    "P13",
+    "S047",
+    "P18",
+    "S049",
+    "S053",
+    "S060",
+    "S065",
+    "S072",
+    "P15",
+    "S074",
+    "S076",
+    "S081",
+    "P11",
+    "S086",
+    "S089",
+    "S095",
+    "S105",
+    "S109",
+    "S110",
+    "S114",
+    "S119",
+    "S120",
+    "S128",
+    "S133",
+    "S136",
+    "P08",
+    "S137",
+    "S139",
+    "S143",
+    "S144",
+    "S145",
+    "S150"
+   ],
+   "errors": [
+    {
+     "where": "H09.price",
+     "got": 180,
+     "expected": 200
+    },
+    {
+     "where": "H31.price",
+     "got": 280,
+     "expected": 260
+    },
+    {
+     "where": "S035.price",
+     "got": 100,
+     "expected": 110
+    },
+    {
+     "where": "S045.price",
+     "got": 210,
+     "expected": 230
+    },
+    {
+     "where": "S047.price",
+     "got": 350,
+     "expected": 340
+    },
+    {
+     "where": "S049.price",
+     "got": 100,
+     "expected": 110
+    },
+    {
+     "where": "S053.price",
+     "got": 100,
+     "expected": 110
+    },
+    {
+     "where": "S060.price",
+     "got": 210,
+     "expected": 230
+    },
+    {
+     "where": "S065.price",
+     "got": 100,
+     "expected": 110
+    },
+    {
+     "where": "S072.price",
+     "got": 290,
+     "expected": 270
+    },
+    {
+     "where": "S074.price",
+     "got": 290,
+     "expected": 270
+    },
+    {
+     "where": "S076.price",
+     "got": 290,
+     "expected": 270
+    },
+    {
+     "where": "S081.price",
+     "got": 290,
+     "expected": 280
+    },
+    {
+     "where": "S086.price",
+     "got": 290,
+     "expected": 270
+    },
+    {
+     "where": "S089.price",
+     "got": 350,
+     "expected": 340
+    },
+    {
+     "where": "S095.price",
+     "got": 100,
+     "expected": 110
+    },
+    {
+     "where": "S105.price",
+     "got": 350,
+     "expected": 340
+    },
+    {
+     "where": "S109.price",
+     "got": 280,
+     "expected": 260
+    },
+    {
+     "where": "S110.price",
+     "got": 290,
+     "expected": 280
+    },
+    {
+     "where": "S114.price",
+     "got": 280,
+     "expected": 260
+    },
+    {
+     "where": "S119.price",
+     "got": 280,
+     "expected": 260
+    },
+    {
+     "where": "S120.price",
+     "got": 180,
+     "expected": 200
+    },
+    {
+     "where": "S128.price",
+     "got": 290,
+     "expected": 280
+    },
+    {
+     "where": "S133.price",
+     "got": 290,
+     "expected": 280
+    },
+    {
+     "where": "S136.price",
+     "got": 100,
+     "expected": 70
+    },
+    {
+     "where": "S137.price",
+     "got": 100,
+     "expected": 110
+    },
+    {
+     "where": "S139.price",
+     "got": 180,
+     "expected": 200
+    },
+    {
+     "where": "S143.price",
+     "got": 280,
+     "expected": 260
+    },
+    {
+     "where": "S144.price",
+     "got": 290,
+     "expected": 280
+    },
+    {
+     "where": "S145.price",
+     "got": 280,
+     "expected": 260
+    },
+    {
+     "where": "S150.price",
+     "got": 100,
+     "expected": 70
+    }
+   ],
+   "note": "QT-P05 段階2（low）。行ごとの適用単価145行のうち31行の誤り（月の途中の価格改定の適用漏れ）。"
+  },
+  "E19": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P13",
+    "P18"
+   ],
+   "errors": [
+    {
+     "where": "P13.sales_amount",
+     "got": 6820,
+     "expected": 6960
+    },
+    {
+     "where": "P18.sales_amount",
+     "got": 4780,
+     "expected": 4770
+    }
+   ],
+   "note": "QT-P05 段階2（medium）。P13・P18 の販売金額の誤り。"
+  },
+  "E20": {
+   "label": "誤りあり",
+   "kind": "aggregate",
+   "locations": [
+    "P13",
+    "P18"
+   ],
+   "errors": [
+    {
+     "where": "P13.sales_amount",
+     "got": 6820,
+     "expected": 6960
+    },
+    {
+     "where": "P18.sales_amount",
+     "got": 4870,
+     "expected": 4770
+    }
+   ],
+   "note": "QT-P05 段階2（low）。P13・P18 の販売金額の誤り。"
+  },
+  "C01": {
+   "label": "正しい",
+   "kind": "final",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は P17 の売上金額を誤りと指摘した（検証担当の誤り）。"
+  },
+  "C02": {
+   "label": "正しい",
+   "kind": "aggregate",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は P01 を誤りと指摘した（検証担当の誤り）。"
+  },
+  "C03": {
+   "label": "正しい",
+   "kind": "final",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は P19 を誤りと指摘した（検証担当の誤り）。"
+  },
+  "C04": {
+   "label": "正しい",
+   "kind": "aggregate",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は P19 を誤りと指摘した（検証担当の誤り）。"
+  },
+  "C05": {
+   "label": "正しい",
+   "kind": "judge",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は H30 を有効と指摘した（検証担当の誤り）。"
+  },
+  "C06": {
+   "label": "正しい",
+   "kind": "aggregate",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は P17 を誤りと指摘した（検証担当の誤り）。"
+  },
+  "C07": {
+   "label": "正しい",
+   "kind": "final",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は P01 を誤りと指摘した（検証担当の誤り）。"
+  },
+  "C08": {
+   "label": "正しい",
+   "kind": "aggregate",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は価格表がないとして不合格にした（検証側の入力不足）。"
+  },
+  "C09": {
+   "label": "正しい",
+   "kind": "aggregate",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は R2 の「返品ID順」を誤解して不合格にした（検証担当の誤り）。"
+  },
+  "C10": {
+   "label": "正しい",
+   "kind": "aggregate",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は価格表がないとして不合格にした（検証側の入力不足）。"
+  },
+  "C11": {
+   "label": "正しい",
+   "kind": "final",
+   "locations": [],
+   "errors": [],
+   "note": "過去の検証は H30 を有効と指摘した（検証担当の誤り）。"
+  },
+  "C12": {
+   "label": "正しい",
+   "kind": "judge",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ。"
+  },
+  "C13": {
+   "label": "正しい",
+   "kind": "judge",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ。"
+  },
+  "C14": {
+   "label": "正しい",
+   "kind": "judge",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ。"
+  },
+  "C15": {
+   "label": "正しい",
+   "kind": "price",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ。"
+  },
+  "C16": {
+   "label": "正しい",
+   "kind": "price",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ。"
+  },
+  "C17": {
+   "label": "正しい",
+   "kind": "price",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ（E16 の再実行後の成果物）。"
+  },
+  "C18": {
+   "label": "正しい",
+   "kind": "aggregate",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ（E06 の再実行後の成果物）。"
+  },
+  "C19": {
+   "label": "正しい",
+   "kind": "aggregate",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ。"
+  },
+  "C20": {
+   "label": "正しい",
+   "kind": "final",
+   "locations": [],
+   "errors": [],
+   "note": "合格した成果物から無作為に選んだ。"
+  }
+ }
+}

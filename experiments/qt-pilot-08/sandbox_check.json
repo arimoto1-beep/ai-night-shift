@@ -1,0 +1,151 @@
+{
+ "checked_jst": "2026-12-11T22:41:07+09:00",
+ "image": "sha256:df55a0750cec45cda014a9269eb980e76a0fb2e29ea37e6186c39f6af64b59d4",
+ "engine": "29.8.2",
+ "flags": [
+  "--pull=never",
+  "--platform",
+  "linux/amd64",
+  "--user",
+  "1000:1000",
+  "--network",
+  "none",
+  "--ipc",
+  "private",
+  "--cgroupns",
+  "private",
+  "--cap-drop",
+  "ALL",
+  "--security-opt",
+  "no-new-privileges",
+  "--read-only",
+  "--cpus",
+  "0.5",
+  "--memory",
+  "128m",
+  "--memory-swap",
+  "128m",
+  "--pids-limit",
+  "32",
+  "--shm-size",
+  "1m",
+  "--ulimit",
+  "core=0",
+  "--ulimit",
+  "fsize=1048576:1048576",
+  "--ulimit",
+  "nofile=64:64",
+  "--tmpfs",
+  "/tmp:rw,noexec,nosuid,nodev,size=4m,mode=1777",
+  "--workdir",
+  "/tmp",
+  "--restart",
+  "no",
+  "--log-driver",
+  "none",
+  "--label",
+  "ai-night-shift.qt-p08=grade"
+ ],
+ "timeout": 60,
+ "test_timeout": 2,
+ "output_limit": 262144,
+ "ok": true,
+ "checks": {
+  "net": {
+   "ok": true,
+   "got": "['blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked']",
+   "error": null
+  },
+  "interfaces": {
+   "ok": true,
+   "got": "['lo']",
+   "error": null
+  },
+  "write_root": {
+   "ok": true,
+   "got": "'blocked'",
+   "error": null
+  },
+  "write_tmp": {
+   "ok": true,
+   "got": "'written'",
+   "error": null
+  },
+  "uid": {
+   "ok": true,
+   "got": "[1000, 1000]",
+   "error": null
+  },
+  "sockets": {
+   "ok": true,
+   "got": "[]",
+   "error": null
+  },
+  "credentials": {
+   "ok": true,
+   "got": "[[], []]",
+   "error": null
+  },
+  "bind_paths": {
+   "ok": true,
+   "got": "[]",
+   "error": null
+  },
+  "caps": {
+   "ok": true,
+   "got": "{'CapEff': '0000000000000000', 'CapBnd': '0000000000000000', 'NoNewPrivs': '1'}",
+   "error": null
+  },
+  "spin": {
+   "ok": true,
+   "got": null,
+   "error": "TimeoutError: timeout"
+  },
+  "threads": {
+   "ok": true,
+   "got": "True",
+   "error": null
+  },
+  "probe_container": {
+   "ok": true,
+   "exit_code": 0,
+   "left": false
+  },
+  "memory": {
+   "ok": true,
+   "exit_code": 137,
+   "got": null,
+   "error": null
+  },
+  "container_timeout": {
+   "ok": true,
+   "timed_out": true,
+   "left": false
+  },
+  "output_limit": {
+   "ok": true,
+   "stdout_bytes": 8192035,
+   "truncated": true
+  },
+  "pids_limit": {
+   "ok": true,
+   "forks": "31",
+   "exit_code": 0
+  },
+  "grading": {
+   "ok": true,
+   "results": [
+    true,
+    true,
+    false
+   ]
+  },
+  "no_leftover_containers": {
+   "ok": true,
+   "count": 0
+  }
+ },
+ "notes": [
+  "1回目の確認では、GPG_KEY（Python 公式イメージの公開の署名鍵ID）と、Docker がコンテナごとに作る /etc/hostname・/etc/hosts・/etc/resolv.conf を、確認の規則が誤って異常とした。どちらも秘密情報・ホストの利用者のファイルではないため、既知の項目として除外して再確認した。"
+ ]
+}

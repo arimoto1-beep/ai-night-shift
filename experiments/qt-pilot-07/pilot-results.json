@@ -1,0 +1,6770 @@
+{
+ "runs": [
+  {
+   "run_id": "r1-CR",
+   "rep": 1,
+   "method": "CR",
+   "status": "completed",
+   "failure": null,
+   "calls": 34,
+   "wall_seconds": 600.568,
+   "wait_seconds": 0.0,
+   "processing_seconds": 600.568,
+   "tokens": {
+    "input": 68,
+    "output": 143487,
+    "cache_read": 84079,
+    "cache_write": 308909
+   },
+   "thinking_tokens": 126203,
+   "output_tokens": {
+    "output": 143487,
+    "thinking": 126203,
+    "visible": 17284,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 7e-06,
+    "output": 0.071744,
+    "cache_read": 0.000841,
+    "cache_write": 0.061782
+   },
+   "api_usd": 0.134373,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.3,
+   "prompts": {
+    "max_chars": 19117,
+    "total_chars": 439636,
+    "max_tokens": 15640,
+    "total_tokens": 393056,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 8,
+      "max_chars": 15507,
+      "total_chars": 102309,
+      "total_tokens": 92935,
+      "output_tokens": {
+       "output": 22353,
+       "thinking": 16896,
+       "visible": 5457,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.024986
+     },
+     "execute": {
+      "calls": 10,
+      "max_chars": 15828,
+      "total_chars": 118700,
+      "total_tokens": 107805,
+      "output_tokens": {
+       "output": 41044,
+       "thinking": 31796,
+       "visible": 9248,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.037774
+     },
+     "integrate": {
+      "calls": 3,
+      "max_chars": 19117,
+      "total_chars": 46620,
+      "total_tokens": 39843,
+      "output_tokens": {
+       "output": 24718,
+       "thinking": 22756,
+       "visible": 1962,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.019035
+     },
+     "verify": {
+      "calls": 13,
+      "max_chars": 16223,
+      "total_chars": 172007,
+      "total_tokens": 152473,
+      "output_tokens": {
+       "output": 55372,
+       "thinking": 54755,
+       "visible": 617,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.052579
+     }
+    }
+   },
+   "tree": {
+    "nodes": 12,
+    "max_depth": 3,
+    "splits": 3,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 3,
+    "executes": 9,
+    "retries": 1,
+    "unverified": 0,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 8,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 3,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 3,
+     "execute": 5
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 5,
+    "many_items_simple_executed": 5,
+    "many_items_simple_executed_passed": 5,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 11,
+    "inputs_total": 23,
+    "inputs_max": 5,
+    "inputs_chars_total": 102450,
+    "inputs_chars_max": 11061,
+    "child_output_chars_total": 14357,
+    "child_output_chars_max": 8062,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {
+    "内容": 4
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 8062,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 2265,
+      "copied_rows": 38
+     },
+     "N.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 366,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1193,
+      "copied_rows": 0
+     },
+     "N.C4.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 605,
+      "copied_rows": 0
+     },
+     "N.C4.C2": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 734,
+      "copied_rows": 0
+     },
+     "N.C4.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 245,
+      "copied_rows": 0
+     },
+     "N.C4.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 227,
+      "copied_rows": 0
+     },
+     "N.C4.C2.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 239,
+      "copied_rows": 0
+     },
+     "N.C4.C2.C4": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 240,
+      "copied_rows": 0
+     },
+     "N.C4.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 181,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 83,
+     "誤": 0
+    },
+    "copied_rows": 163,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C3",
+     "N.C4.C2.C1",
+     "N.C4.C2.C2",
+     "N.C4.C2.C3",
+     "N.C4.C2.C4",
+     "N.C4.C3"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 43,
+      "新規算出(正)": 21
+     },
+     "fields": 64,
+     "detail": {
+      "invalid_sales": "引継ぎ(正)",
+      "invalid_returns": "引継ぎ(正)",
+      "reorder": "引継ぎ(正)",
+      "total_revenue": "新規算出(正)",
+      "items.P01.net_quantity": "引継ぎ(正)",
+      "items.P01.revenue": "新規算出(正)",
+      "items.P01.ending_stock": "引継ぎ(正)",
+      "items.P02.net_quantity": "引継ぎ(正)",
+      "items.P02.revenue": "新規算出(正)",
+      "items.P02.ending_stock": "引継ぎ(正)",
+      "items.P03.net_quantity": "引継ぎ(正)",
+      "items.P03.revenue": "新規算出(正)",
+      "items.P03.ending_stock": "引継ぎ(正)",
+      "items.P04.net_quantity": "引継ぎ(正)",
+      "items.P04.revenue": "新規算出(正)",
+      "items.P04.ending_stock": "引継ぎ(正)",
+      "items.P05.net_quantity": "引継ぎ(正)",
+      "items.P05.revenue": "新規算出(正)",
+      "items.P05.ending_stock": "引継ぎ(正)",
+      "items.P06.net_quantity": "引継ぎ(正)",
+      "items.P06.revenue": "新規算出(正)",
+      "items.P06.ending_stock": "引継ぎ(正)",
+      "items.P07.net_quantity": "引継ぎ(正)",
+      "items.P07.revenue": "新規算出(正)",
+      "items.P07.ending_stock": "引継ぎ(正)",
+      "items.P08.net_quantity": "引継ぎ(正)",
+      "items.P08.revenue": "新規算出(正)",
+      "items.P08.ending_stock": "引継ぎ(正)",
+      "items.P09.net_quantity": "引継ぎ(正)",
+      "items.P09.revenue": "新規算出(正)",
+      "items.P09.ending_stock": "引継ぎ(正)",
+      "items.P10.net_quantity": "引継ぎ(正)",
+      "items.P10.revenue": "新規算出(正)",
+      "items.P10.ending_stock": "引継ぎ(正)",
+      "items.P11.net_quantity": "引継ぎ(正)",
+      "items.P11.revenue": "新規算出(正)",
+      "items.P11.ending_stock": "引継ぎ(正)",
+      "items.P12.net_quantity": "引継ぎ(正)",
+      "items.P12.revenue": "新規算出(正)",
+      "items.P12.ending_stock": "引継ぎ(正)",
+      "items.P13.net_quantity": "引継ぎ(正)",
+      "items.P13.revenue": "新規算出(正)",
+      "items.P13.ending_stock": "引継ぎ(正)",
+      "items.P14.net_quantity": "引継ぎ(正)",
+      "items.P14.revenue": "新規算出(正)",
+      "items.P14.ending_stock": "引継ぎ(正)",
+      "items.P15.net_quantity": "引継ぎ(正)",
+      "items.P15.revenue": "新規算出(正)",
+      "items.P15.ending_stock": "引継ぎ(正)",
+      "items.P16.net_quantity": "引継ぎ(正)",
+      "items.P16.revenue": "新規算出(正)",
+      "items.P16.ending_stock": "引継ぎ(正)",
+      "items.P17.net_quantity": "引継ぎ(正)",
+      "items.P17.revenue": "新規算出(正)",
+      "items.P17.ending_stock": "引継ぎ(正)",
+      "items.P18.net_quantity": "引継ぎ(正)",
+      "items.P18.revenue": "新規算出(正)",
+      "items.P18.ending_stock": "引継ぎ(正)",
+      "items.P19.net_quantity": "引継ぎ(正)",
+      "items.P19.revenue": "新規算出(正)",
+      "items.P19.ending_stock": "引継ぎ(正)",
+      "items.P20.net_quantity": "引継ぎ(正)",
+      "items.P20.revenue": "新規算出(正)",
+      "items.P20.ending_stock": "引継ぎ(正)"
+     },
+     "output_tokens": [
+      13212
+     ]
+    }
+   },
+   "execute": {
+    "executed_nodes": 9,
+    "first_pass": 8,
+    "first_verified": 9,
+    "re_executions": 1,
+    "resplits_after_execute": 0,
+    "accepted_unverified": 0,
+    "execute_calls": 10,
+    "execute_thinking_per_call": 3179.6,
+    "execute_thinking_median": 3282.0
+   },
+   "effort_evidence": {
+    "requested_by_role": {
+     "decide:medium": 8,
+     "execute:medium": 10,
+     "integrate:medium": 3,
+     "verify:medium": 13
+    },
+    "argument_mismatch": 0,
+    "per_turn_effort_active_true": 34,
+    "per_turn_effort_changed": 0,
+    "effort_rejected": 0,
+    "api_requests_not_one": 0,
+    "debug_log_missing": 0,
+    "thinking_missing": 0
+   }
+  },
+  {
+   "run_id": "r1-CT",
+   "rep": 1,
+   "method": "CT",
+   "status": "completed",
+   "failure": null,
+   "calls": 47,
+   "wall_seconds": 900.545,
+   "wait_seconds": 0.0,
+   "processing_seconds": 900.545,
+   "tokens": {
+    "input": 94,
+    "output": 214764,
+    "cache_read": 104931,
+    "cache_write": 482189
+   },
+   "thinking_tokens": 188262,
+   "output_tokens": {
+    "output": 214764,
+    "thinking": 188262,
+    "visible": 26502,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 9e-06,
+    "output": 0.107382,
+    "cache_read": 0.001049,
+    "cache_write": 0.096438
+   },
+   "api_usd": 0.204879,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.23,
+   "prompts": {
+    "max_chars": 24029,
+    "total_chars": 680086,
+    "max_tokens": 18819,
+    "total_tokens": 587214,
+    "over_old_limit": 1,
+    "by_role": {
+     "decide": {
+      "calls": 11,
+      "max_chars": 18767,
+      "total_chars": 150723,
+      "total_tokens": 133014,
+      "output_tokens": {
+       "output": 26184,
+       "thinking": 20729,
+       "visible": 5455,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.035262
+     },
+     "execute": {
+      "calls": 12,
+      "max_chars": 20607,
+      "total_chars": 152607,
+      "total_tokens": 135211,
+      "output_tokens": {
+       "output": 48950,
+       "thinking": 32213,
+       "visible": 16737,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.046346
+     },
+     "integrate": {
+      "calls": 6,
+      "max_chars": 24029,
+      "total_chars": 112744,
+      "total_tokens": 92216,
+      "output_tokens": {
+       "output": 47093,
+       "thinking": 43939,
+       "visible": 3154,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.039404
+     },
+     "verify": {
+      "calls": 18,
+      "max_chars": 20845,
+      "total_chars": 264012,
+      "total_tokens": 226773,
+      "output_tokens": {
+       "output": 92537,
+       "thinking": 91381,
+       "visible": 1156,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.083866
+     }
+    }
+   },
+   "tree": {
+    "nodes": 16,
+    "max_depth": 3,
+    "splits": 5,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 5,
+    "executes": 11,
+    "retries": 2,
+    "unverified": 1,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 11,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 5,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 5,
+     "execute": 6
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 6,
+    "many_items_simple_executed": 6,
+    "many_items_simple_executed_passed": 6,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 15,
+    "inputs_total": 34,
+    "inputs_max": 4,
+    "inputs_chars_total": 143704,
+    "inputs_chars_max": 16517,
+    "child_output_chars_total": 23128,
+    "child_output_chars_max": 8151,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {
+    "内容": 6
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 8151,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1535,
+      "copied_rows": 20
+     },
+     "N.C3": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1406,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 245,
+      "copied_rows": 0
+     },
+     "N.C3.C1.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 299,
+      "copied_rows": 0
+     },
+     "N.C3.C1.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 291,
+      "copied_rows": 0
+     },
+     "N.C3.C1.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 245,
+      "copied_rows": 0
+     },
+     "N.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 331,
+      "copied_rows": 0
+     },
+     "N.C3.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 188,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 604,
+      "copied_rows": 0
+     },
+     "N.C4.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 0,
+       "誤": 20,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 20,
+       "欠落": 0
+      },
+      "conflicts": 96,
+      "sets": {},
+      "wrong": [
+       "items.P01.revenue",
+       "items.P02.revenue",
+       "items.P03.revenue",
+       "items.P04.revenue",
+       "items.P05.revenue",
+       "items.P06.revenue",
+       "items.P07.revenue",
+       "items.P08.revenue",
+       "items.P09.revenue",
+       "items.P10.revenue",
+       "items.P11.revenue",
+       "items.P12.revenue",
+       "items.P13.revenue",
+       "items.P14.revenue",
+       "items.P15.revenue",
+       "items.P16.revenue",
+       "items.P17.revenue",
+       "items.P18.revenue",
+       "items.P19.revenue",
+       "items.P20.revenue"
+      ],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 5841,
+      "copied_rows": 0
+     },
+     "N.C4.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 990,
+      "copied_rows": 0
+     },
+     "N.C4.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1638,
+      "copied_rows": 38
+     },
+     "N.C4.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 903,
+      "copied_rows": 0
+     },
+     "N.C4.C3": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 461,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 85,
+     "誤": 20
+    },
+    "copied_rows": 183,
+    "json_invalid_nodes": [],
+    "wrong": {
+     "N.C4.C1": [
+      "items.P01.revenue",
+      "items.P02.revenue",
+      "items.P03.revenue",
+      "items.P04.revenue",
+      "items.P05.revenue",
+      "items.P06.revenue",
+      "items.P07.revenue",
+      "items.P08.revenue",
+      "items.P09.revenue",
+      "items.P10.revenue",
+      "items.P11.revenue",
+      "items.P12.revenue",
+      "items.P13.revenue",
+      "items.P14.revenue",
+      "items.P15.revenue",
+      "items.P16.revenue",
+      "items.P17.revenue",
+      "items.P18.revenue",
+      "items.P19.revenue",
+      "items.P20.revenue"
+     ]
+    },
+    "unextractable_nodes": [
+     "N.C3.C1",
+     "N.C3.C1.C1",
+     "N.C3.C1.C2",
+     "N.C3.C1.C3",
+     "N.C3.C2",
+     "N.C3.C3",
+     "N.C4.C2",
+     "N.C4.C2.C1",
+     "N.C4.C2.C2"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 64
+     },
+     "fields": 64,
+     "detail": {
+      "invalid_sales": "引継ぎ(正)",
+      "invalid_returns": "引継ぎ(正)",
+      "reorder": "引継ぎ(正)",
+      "total_revenue": "引継ぎ(正)",
+      "items.P01.net_quantity": "引継ぎ(正)",
+      "items.P01.revenue": "引継ぎ(正)",
+      "items.P01.ending_stock": "引継ぎ(正)",
+      "items.P02.net_quantity": "引継ぎ(正)",
+      "items.P02.revenue": "引継ぎ(正)",
+      "items.P02.ending_stock": "引継ぎ(正)",
+      "items.P03.net_quantity": "引継ぎ(正)",
+      "items.P03.revenue": "引継ぎ(正)",
+      "items.P03.ending_stock": "引継ぎ(正)",
+      "items.P04.net_quantity": "引継ぎ(正)",
+      "items.P04.revenue": "引継ぎ(正)",
+      "items.P04.ending_stock": "引継ぎ(正)",
+      "items.P05.net_quantity": "引継ぎ(正)",
+      "items.P05.revenue": "引継ぎ(正)",
+      "items.P05.ending_stock": "引継ぎ(正)",
+      "items.P06.net_quantity": "引継ぎ(正)",
+      "items.P06.revenue": "引継ぎ(正)",
+      "items.P06.ending_stock": "引継ぎ(正)",
+      "items.P07.net_quantity": "引継ぎ(正)",
+      "items.P07.revenue": "引継ぎ(正)",
+      "items.P07.ending_stock": "引継ぎ(正)",
+      "items.P08.net_quantity": "引継ぎ(正)",
+      "items.P08.revenue": "引継ぎ(正)",
+      "items.P08.ending_stock": "引継ぎ(正)",
+      "items.P09.net_quantity": "引継ぎ(正)",
+      "items.P09.revenue": "引継ぎ(正)",
+      "items.P09.ending_stock": "引継ぎ(正)",
+      "items.P10.net_quantity": "引継ぎ(正)",
+      "items.P10.revenue": "引継ぎ(正)",
+      "items.P10.ending_stock": "引継ぎ(正)",
+      "items.P11.net_quantity": "引継ぎ(正)",
+      "items.P11.revenue": "引継ぎ(正)",
+      "items.P11.ending_stock": "引継ぎ(正)",
+      "items.P12.net_quantity": "引継ぎ(正)",
+      "items.P12.revenue": "引継ぎ(正)",
+      "items.P12.ending_stock": "引継ぎ(正)",
+      "items.P13.net_quantity": "引継ぎ(正)",
+      "items.P13.revenue": "引継ぎ(正)",
+      "items.P13.ending_stock": "引継ぎ(正)",
+      "items.P14.net_quantity": "引継ぎ(正)",
+      "items.P14.revenue": "引継ぎ(正)",
+      "items.P14.ending_stock": "引継ぎ(正)",
+      "items.P15.net_quantity": "引継ぎ(正)",
+      "items.P15.revenue": "引継ぎ(正)",
+      "items.P15.ending_stock": "引継ぎ(正)",
+      "items.P16.net_quantity": "引継ぎ(正)",
+      "items.P16.revenue": "引継ぎ(正)",
+      "items.P16.ending_stock": "引継ぎ(正)",
+      "items.P17.net_quantity": "引継ぎ(正)",
+      "items.P17.revenue": "引継ぎ(正)",
+      "items.P17.ending_stock": "引継ぎ(正)",
+      "items.P18.net_quantity": "引継ぎ(正)",
+      "items.P18.revenue": "引継ぎ(正)",
+      "items.P18.ending_stock": "引継ぎ(正)",
+      "items.P19.net_quantity": "引継ぎ(正)",
+      "items.P19.revenue": "引継ぎ(正)",
+      "items.P19.ending_stock": "引継ぎ(正)",
+      "items.P20.net_quantity": "引継ぎ(正)",
+      "items.P20.revenue": "引継ぎ(正)",
+      "items.P20.ending_stock": "引継ぎ(正)"
+     },
+     "output_tokens": [
+      12277
+     ]
+    }
+   },
+   "execute": {
+    "executed_nodes": 11,
+    "first_pass": 10,
+    "first_verified": 11,
+    "re_executions": 1,
+    "resplits_after_execute": 0,
+    "accepted_unverified": 0,
+    "execute_calls": 12,
+    "execute_thinking_per_call": 2684.4,
+    "execute_thinking_median": 2597.5
+   },
+   "effort_evidence": {
+    "requested_by_role": {
+     "decide:medium": 11,
+     "execute:medium": 12,
+     "integrate:medium": 6,
+     "verify:medium": 18
+    },
+    "argument_mismatch": 0,
+    "per_turn_effort_active_true": 47,
+    "per_turn_effort_changed": 0,
+    "effort_rejected": 0,
+    "api_requests_not_one": 0,
+    "debug_log_missing": 0,
+    "thinking_missing": 0
+   }
+  },
+  {
+   "run_id": "r2-CR",
+   "rep": 2,
+   "method": "CR",
+   "status": "completed",
+   "failure": null,
+   "calls": 31,
+   "wall_seconds": 558.348,
+   "wait_seconds": 0.0,
+   "processing_seconds": 558.348,
+   "tokens": {
+    "input": 62,
+    "output": 131240,
+    "cache_read": 77278,
+    "cache_write": 245131
+   },
+   "thinking_tokens": 112879,
+   "output_tokens": {
+    "output": 131240,
+    "thinking": 112879,
+    "visible": 18361,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 6e-06,
+    "output": 0.06562,
+    "cache_read": 0.000773,
+    "cache_write": 0.049026
+   },
+   "api_usd": 0.115425,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.33,
+   "prompts": {
+    "max_chars": 18448,
+    "total_chars": 402486,
+    "max_tokens": 13736,
+    "total_tokens": 322471,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 10,
+      "max_chars": 18448,
+      "total_chars": 128312,
+      "total_tokens": 105452,
+      "output_tokens": {
+       "output": 29543,
+       "thinking": 23185,
+       "visible": 6358,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.030222
+     },
+     "decide_repair": {
+      "calls": 1,
+      "max_chars": 14232,
+      "total_chars": 14232,
+      "total_tokens": 11450,
+      "output_tokens": {
+       "output": 2951,
+       "thinking": 1679,
+       "visible": 1272,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.003335
+     },
+     "execute": {
+      "calls": 7,
+      "max_chars": 16384,
+      "total_chars": 78753,
+      "total_tokens": 64220,
+      "output_tokens": {
+       "output": 29211,
+       "thinking": 21090,
+       "visible": 8121,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.024433
+     },
+     "integrate": {
+      "calls": 3,
+      "max_chars": 18104,
+      "total_chars": 48272,
+      "total_tokens": 36464,
+      "output_tokens": {
+       "output": 25384,
+       "thinking": 22924,
+       "visible": 2460,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.018692
+     },
+     "verify": {
+      "calls": 10,
+      "max_chars": 17246,
+      "total_chars": 132917,
+      "total_tokens": 104885,
+      "output_tokens": {
+       "output": 44151,
+       "thinking": 44001,
+       "visible": 150,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.038743
+     }
+    }
+   },
+   "tree": {
+    "nodes": 10,
+    "max_depth": 2,
+    "splits": 3,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 3,
+    "executes": 7,
+    "retries": 0,
+    "unverified": 0,
+    "repaired_decisions": 1,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 10,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 3,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 3,
+     "execute": 7
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 7,
+    "many_items_simple_executed": 7,
+    "many_items_simple_executed_passed": 7,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 9,
+    "inputs_total": 16,
+    "inputs_max": 3,
+    "inputs_chars_total": 80316,
+    "inputs_chars_max": 14161,
+    "child_output_chars_total": 18265,
+    "child_output_chars_max": 7746,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {},
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 7746,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 2291,
+      "copied_rows": 38
+     },
+     "N.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 6415,
+      "copied_rows": 70
+     },
+     "N.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 347,
+      "copied_rows": 0
+     },
+     "N.C3": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 320,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 565,
+      "copied_rows": 0
+     },
+     "N.C4.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 220,
+      "copied_rows": 0
+     },
+     "N.C4.C2": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 258,
+      "copied_rows": 0
+     },
+     "N.C4.C3": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 6,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 103,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 104,
+     "誤": 0
+    },
+    "copied_rows": 233,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C2.C1",
+     "N.C2.C2"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 63,
+      "新規算出(正)": 1
+     },
+     "fields": 64,
+     "detail": {
+      "invalid_sales": "引継ぎ(正)",
+      "invalid_returns": "引継ぎ(正)",
+      "reorder": "引継ぎ(正)",
+      "total_revenue": "新規算出(正)",
+      "items.P01.net_quantity": "引継ぎ(正)",
+      "items.P01.revenue": "引継ぎ(正)",
+      "items.P01.ending_stock": "引継ぎ(正)",
+      "items.P02.net_quantity": "引継ぎ(正)",
+      "items.P02.revenue": "引継ぎ(正)",
+      "items.P02.ending_stock": "引継ぎ(正)",
+      "items.P03.net_quantity": "引継ぎ(正)",
+      "items.P03.revenue": "引継ぎ(正)",
+      "items.P03.ending_stock": "引継ぎ(正)",
+      "items.P04.net_quantity": "引継ぎ(正)",
+      "items.P04.revenue": "引継ぎ(正)",
+      "items.P04.ending_stock": "引継ぎ(正)",
+      "items.P05.net_quantity": "引継ぎ(正)",
+      "items.P05.revenue": "引継ぎ(正)",
+      "items.P05.ending_stock": "引継ぎ(正)",
+      "items.P06.net_quantity": "引継ぎ(正)",
+      "items.P06.revenue": "引継ぎ(正)",
+      "items.P06.ending_stock": "引継ぎ(正)",
+      "items.P07.net_quantity": "引継ぎ(正)",
+      "items.P07.revenue": "引継ぎ(正)",
+      "items.P07.ending_stock": "引継ぎ(正)",
+      "items.P08.net_quantity": "引継ぎ(正)",
+      "items.P08.revenue": "引継ぎ(正)",
+      "items.P08.ending_stock": "引継ぎ(正)",
+      "items.P09.net_quantity": "引継ぎ(正)",
+      "items.P09.revenue": "引継ぎ(正)",
+      "items.P09.ending_stock": "引継ぎ(正)",
+      "items.P10.net_quantity": "引継ぎ(正)",
+      "items.P10.revenue": "引継ぎ(正)",
+      "items.P10.ending_stock": "引継ぎ(正)",
+      "items.P11.net_quantity": "引継ぎ(正)",
+      "items.P11.revenue": "引継ぎ(正)",
+      "items.P11.ending_stock": "引継ぎ(正)",
+      "items.P12.net_quantity": "引継ぎ(正)",
+      "items.P12.revenue": "引継ぎ(正)",
+      "items.P12.ending_stock": "引継ぎ(正)",
+      "items.P13.net_quantity": "引継ぎ(正)",
+      "items.P13.revenue": "引継ぎ(正)",
+      "items.P13.ending_stock": "引継ぎ(正)",
+      "items.P14.net_quantity": "引継ぎ(正)",
+      "items.P14.revenue": "引継ぎ(正)",
+      "items.P14.ending_stock": "引継ぎ(正)",
+      "items.P15.net_quantity": "引継ぎ(正)",
+      "items.P15.revenue": "引継ぎ(正)",
+      "items.P15.ending_stock": "引継ぎ(正)",
+      "items.P16.net_quantity": "引継ぎ(正)",
+      "items.P16.revenue": "引継ぎ(正)",
+      "items.P16.ending_stock": "引継ぎ(正)",
+      "items.P17.net_quantity": "引継ぎ(正)",
+      "items.P17.revenue": "引継ぎ(正)",
+      "items.P17.ending_stock": "引継ぎ(正)",
+      "items.P18.net_quantity": "引継ぎ(正)",
+      "items.P18.revenue": "引継ぎ(正)",
+      "items.P18.ending_stock": "引継ぎ(正)",
+      "items.P19.net_quantity": "引継ぎ(正)",
+      "items.P19.revenue": "引継ぎ(正)",
+      "items.P19.ending_stock": "引継ぎ(正)",
+      "items.P20.net_quantity": "引継ぎ(正)",
+      "items.P20.revenue": "引継ぎ(正)",
+      "items.P20.ending_stock": "引継ぎ(正)"
+     },
+     "output_tokens": [
+      13017
+     ]
+    }
+   },
+   "execute": {
+    "executed_nodes": 7,
+    "first_pass": 7,
+    "first_verified": 7,
+    "re_executions": 0,
+    "resplits_after_execute": 0,
+    "accepted_unverified": 0,
+    "execute_calls": 7,
+    "execute_thinking_per_call": 3012.9,
+    "execute_thinking_median": 3088
+   },
+   "effort_evidence": {
+    "requested_by_role": {
+     "decide:medium": 10,
+     "decide_repair:medium": 1,
+     "execute:medium": 7,
+     "integrate:medium": 3,
+     "verify:medium": 10
+    },
+    "argument_mismatch": 0,
+    "per_turn_effort_active_true": 31,
+    "per_turn_effort_changed": 0,
+    "effort_rejected": 0,
+    "api_requests_not_one": 0,
+    "debug_log_missing": 0,
+    "thinking_missing": 0
+   }
+  },
+  {
+   "run_id": "r2-CT",
+   "rep": 2,
+   "method": "CT",
+   "status": "completed",
+   "failure": null,
+   "calls": 23,
+   "wall_seconds": 586.137,
+   "wait_seconds": 0.0,
+   "processing_seconds": 586.137,
+   "tokens": {
+    "input": 46,
+    "output": 147008,
+    "cache_read": 65060,
+    "cache_write": 213743
+   },
+   "thinking_tokens": 128788,
+   "output_tokens": {
+    "output": 147008,
+    "thinking": 128788,
+    "visible": 18220,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 5e-06,
+    "output": 0.073504,
+    "cache_read": 0.000651,
+    "cache_write": 0.042749
+   },
+   "api_usd": 0.116908,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.35,
+   "prompts": {
+    "max_chars": 21370,
+    "total_chars": 319147,
+    "max_tokens": 17021,
+    "total_tokens": 278849,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 7,
+      "max_chars": 20302,
+      "total_chars": 85180,
+      "total_tokens": 77771,
+      "output_tokens": {
+       "output": 14218,
+       "thinking": 11031,
+       "visible": 3187,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.018425
+     },
+     "execute": {
+      "calls": 6,
+      "max_chars": 18999,
+      "total_chars": 75058,
+      "total_tokens": 67053,
+      "output_tokens": {
+       "output": 55613,
+       "thinking": 43422,
+       "visible": 12191,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.038632
+     },
+     "integrate": {
+      "calls": 2,
+      "max_chars": 21140,
+      "total_chars": 40283,
+      "total_tokens": 32432,
+      "output_tokens": {
+       "output": 20614,
+       "thinking": 18425,
+       "visible": 2189,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.015932
+     },
+     "verify": {
+      "calls": 8,
+      "max_chars": 21370,
+      "total_chars": 118626,
+      "total_tokens": 101593,
+      "output_tokens": {
+       "output": 56563,
+       "thinking": 55910,
+       "visible": 653,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.04392
+     }
+    }
+   },
+   "tree": {
+    "nodes": 7,
+    "max_depth": 2,
+    "splits": 2,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 2,
+    "executes": 5,
+    "retries": 1,
+    "unverified": 0,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 7,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 2,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 2,
+     "execute": 5
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 5,
+    "many_items_simple_executed": 5,
+    "many_items_simple_executed_passed": 5,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 6,
+    "inputs_total": 7,
+    "inputs_max": 2,
+    "inputs_chars_total": 41807,
+    "inputs_chars_max": 13785,
+    "child_output_chars_total": 19786,
+    "child_output_chars_max": 8073,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {
+    "内容": 3
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 8073,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 2029,
+      "copied_rows": 20
+     },
+     "N.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 5712,
+      "copied_rows": 71
+     },
+     "N.C2.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 2002,
+      "copied_rows": 20
+     },
+     "N.C3": {
+      "extracted": 60,
+      "counts": {
+       "正": 60,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 60,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1774,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 2,
+      "counts": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 6,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 196,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 65,
+     "誤": 0
+    },
+    "copied_rows": 236,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C2.C1"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 64
+     },
+     "fields": 64,
+     "detail": {
+      "invalid_sales": "引継ぎ(正)",
+      "invalid_returns": "引継ぎ(正)",
+      "reorder": "引継ぎ(正)",
+      "total_revenue": "引継ぎ(正)",
+      "items.P01.net_quantity": "引継ぎ(正)",
+      "items.P01.revenue": "引継ぎ(正)",
+      "items.P01.ending_stock": "引継ぎ(正)",
+      "items.P02.net_quantity": "引継ぎ(正)",
+      "items.P02.revenue": "引継ぎ(正)",
+      "items.P02.ending_stock": "引継ぎ(正)",
+      "items.P03.net_quantity": "引継ぎ(正)",
+      "items.P03.revenue": "引継ぎ(正)",
+      "items.P03.ending_stock": "引継ぎ(正)",
+      "items.P04.net_quantity": "引継ぎ(正)",
+      "items.P04.revenue": "引継ぎ(正)",
+      "items.P04.ending_stock": "引継ぎ(正)",
+      "items.P05.net_quantity": "引継ぎ(正)",
+      "items.P05.revenue": "引継ぎ(正)",
+      "items.P05.ending_stock": "引継ぎ(正)",
+      "items.P06.net_quantity": "引継ぎ(正)",
+      "items.P06.revenue": "引継ぎ(正)",
+      "items.P06.ending_stock": "引継ぎ(正)",
+      "items.P07.net_quantity": "引継ぎ(正)",
+      "items.P07.revenue": "引継ぎ(正)",
+      "items.P07.ending_stock": "引継ぎ(正)",
+      "items.P08.net_quantity": "引継ぎ(正)",
+      "items.P08.revenue": "引継ぎ(正)",
+      "items.P08.ending_stock": "引継ぎ(正)",
+      "items.P09.net_quantity": "引継ぎ(正)",
+      "items.P09.revenue": "引継ぎ(正)",
+      "items.P09.ending_stock": "引継ぎ(正)",
+      "items.P10.net_quantity": "引継ぎ(正)",
+      "items.P10.revenue": "引継ぎ(正)",
+      "items.P10.ending_stock": "引継ぎ(正)",
+      "items.P11.net_quantity": "引継ぎ(正)",
+      "items.P11.revenue": "引継ぎ(正)",
+      "items.P11.ending_stock": "引継ぎ(正)",
+      "items.P12.net_quantity": "引継ぎ(正)",
+      "items.P12.revenue": "引継ぎ(正)",
+      "items.P12.ending_stock": "引継ぎ(正)",
+      "items.P13.net_quantity": "引継ぎ(正)",
+      "items.P13.revenue": "引継ぎ(正)",
+      "items.P13.ending_stock": "引継ぎ(正)",
+      "items.P14.net_quantity": "引継ぎ(正)",
+      "items.P14.revenue": "引継ぎ(正)",
+      "items.P14.ending_stock": "引継ぎ(正)",
+      "items.P15.net_quantity": "引継ぎ(正)",
+      "items.P15.revenue": "引継ぎ(正)",
+      "items.P15.ending_stock": "引継ぎ(正)",
+      "items.P16.net_quantity": "引継ぎ(正)",
+      "items.P16.revenue": "引継ぎ(正)",
+      "items.P16.ending_stock": "引継ぎ(正)",
+      "items.P17.net_quantity": "引継ぎ(正)",
+      "items.P17.revenue": "引継ぎ(正)",
+      "items.P17.ending_stock": "引継ぎ(正)",
+      "items.P18.net_quantity": "引継ぎ(正)",
+      "items.P18.revenue": "引継ぎ(正)",
+      "items.P18.ending_stock": "引継ぎ(正)",
+      "items.P19.net_quantity": "引継ぎ(正)",
+      "items.P19.revenue": "引継ぎ(正)",
+      "items.P19.ending_stock": "引継ぎ(正)",
+      "items.P20.net_quantity": "引継ぎ(正)",
+      "items.P20.revenue": "引継ぎ(正)",
+      "items.P20.ending_stock": "引継ぎ(正)"
+     },
+     "output_tokens": [
+      14188
+     ]
+    }
+   },
+   "execute": {
+    "executed_nodes": 5,
+    "first_pass": 4,
+    "first_verified": 5,
+    "re_executions": 1,
+    "resplits_after_execute": 0,
+    "accepted_unverified": 0,
+    "execute_calls": 6,
+    "execute_thinking_per_call": 7237.0,
+    "execute_thinking_median": 4615.0
+   },
+   "effort_evidence": {
+    "requested_by_role": {
+     "decide:medium": 7,
+     "execute:medium": 6,
+     "integrate:medium": 2,
+     "verify:medium": 8
+    },
+    "argument_mismatch": 0,
+    "per_turn_effort_active_true": 23,
+    "per_turn_effort_changed": 0,
+    "effort_rejected": 0,
+    "api_requests_not_one": 0,
+    "debug_log_missing": 0,
+    "thinking_missing": 0
+   }
+  },
+  {
+   "run_id": "r3-CR",
+   "rep": 3,
+   "method": "CR",
+   "status": "completed",
+   "failure": null,
+   "calls": 40,
+   "wall_seconds": 819.304,
+   "wait_seconds": 0.0,
+   "processing_seconds": 819.304,
+   "tokens": {
+    "input": 80,
+    "output": 196798,
+    "cache_read": 97681,
+    "cache_write": 409625
+   },
+   "thinking_tokens": 163167,
+   "output_tokens": {
+    "output": 196798,
+    "thinking": 163167,
+    "visible": 33631,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 8e-06,
+    "output": 0.098399,
+    "cache_read": 0.000977,
+    "cache_write": 0.081925
+   },
+   "api_usd": 0.181309,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.56,
+   "prompts": {
+    "max_chars": 23916,
+    "total_chars": 580023,
+    "max_tokens": 19809,
+    "total_tokens": 507386,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 12,
+      "max_chars": 17249,
+      "total_chars": 159396,
+      "total_tokens": 143779,
+      "output_tokens": {
+       "output": 34076,
+       "thinking": 26332,
+       "visible": 7744,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.039292
+     },
+     "execute": {
+      "calls": 9,
+      "max_chars": 20363,
+      "total_chars": 110792,
+      "total_tokens": 100120,
+      "output_tokens": {
+       "output": 53699,
+       "thinking": 31926,
+       "visible": 21773,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.042995
+     },
+     "integrate": {
+      "calls": 5,
+      "max_chars": 23916,
+      "total_chars": 95768,
+      "total_tokens": 78961,
+      "output_tokens": {
+       "output": 39738,
+       "thinking": 35834,
+       "visible": 3904,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.033507
+     },
+     "verify": {
+      "calls": 14,
+      "max_chars": 22219,
+      "total_chars": 214067,
+      "total_tokens": 184526,
+      "output_tokens": {
+       "output": 69285,
+       "thinking": 69075,
+       "visible": 210,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.065515
+     }
+    }
+   },
+   "tree": {
+    "nodes": 14,
+    "max_depth": 3,
+    "splits": 5,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 5,
+    "executes": 9,
+    "retries": 0,
+    "unverified": 0,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 12,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 5,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 5,
+     "execute": 7
+    },
+    "input_shortage_notes": 3,
+    "many_items_simple": 7,
+    "many_items_simple_executed": 7,
+    "many_items_simple_executed_passed": 7,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 13,
+    "inputs_total": 25,
+    "inputs_max": 3,
+    "inputs_chars_total": 131895,
+    "inputs_chars_max": 19253,
+    "child_output_chars_total": 37393,
+    "child_output_chars_max": 9132,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {},
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 8192,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1929,
+      "copied_rows": 38
+     },
+     "N.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 4956,
+      "copied_rows": 40
+     },
+     "N.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 4935,
+      "copied_rows": 40
+     },
+     "N.C3": {
+      "extracted": 40,
+      "counts": {
+       "正": 40,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 40,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1355,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1287,
+      "copied_rows": 0
+     },
+     "N.C3.C1.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 9132,
+      "copied_rows": 125
+     },
+     "N.C3.C1.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1341,
+      "copied_rows": 0
+     },
+     "N.C3.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1496,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 433,
+      "copied_rows": 0
+     },
+     "N.C4.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 1341,
+      "copied_rows": 0
+     },
+     "N.C4.C2": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 801,
+      "copied_rows": 0
+     },
+     "N.C4.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 195,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 83,
+     "誤": 0
+    },
+    "copied_rows": 368,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C2.C1",
+     "N.C2.C2",
+     "N.C3.C1",
+     "N.C3.C1.C1",
+     "N.C3.C1.C2",
+     "N.C3.C2",
+     "N.C4.C1",
+     "N.C4.C3"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 63,
+      "新規算出(正)": 1
+     },
+     "fields": 64,
+     "detail": {
+      "invalid_sales": "引継ぎ(正)",
+      "invalid_returns": "引継ぎ(正)",
+      "reorder": "引継ぎ(正)",
+      "total_revenue": "新規算出(正)",
+      "items.P01.net_quantity": "引継ぎ(正)",
+      "items.P01.revenue": "引継ぎ(正)",
+      "items.P01.ending_stock": "引継ぎ(正)",
+      "items.P02.net_quantity": "引継ぎ(正)",
+      "items.P02.revenue": "引継ぎ(正)",
+      "items.P02.ending_stock": "引継ぎ(正)",
+      "items.P03.net_quantity": "引継ぎ(正)",
+      "items.P03.revenue": "引継ぎ(正)",
+      "items.P03.ending_stock": "引継ぎ(正)",
+      "items.P04.net_quantity": "引継ぎ(正)",
+      "items.P04.revenue": "引継ぎ(正)",
+      "items.P04.ending_stock": "引継ぎ(正)",
+      "items.P05.net_quantity": "引継ぎ(正)",
+      "items.P05.revenue": "引継ぎ(正)",
+      "items.P05.ending_stock": "引継ぎ(正)",
+      "items.P06.net_quantity": "引継ぎ(正)",
+      "items.P06.revenue": "引継ぎ(正)",
+      "items.P06.ending_stock": "引継ぎ(正)",
+      "items.P07.net_quantity": "引継ぎ(正)",
+      "items.P07.revenue": "引継ぎ(正)",
+      "items.P07.ending_stock": "引継ぎ(正)",
+      "items.P08.net_quantity": "引継ぎ(正)",
+      "items.P08.revenue": "引継ぎ(正)",
+      "items.P08.ending_stock": "引継ぎ(正)",
+      "items.P09.net_quantity": "引継ぎ(正)",
+      "items.P09.revenue": "引継ぎ(正)",
+      "items.P09.ending_stock": "引継ぎ(正)",
+      "items.P10.net_quantity": "引継ぎ(正)",
+      "items.P10.revenue": "引継ぎ(正)",
+      "items.P10.ending_stock": "引継ぎ(正)",
+      "items.P11.net_quantity": "引継ぎ(正)",
+      "items.P11.revenue": "引継ぎ(正)",
+      "items.P11.ending_stock": "引継ぎ(正)",
+      "items.P12.net_quantity": "引継ぎ(正)",
+      "items.P12.revenue": "引継ぎ(正)",
+      "items.P12.ending_stock": "引継ぎ(正)",
+      "items.P13.net_quantity": "引継ぎ(正)",
+      "items.P13.revenue": "引継ぎ(正)",
+      "items.P13.ending_stock": "引継ぎ(正)",
+      "items.P14.net_quantity": "引継ぎ(正)",
+      "items.P14.revenue": "引継ぎ(正)",
+      "items.P14.ending_stock": "引継ぎ(正)",
+      "items.P15.net_quantity": "引継ぎ(正)",
+      "items.P15.revenue": "引継ぎ(正)",
+      "items.P15.ending_stock": "引継ぎ(正)",
+      "items.P16.net_quantity": "引継ぎ(正)",
+      "items.P16.revenue": "引継ぎ(正)",
+      "items.P16.ending_stock": "引継ぎ(正)",
+      "items.P17.net_quantity": "引継ぎ(正)",
+      "items.P17.revenue": "引継ぎ(正)",
+      "items.P17.ending_stock": "引継ぎ(正)",
+      "items.P18.net_quantity": "引継ぎ(正)",
+      "items.P18.revenue": "引継ぎ(正)",
+      "items.P18.ending_stock": "引継ぎ(正)",
+      "items.P19.net_quantity": "引継ぎ(正)",
+      "items.P19.revenue": "引継ぎ(正)",
+      "items.P19.ending_stock": "引継ぎ(正)",
+      "items.P20.net_quantity": "引継ぎ(正)",
+      "items.P20.revenue": "引継ぎ(正)",
+      "items.P20.ending_stock": "引継ぎ(正)"
+     },
+     "output_tokens": [
+      11808
+     ]
+    }
+   },
+   "execute": {
+    "executed_nodes": 9,
+    "first_pass": 9,
+    "first_verified": 9,
+    "re_executions": 0,
+    "resplits_after_execute": 0,
+    "accepted_unverified": 0,
+    "execute_calls": 9,
+    "execute_thinking_per_call": 3547.3,
+    "execute_thinking_median": 4096
+   },
+   "effort_evidence": {
+    "requested_by_role": {
+     "decide:medium": 12,
+     "execute:medium": 9,
+     "integrate:medium": 5,
+     "verify:medium": 14
+    },
+    "argument_mismatch": 0,
+    "per_turn_effort_active_true": 40,
+    "per_turn_effort_changed": 0,
+    "effort_rejected": 0,
+    "api_requests_not_one": 0,
+    "debug_log_missing": 0,
+    "thinking_missing": 0
+   }
+  },
+  {
+   "run_id": "r3-CT",
+   "rep": 3,
+   "method": "CT",
+   "status": "completed",
+   "failure": null,
+   "calls": 45,
+   "wall_seconds": 894.616,
+   "wait_seconds": 0.0,
+   "processing_seconds": 894.616,
+   "tokens": {
+    "input": 90,
+    "output": 210623,
+    "cache_read": 114934,
+    "cache_write": 387915
+   },
+   "thinking_tokens": 189062,
+   "output_tokens": {
+    "output": 210623,
+    "thinking": 189062,
+    "visible": 21561,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 9e-06,
+    "output": 0.105312,
+    "cache_read": 0.001149,
+    "cache_write": 0.077583
+   },
+   "api_usd": 0.184053,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.52,
+   "prompts": {
+    "max_chars": 19040,
+    "total_chars": 555319,
+    "max_tokens": 15618,
+    "total_tokens": 502939,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 9,
+      "max_chars": 14703,
+      "total_chars": 105352,
+      "total_tokens": 97278,
+      "output_tokens": {
+       "output": 21074,
+       "thinking": 16347,
+       "visible": 4727,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.024892
+     },
+     "execute": {
+      "calls": 13,
+      "max_chars": 14285,
+      "total_chars": 149820,
+      "total_tokens": 137449,
+      "output_tokens": {
+       "output": 66132,
+       "thinking": 54052,
+       "visible": 12080,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.054954
+     },
+     "integrate": {
+      "calls": 5,
+      "max_chars": 19040,
+      "total_chars": 73628,
+      "total_tokens": 64500,
+      "output_tokens": {
+       "output": 30560,
+       "thinking": 28013,
+       "visible": 2547,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.026025
+     },
+     "verify": {
+      "calls": 18,
+      "max_chars": 15410,
+      "total_chars": 226519,
+      "total_tokens": 203712,
+      "output_tokens": {
+       "output": 92857,
+       "thinking": 90650,
+       "visible": 2207,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.078182
+     }
+    }
+   },
+   "tree": {
+    "nodes": 13,
+    "max_depth": 3,
+    "splits": 4,
+    "range_splits": 0,
+    "forced_splits": 1,
+    "normal_splits": 3,
+    "executes": 10,
+    "retries": 4,
+    "unverified": 1,
+    "repaired_decisions": 0,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 9,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 4,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 4,
+     "execute": 5
+    },
+    "input_shortage_notes": 1,
+    "many_items_simple": 5,
+    "many_items_simple_executed": 5,
+    "many_items_simple_executed_passed": 4,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 13,
+    "inputs_total": 30,
+    "inputs_max": 4,
+    "inputs_chars_total": 121752,
+    "inputs_chars_max": 12335,
+    "child_output_chars_total": 16943,
+    "child_output_chars_max": 8283,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {
+    "入力不足": 3,
+    "内容": 6,
+    "形式": 1
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 8283,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1641,
+      "copied_rows": 38
+     },
+     "N.C3": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1174,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 365,
+      "copied_rows": 0
+     },
+     "N.C3.C2": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 431,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 312,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 289,
+      "copied_rows": 0
+     },
+     "N.C3.C2.C3": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 361,
+      "copied_rows": 0
+     },
+     "N.C3.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 558,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1980,
+      "copied_rows": 0
+     },
+     "N.C3.C3.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 6,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 280,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 21,
+      "counts": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 21,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 711,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 145,
+     "誤": 0
+    },
+    "copied_rows": 163,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C3.C2.C1",
+     "N.C3.C2.C2",
+     "N.C3.C3"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 64
+     },
+     "fields": 64,
+     "detail": {
+      "invalid_sales": "引継ぎ(正)",
+      "invalid_returns": "引継ぎ(正)",
+      "reorder": "引継ぎ(正)",
+      "total_revenue": "引継ぎ(正)",
+      "items.P01.net_quantity": "引継ぎ(正)",
+      "items.P01.revenue": "引継ぎ(正)",
+      "items.P01.ending_stock": "引継ぎ(正)",
+      "items.P02.net_quantity": "引継ぎ(正)",
+      "items.P02.revenue": "引継ぎ(正)",
+      "items.P02.ending_stock": "引継ぎ(正)",
+      "items.P03.net_quantity": "引継ぎ(正)",
+      "items.P03.revenue": "引継ぎ(正)",
+      "items.P03.ending_stock": "引継ぎ(正)",
+      "items.P04.net_quantity": "引継ぎ(正)",
+      "items.P04.revenue": "引継ぎ(正)",
+      "items.P04.ending_stock": "引継ぎ(正)",
+      "items.P05.net_quantity": "引継ぎ(正)",
+      "items.P05.revenue": "引継ぎ(正)",
+      "items.P05.ending_stock": "引継ぎ(正)",
+      "items.P06.net_quantity": "引継ぎ(正)",
+      "items.P06.revenue": "引継ぎ(正)",
+      "items.P06.ending_stock": "引継ぎ(正)",
+      "items.P07.net_quantity": "引継ぎ(正)",
+      "items.P07.revenue": "引継ぎ(正)",
+      "items.P07.ending_stock": "引継ぎ(正)",
+      "items.P08.net_quantity": "引継ぎ(正)",
+      "items.P08.revenue": "引継ぎ(正)",
+      "items.P08.ending_stock": "引継ぎ(正)",
+      "items.P09.net_quantity": "引継ぎ(正)",
+      "items.P09.revenue": "引継ぎ(正)",
+      "items.P09.ending_stock": "引継ぎ(正)",
+      "items.P10.net_quantity": "引継ぎ(正)",
+      "items.P10.revenue": "引継ぎ(正)",
+      "items.P10.ending_stock": "引継ぎ(正)",
+      "items.P11.net_quantity": "引継ぎ(正)",
+      "items.P11.revenue": "引継ぎ(正)",
+      "items.P11.ending_stock": "引継ぎ(正)",
+      "items.P12.net_quantity": "引継ぎ(正)",
+      "items.P12.revenue": "引継ぎ(正)",
+      "items.P12.ending_stock": "引継ぎ(正)",
+      "items.P13.net_quantity": "引継ぎ(正)",
+      "items.P13.revenue": "引継ぎ(正)",
+      "items.P13.ending_stock": "引継ぎ(正)",
+      "items.P14.net_quantity": "引継ぎ(正)",
+      "items.P14.revenue": "引継ぎ(正)",
+      "items.P14.ending_stock": "引継ぎ(正)",
+      "items.P15.net_quantity": "引継ぎ(正)",
+      "items.P15.revenue": "引継ぎ(正)",
+      "items.P15.ending_stock": "引継ぎ(正)",
+      "items.P16.net_quantity": "引継ぎ(正)",
+      "items.P16.revenue": "引継ぎ(正)",
+      "items.P16.ending_stock": "引継ぎ(正)",
+      "items.P17.net_quantity": "引継ぎ(正)",
+      "items.P17.revenue": "引継ぎ(正)",
+      "items.P17.ending_stock": "引継ぎ(正)",
+      "items.P18.net_quantity": "引継ぎ(正)",
+      "items.P18.revenue": "引継ぎ(正)",
+      "items.P18.ending_stock": "引継ぎ(正)",
+      "items.P19.net_quantity": "引継ぎ(正)",
+      "items.P19.revenue": "引継ぎ(正)",
+      "items.P19.ending_stock": "引継ぎ(正)",
+      "items.P20.net_quantity": "引継ぎ(正)",
+      "items.P20.revenue": "引継ぎ(正)",
+      "items.P20.ending_stock": "引継ぎ(正)"
+     },
+     "output_tokens": [
+      11825
+     ]
+    }
+   },
+   "execute": {
+    "executed_nodes": 10,
+    "first_pass": 7,
+    "first_verified": 10,
+    "re_executions": 3,
+    "resplits_after_execute": 1,
+    "accepted_unverified": 0,
+    "execute_calls": 13,
+    "execute_thinking_per_call": 4157.8,
+    "execute_thinking_median": 4002
+   },
+   "effort_evidence": {
+    "requested_by_role": {
+     "decide:medium": 9,
+     "execute:medium": 13,
+     "integrate:medium": 5,
+     "verify:medium": 18
+    },
+    "argument_mismatch": 0,
+    "per_turn_effort_active_true": 45,
+    "per_turn_effort_changed": 0,
+    "effort_rejected": 0,
+    "api_requests_not_one": 0,
+    "debug_log_missing": 0,
+    "thinking_missing": 0
+   }
+  },
+  {
+   "run_id": "r4-CR",
+   "rep": 4,
+   "method": "CR",
+   "status": "completed",
+   "failure": null,
+   "calls": 31,
+   "wall_seconds": 579.984,
+   "wait_seconds": 0.0,
+   "processing_seconds": 579.984,
+   "tokens": {
+    "input": 62,
+    "output": 137666,
+    "cache_read": 77278,
+    "cache_write": 287227
+   },
+   "thinking_tokens": 120075,
+   "output_tokens": {
+    "output": 137666,
+    "thinking": 120075,
+    "visible": 17591,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 6e-06,
+    "output": 0.068833,
+    "cache_read": 0.000773,
+    "cache_write": 0.057445
+   },
+   "api_usd": 0.127057,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.6,
+   "prompts": {
+    "max_chars": 19080,
+    "total_chars": 410130,
+    "max_tokens": 15652,
+    "total_tokens": 364567,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 8,
+      "max_chars": 18046,
+      "total_chars": 105602,
+      "total_tokens": 95113,
+      "output_tokens": {
+       "output": 26306,
+       "thinking": 21044,
+       "visible": 5262,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.027398
+     },
+     "decide_repair": {
+      "calls": 1,
+      "max_chars": 15068,
+      "total_chars": 15068,
+      "total_tokens": 13089,
+      "output_tokens": {
+       "output": 2669,
+       "thinking": 1745,
+       "visible": 924,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.003521
+     },
+     "execute": {
+      "calls": 7,
+      "max_chars": 15982,
+      "total_chars": 81534,
+      "total_tokens": 74465,
+      "output_tokens": {
+       "output": 31597,
+       "thinking": 23995,
+       "visible": 7602,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.027675
+     },
+     "integrate": {
+      "calls": 4,
+      "max_chars": 19080,
+      "total_chars": 61576,
+      "total_tokens": 52466,
+      "output_tokens": {
+       "output": 31049,
+       "thinking": 27913,
+       "visible": 3136,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.024294
+     },
+     "verify": {
+      "calls": 11,
+      "max_chars": 17165,
+      "total_chars": 146350,
+      "total_tokens": 129434,
+      "output_tokens": {
+       "output": 46045,
+       "thinking": 45378,
+       "visible": 667,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.044169
+     }
+    }
+   },
+   "tree": {
+    "nodes": 10,
+    "max_depth": 3,
+    "splits": 3,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 3,
+    "executes": 7,
+    "retries": 1,
+    "unverified": 0,
+    "repaired_decisions": 1,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 8,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 3,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 3,
+     "execute": 5
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 5,
+    "many_items_simple_executed": 5,
+    "many_items_simple_executed_passed": 5,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 9,
+    "inputs_total": 17,
+    "inputs_max": 3,
+    "inputs_chars_total": 78971,
+    "inputs_chars_max": 11261,
+    "child_output_chars_total": 14593,
+    "child_output_chars_max": 8286,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {
+    "内容": 5
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 8286,
+      "copied_rows": 125
+     },
+     "N.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1518,
+      "copied_rows": 20
+     },
+     "N.C3": {
+      "extracted": 41,
+      "counts": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 41,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 20,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1337,
+      "copied_rows": 0
+     },
+     "N.C3.C1": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1457,
+      "copied_rows": 0
+     },
+     "N.C3.C1.C1": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 326,
+      "copied_rows": 0
+     },
+     "N.C3.C1.C2": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 227,
+      "copied_rows": 0
+     },
+     "N.C3.C2": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 600,
+      "copied_rows": 0
+     },
+     "N.C3.C3": {
+      "extracted": 0,
+      "counts": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 0,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": true,
+      "json_invalid": false,
+      "output_chars": 174,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 668,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 103,
+     "誤": 0
+    },
+    "copied_rows": 145,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [
+     "N.C3.C1.C1",
+     "N.C3.C1.C2",
+     "N.C3.C3"
+    ],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 63,
+      "新規算出(正)": 1
+     },
+     "fields": 64,
+     "detail": {
+      "invalid_sales": "引継ぎ(正)",
+      "invalid_returns": "引継ぎ(正)",
+      "reorder": "引継ぎ(正)",
+      "total_revenue": "新規算出(正)",
+      "items.P01.net_quantity": "引継ぎ(正)",
+      "items.P01.revenue": "引継ぎ(正)",
+      "items.P01.ending_stock": "引継ぎ(正)",
+      "items.P02.net_quantity": "引継ぎ(正)",
+      "items.P02.revenue": "引継ぎ(正)",
+      "items.P02.ending_stock": "引継ぎ(正)",
+      "items.P03.net_quantity": "引継ぎ(正)",
+      "items.P03.revenue": "引継ぎ(正)",
+      "items.P03.ending_stock": "引継ぎ(正)",
+      "items.P04.net_quantity": "引継ぎ(正)",
+      "items.P04.revenue": "引継ぎ(正)",
+      "items.P04.ending_stock": "引継ぎ(正)",
+      "items.P05.net_quantity": "引継ぎ(正)",
+      "items.P05.revenue": "引継ぎ(正)",
+      "items.P05.ending_stock": "引継ぎ(正)",
+      "items.P06.net_quantity": "引継ぎ(正)",
+      "items.P06.revenue": "引継ぎ(正)",
+      "items.P06.ending_stock": "引継ぎ(正)",
+      "items.P07.net_quantity": "引継ぎ(正)",
+      "items.P07.revenue": "引継ぎ(正)",
+      "items.P07.ending_stock": "引継ぎ(正)",
+      "items.P08.net_quantity": "引継ぎ(正)",
+      "items.P08.revenue": "引継ぎ(正)",
+      "items.P08.ending_stock": "引継ぎ(正)",
+      "items.P09.net_quantity": "引継ぎ(正)",
+      "items.P09.revenue": "引継ぎ(正)",
+      "items.P09.ending_stock": "引継ぎ(正)",
+      "items.P10.net_quantity": "引継ぎ(正)",
+      "items.P10.revenue": "引継ぎ(正)",
+      "items.P10.ending_stock": "引継ぎ(正)",
+      "items.P11.net_quantity": "引継ぎ(正)",
+      "items.P11.revenue": "引継ぎ(正)",
+      "items.P11.ending_stock": "引継ぎ(正)",
+      "items.P12.net_quantity": "引継ぎ(正)",
+      "items.P12.revenue": "引継ぎ(正)",
+      "items.P12.ending_stock": "引継ぎ(正)",
+      "items.P13.net_quantity": "引継ぎ(正)",
+      "items.P13.revenue": "引継ぎ(正)",
+      "items.P13.ending_stock": "引継ぎ(正)",
+      "items.P14.net_quantity": "引継ぎ(正)",
+      "items.P14.revenue": "引継ぎ(正)",
+      "items.P14.ending_stock": "引継ぎ(正)",
+      "items.P15.net_quantity": "引継ぎ(正)",
+      "items.P15.revenue": "引継ぎ(正)",
+      "items.P15.ending_stock": "引継ぎ(正)",
+      "items.P16.net_quantity": "引継ぎ(正)",
+      "items.P16.revenue": "引継ぎ(正)",
+      "items.P16.ending_stock": "引継ぎ(正)",
+      "items.P17.net_quantity": "引継ぎ(正)",
+      "items.P17.revenue": "引継ぎ(正)",
+      "items.P17.ending_stock": "引継ぎ(正)",
+      "items.P18.net_quantity": "引継ぎ(正)",
+      "items.P18.revenue": "引継ぎ(正)",
+      "items.P18.ending_stock": "引継ぎ(正)",
+      "items.P19.net_quantity": "引継ぎ(正)",
+      "items.P19.revenue": "引継ぎ(正)",
+      "items.P19.ending_stock": "引継ぎ(正)",
+      "items.P20.net_quantity": "引継ぎ(正)",
+      "items.P20.revenue": "引継ぎ(正)",
+      "items.P20.ending_stock": "引継ぎ(正)"
+     },
+     "output_tokens": [
+      14914
+     ]
+    }
+   },
+   "execute": {
+    "executed_nodes": 7,
+    "first_pass": 7,
+    "first_verified": 7,
+    "re_executions": 0,
+    "resplits_after_execute": 0,
+    "accepted_unverified": 0,
+    "execute_calls": 7,
+    "execute_thinking_per_call": 3427.9,
+    "execute_thinking_median": 3052
+   },
+   "effort_evidence": {
+    "requested_by_role": {
+     "decide:medium": 8,
+     "decide_repair:medium": 1,
+     "execute:medium": 7,
+     "integrate:medium": 4,
+     "verify:medium": 11
+    },
+    "argument_mismatch": 0,
+    "per_turn_effort_active_true": 31,
+    "per_turn_effort_changed": 0,
+    "effort_rejected": 0,
+    "api_requests_not_one": 0,
+    "debug_log_missing": 0,
+    "thinking_missing": 0
+   }
+  },
+  {
+   "run_id": "r4-CT",
+   "rep": 4,
+   "method": "CT",
+   "status": "completed",
+   "failure": null,
+   "calls": 24,
+   "wall_seconds": 527.757,
+   "wait_seconds": 0.0,
+   "processing_seconds": 527.757,
+   "tokens": {
+    "input": 48,
+    "output": 136462,
+    "cache_read": 67327,
+    "cache_write": 170321
+   },
+   "thinking_tokens": 117953,
+   "output_tokens": {
+    "output": 136462,
+    "thinking": 117953,
+    "visible": 18509,
+    "thinking_missing_calls": 0
+   },
+   "usd_by_token_type": {
+    "input": 5e-06,
+    "output": 0.068231,
+    "cache_read": 0.000673,
+    "cache_write": 0.034064
+   },
+   "api_usd": 0.102973,
+   "usage_missing_calls": 0,
+   "overage_calls": 0,
+   "max_five_hour": 0.62,
+   "prompts": {
+    "max_chars": 18356,
+    "total_chars": 250682,
+    "max_tokens": 15198,
+    "total_tokens": 237696,
+    "over_old_limit": 0,
+    "by_role": {
+     "decide": {
+      "calls": 7,
+      "max_chars": 13690,
+      "total_chars": 62396,
+      "total_tokens": 63044,
+      "output_tokens": {
+       "output": 18527,
+       "thinking": 15076,
+       "visible": 3451,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.017634
+     },
+     "decide_repair": {
+      "calls": 1,
+      "max_chars": 12881,
+      "total_chars": 12881,
+      "total_tokens": 11391,
+      "output_tokens": {
+       "output": 1384,
+       "thinking": 1090,
+       "visible": 294,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.002539
+     },
+     "execute": {
+      "calls": 6,
+      "max_chars": 12387,
+      "total_chars": 52450,
+      "total_tokens": 52149,
+      "output_tokens": {
+       "output": 32077,
+       "thinking": 24335,
+       "visible": 7742,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.023883
+     },
+     "integrate": {
+      "calls": 2,
+      "max_chars": 18356,
+      "total_chars": 33445,
+      "total_tokens": 28314,
+      "output_tokens": {
+       "output": 25464,
+       "thinking": 18708,
+       "visible": 6756,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.017533
+     },
+     "verify": {
+      "calls": 8,
+      "max_chars": 14969,
+      "total_chars": 89510,
+      "total_tokens": 82798,
+      "output_tokens": {
+       "output": 59010,
+       "thinking": 58744,
+       "visible": 266,
+       "thinking_missing_calls": 0
+      },
+      "api_usd": 0.041385
+     }
+    }
+   },
+   "tree": {
+    "nodes": 7,
+    "max_depth": 2,
+    "splits": 2,
+    "range_splits": 0,
+    "forced_splits": 0,
+    "normal_splits": 2,
+    "executes": 5,
+    "retries": 1,
+    "unverified": 0,
+    "repaired_decisions": 1,
+    "invalid_decisions": 0
+   },
+   "grade": {
+    "format_ok": true,
+    "requirements": {
+     "R1": true,
+     "R2": true,
+     "R3": true,
+     "R4": true,
+     "R5": true,
+     "R6": true,
+     "R7": true
+    },
+    "fields": {
+     "total": 64,
+     "correct": 64
+    },
+    "internal": {
+     "missing_items": [],
+     "total_matches_items": true
+    },
+    "reorder_sorted": true,
+    "all_correct": true,
+    "requirement_rate": 1.0,
+    "parsed": true
+   },
+   "has_final": true,
+   "questions": {
+    "answered_nodes": 7,
+    "no_counts": {
+     "q_input": 0,
+     "q_output": 0,
+     "q_simple": 2,
+     "q_capacity": 0
+    },
+    "rules": {
+     "split": 2,
+     "execute": 5
+    },
+    "input_shortage_notes": 0,
+    "many_items_simple": 5,
+    "many_items_simple_executed": 5,
+    "many_items_simple_executed_passed": 5,
+    "many_items_simple_range_split": 0
+   },
+   "handover": {
+    "child_nodes": 6,
+    "inputs_total": 5,
+    "inputs_max": 2,
+    "inputs_chars_total": 27204,
+    "inputs_chars_max": 9103,
+    "child_output_chars_total": 20459,
+    "child_output_chars_max": 9103,
+    "data_added_nodes": 0,
+    "data_added_tables": 0,
+    "data_added_chars": 0
+   },
+   "verify_causes": {
+    "内容": 1
+   },
+   "intermediate": {
+    "nodes": {
+     "N.C1": {
+      "extracted": 2,
+      "counts": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       },
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 9103,
+      "copied_rows": 145
+     },
+     "N.C1.C1": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_sales": {
+        "scope": 150,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 7134,
+      "copied_rows": 125
+     },
+     "N.C1.C2": {
+      "extracted": 1,
+      "counts": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 1,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "invalid_returns": {
+        "scope": 40,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 2093,
+      "copied_rows": 38
+     },
+     "N.C2": {
+      "extracted": 40,
+      "counts": {
+       "正": 40,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 40,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 1080,
+      "copied_rows": 0
+     },
+     "N.C3": {
+      "extracted": 20,
+      "counts": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 20,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {},
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 784,
+      "copied_rows": 0
+     },
+     "N.C4": {
+      "extracted": 2,
+      "counts": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "counts_full_comparison": {
+       "正": 2,
+       "誤": 0,
+       "欠落": 0
+      },
+      "conflicts": 0,
+      "sets": {
+       "reorder": {
+        "scope": 6,
+        "false_positive": 0,
+        "missed_in_scope": 0,
+        "missed_full": 0,
+        "derived_from_valid": false
+       }
+      },
+      "wrong": [],
+      "unextractable": false,
+      "json_invalid": false,
+      "output_chars": 265,
+      "copied_rows": 0
+     }
+    },
+    "totals": {
+     "正": 66,
+     "誤": 0
+    },
+    "copied_rows": 308,
+    "json_invalid_nodes": [],
+    "wrong": {},
+    "unextractable_nodes": [],
+    "integrator": {
+     "classes": {
+      "引継ぎ(正)": 64
+     },
+     "fields": 64,
+     "detail": {
+      "invalid_sales": "引継ぎ(正)",
+      "invalid_returns": "引継ぎ(正)",
+      "reorder": "引継ぎ(正)",
+      "total_revenue": "引継ぎ(正)",
+      "items.P01.net_quantity": "引継ぎ(正)",
+      "items.P01.revenue": "引継ぎ(正)",
+      "items.P01.ending_stock": "引継ぎ(正)",
+      "items.P02.net_quantity": "引継ぎ(正)",
+      "items.P02.revenue": "引継ぎ(正)",
+      "items.P02.ending_stock": "引継ぎ(正)",
+      "items.P03.net_quantity": "引継ぎ(正)",
+      "items.P03.revenue": "引継ぎ(正)",
+      "items.P03.ending_stock": "引継ぎ(正)",
+      "items.P04.net_quantity": "引継ぎ(正)",
+      "items.P04.revenue": "引継ぎ(正)",
+      "items.P04.ending_stock": "引継ぎ(正)",
+      "items.P05.net_quantity": "引継ぎ(正)",
+      "items.P05.revenue": "引継ぎ(正)",
+      "items.P05.ending_stock": "引継ぎ(正)",
+      "items.P06.net_quantity": "引継ぎ(正)",
+      "items.P06.revenue": "引継ぎ(正)",
+      "items.P06.ending_stock": "引継ぎ(正)",
+      "items.P07.net_quantity": "引継ぎ(正)",
+      "items.P07.revenue": "引継ぎ(正)",
+      "items.P07.ending_stock": "引継ぎ(正)",
+      "items.P08.net_quantity": "引継ぎ(正)",
+      "items.P08.revenue": "引継ぎ(正)",
+      "items.P08.ending_stock": "引継ぎ(正)",
+      "items.P09.net_quantity": "引継ぎ(正)",
+      "items.P09.revenue": "引継ぎ(正)",
+      "items.P09.ending_stock": "引継ぎ(正)",
+      "items.P10.net_quantity": "引継ぎ(正)",
+      "items.P10.revenue": "引継ぎ(正)",
+      "items.P10.ending_stock": "引継ぎ(正)",
+      "items.P11.net_quantity": "引継ぎ(正)",
+      "items.P11.revenue": "引継ぎ(正)",
+      "items.P11.ending_stock": "引継ぎ(正)",
+      "items.P12.net_quantity": "引継ぎ(正)",
+      "items.P12.revenue": "引継ぎ(正)",
+      "items.P12.ending_stock": "引継ぎ(正)",
+      "items.P13.net_quantity": "引継ぎ(正)",
+      "items.P13.revenue": "引継ぎ(正)",
+      "items.P13.ending_stock": "引継ぎ(正)",
+      "items.P14.net_quantity": "引継ぎ(正)",
+      "items.P14.revenue": "引継ぎ(正)",
+      "items.P14.ending_stock": "引継ぎ(正)",
+      "items.P15.net_quantity": "引継ぎ(正)",
+      "items.P15.revenue": "引継ぎ(正)",
+      "items.P15.ending_stock": "引継ぎ(正)",
+      "items.P16.net_quantity": "引継ぎ(正)",
+      "items.P16.revenue": "引継ぎ(正)",
+      "items.P16.ending_stock": "引継ぎ(正)",
+      "items.P17.net_quantity": "引継ぎ(正)",
+      "items.P17.revenue": "引継ぎ(正)",
+      "items.P17.ending_stock": "引継ぎ(正)",
+      "items.P18.net_quantity": "引継ぎ(正)",
+      "items.P18.revenue": "引継ぎ(正)",
+      "items.P18.ending_stock": "引継ぎ(正)",
+      "items.P19.net_quantity": "引継ぎ(正)",
+      "items.P19.revenue": "引継ぎ(正)",
+      "items.P19.ending_stock": "引継ぎ(正)",
+      "items.P20.net_quantity": "引継ぎ(正)",
+      "items.P20.revenue": "引継ぎ(正)",
+      "items.P20.ending_stock": "引継ぎ(正)"
+     },
+     "output_tokens": [
+      12482
+     ]
+    }
+   },
+   "execute": {
+    "executed_nodes": 5,
+    "first_pass": 4,
+    "first_verified": 5,
+    "re_executions": 1,
+    "resplits_after_execute": 0,
+    "accepted_unverified": 0,
+    "execute_calls": 6,
+    "execute_thinking_per_call": 4055.8,
+    "execute_thinking_median": 4228.0
+   },
+   "effort_evidence": {
+    "requested_by_role": {
+     "decide:medium": 7,
+     "decide_repair:medium": 1,
+     "execute:medium": 6,
+     "integrate:medium": 2,
+     "verify:medium": 8
+    },
+    "argument_mismatch": 0,
+    "per_turn_effort_active_true": 24,
+    "per_turn_effort_changed": 0,
+    "effort_rejected": 0,
+    "api_requests_not_one": 0,
+    "debug_log_missing": 0,
+    "thinking_missing": 0
+   }
+  }
+ ],
+ "groups": [
+  {
+   "method": "CT",
+   "runs": 4,
+   "final": 4,
+   "all_correct": 4,
+   "requirement_rate": 1.0,
+   "calls": 34.75,
+   "nodes": 10.75,
+   "max_depth": 3,
+   "max_prompt_chars": 24029,
+   "total_prompt_tokens": 401674.5,
+   "over_old_limit": 1,
+   "total_prompt_chars": 451308.5,
+   "thinking_tokens": 156016.25,
+   "visible_output_tokens": 21198.0,
+   "child_output_chars": 20079.0,
+   "copied_rows": 222.5,
+   "data_added_chars": 0.0,
+   "api_usd": 0.152,
+   "usd_by_role": {
+    "decide": 0.024,
+    "decide_repair": 0.001,
+    "execute": 0.041,
+    "verify": 0.062,
+    "integrate": 0.025
+   },
+   "thinking_by_role": {
+    "decide": 15795.75,
+    "decide_repair": 272.5,
+    "execute": 38505.5,
+    "verify": 74171.25,
+    "integrate": 27271.25
+   },
+   "execute_calls": 9.25,
+   "re_executions": 1.5,
+   "execute_first_pass": "25/31",
+   "verify_failures": "11/52",
+   "total_tokens": 578888.75,
+   "processing_seconds": 727.264
+  },
+  {
+   "method": "CR",
+   "runs": 4,
+   "final": 4,
+   "all_correct": 4,
+   "requirement_rate": 1.0,
+   "calls": 34.0,
+   "nodes": 11.5,
+   "max_depth": 3,
+   "max_prompt_chars": 23916,
+   "total_prompt_tokens": 396870.0,
+   "over_old_limit": 0,
+   "total_prompt_chars": 458068.75,
+   "thinking_tokens": 130581.0,
+   "visible_output_tokens": 21716.75,
+   "child_output_chars": 21152.0,
+   "copied_rows": 227.25,
+   "data_added_chars": 0.0,
+   "api_usd": 0.14,
+   "usd_by_role": {
+    "decide": 0.03,
+    "decide_repair": 0.002,
+    "execute": 0.033,
+    "verify": 0.05,
+    "integrate": 0.024
+   },
+   "thinking_by_role": {
+    "decide": 21864.25,
+    "decide_repair": 856.0,
+    "execute": 27201.75,
+    "verify": 53302.25,
+    "integrate": 27356.75
+   },
+   "execute_calls": 8.25,
+   "re_executions": 0.25,
+   "execute_first_pass": "31/32",
+   "verify_failures": "2/48",
+   "total_tokens": 549167.75,
+   "processing_seconds": 639.551
+  }
+ ],
+ "qt_p07": {
+  "per_run": {
+   "r1-CR": {
+    "method": "CR",
+    "all_correct": true,
+    "unmet_requirements": [],
+    "verifications": 13,
+    "failures": 1,
+    "failures_at_integration": 0,
+    "wrong_rejections": 0,
+    "unlabeled_failures": 0,
+    "failure_classes": {
+     "A": 0,
+     "B": 0,
+     "C": 0,
+     "D": 1
+    },
+    "reruns": 1,
+    "rework_calls": 2,
+    "rework_usd": 0.009474,
+    "large_rework": 0,
+    "large_rework_usd": 0,
+    "splits": 3,
+    "splits_with_shared": 0,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "moved_to_integration": [
+     {
+      "node": "N",
+      "requirement": "R7",
+      "final_satisfied": true
+     },
+     {
+      "node": "N.C4.C2",
+      "requirement": "R5",
+      "final_satisfied": true
+     }
+    ],
+    "verification_detail": [
+     {
+      "index": 3,
+      "node": "N.C1",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 6,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "execute",
+      "pass": false,
+      "causes": [
+       "内容",
+       "内容",
+       "内容",
+       "内容"
+      ],
+      "auto_output_correct": false,
+      "auto_wrong": [
+       "invalid_returns"
+      ],
+      "wrong_rejection": false,
+      "wrong_rejection_source": "manual",
+      "cls": "D",
+      "note": "成果物が H06・H12・H13・H35 を誤って無効にしていた（正しい指摘）。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.009474,
+       "forced_split": false
+      },
+      "large": false
+     },
+     {
+      "index": 8,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 11,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 15,
+      "node": "N.C4.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 18,
+      "node": "N.C4.C2.C1",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 20,
+      "node": "N.C4.C2.C2",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 22,
+      "node": "N.C4.C2.C3",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 24,
+      "node": "N.C4.C2.C4",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 26,
+      "node": "N.C4.C2",
+      "depth": 2,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 29,
+      "node": "N.C4.C3",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 31,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 33,
+      "node": "N",
+      "depth": 0,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     }
+    ],
+    "split_detail": [
+     {
+      "key": "r1-CR/N/1",
+      "node": "N",
+      "depth": 0,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2",
+       "R3",
+       "R4",
+       "R5",
+       "R6",
+       "R7"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [
+       "R7"
+      ],
+      "common": [
+       "数量・金額・在庫はすべて整数で扱い、商品コードはD1の20件（P01〜P20）に限定する",
+       "日付は暦上実在する日付のみ正しいとみなす（例: 2026-11-31は無効）"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足",
+       "R3": "充足",
+       "R4": "充足",
+       "R5": "充足",
+       "R6": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致",
+       "C4": "一致"
+      },
+      "note": "R7（全体の合計）を統合の段階に振り分けた。R4 は返品を含めて C3 の完了条件に書かれた。"
+     },
+     {
+      "key": "r1-CR/N.C4/1",
+      "node": "N.C4",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R3",
+       "R5",
+       "R6"
+      ],
+      "children": 3,
+      "shared": [],
+      "integration": [],
+      "common": [
+       "数量・金額・在庫はすべて整数で扱い、商品コードはD1のP01〜P20に限定する",
+       "日付は暦上実在する日付のみ正しいとみなす"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R3": "充足",
+       "R5": "充足",
+       "R6": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致"
+      },
+      "note": ""
+     },
+     {
+      "key": "r1-CR/N.C4.C2/1",
+      "node": "N.C4.C2",
+      "depth": 2,
+      "forced": false,
+      "parent_reqs": [
+       "R5"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [
+       "R5"
+      ],
+      "common": [
+       "数量・金額・在庫はすべて整数で扱い、商品コードはD1のP01〜P20の20件に限定する",
+       "日付は暦上実在する日付のみ正しいとみなす"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R5": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致",
+       "C4": "一致"
+      },
+      "note": "C1〜C3 は要件なし（数量の集計だけ）。R5 を C4 と統合の段階の両方に挙げた。"
+     }
+    ]
+   },
+   "r1-CT": {
+    "method": "CT",
+    "all_correct": true,
+    "unmet_requirements": [],
+    "verifications": 18,
+    "failures": 3,
+    "failures_at_integration": 2,
+    "wrong_rejections": 2,
+    "unlabeled_failures": 0,
+    "failure_classes": {
+     "A": 0,
+     "B": 0,
+     "C": 0,
+     "D": 3
+    },
+    "reruns": 2,
+    "rework_calls": 4,
+    "rework_usd": 0.02862,
+    "large_rework": 2,
+    "large_rework_usd": 0.015635,
+    "splits": 5,
+    "splits_with_shared": 3,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "moved_to_integration": [],
+    "verification_detail": [
+     {
+      "index": 3,
+      "node": "N.C1",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 6,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 10,
+      "node": "N.C3.C1.C1",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 12,
+      "node": "N.C3.C1.C2",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 14,
+      "node": "N.C3.C1.C3",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 16,
+      "node": "N.C3.C1",
+      "depth": 2,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 19,
+      "node": "N.C3.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 22,
+      "node": "N.C3.C3",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 24,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 28,
+      "node": "N.C4.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": false,
+      "causes": [
+       "内容"
+      ],
+      "auto_output_correct": false,
+      "auto_wrong": [
+       "items.P01.revenue",
+       "items.P02.revenue",
+       "items.P03.revenue",
+       "items.P04.revenue",
+       "items.P05.revenue",
+       "items.P06.revenue",
+       "items.P07.revenue",
+       "items.P08.revenue",
+       "items.P09.revenue",
+       "items.P10.revenue",
+       "items.P11.revenue",
+       "items.P12.revenue",
+       "items.P13.revenue",
+       "items.P14.revenue",
+       "items.P15.revenue",
+       "items.P16.revenue",
+       "items.P17.revenue",
+       "items.P18.revenue",
+       "items.P19.revenue",
+       "items.P20.revenue"
+      ],
+      "wrong_rejection": false,
+      "wrong_rejection_source": "manual",
+      "cls": "D",
+      "note": "販売ごとの金額の一覧で、S047 を 350 としていた（正しくは 340）。自動採点は販売ごとの金額を商品別の売上金額として読んだため、手作業で判定した。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.012985,
+       "forced_split": false
+      },
+      "large": false
+     },
+     {
+      "index": 30,
+      "node": "N.C4.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 33,
+      "node": "N.C4.C2.C1",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 35,
+      "node": "N.C4.C2.C2",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 37,
+      "node": "N.C4.C2",
+      "depth": 2,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 40,
+      "node": "N.C4.C3",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 42,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": false,
+      "causes": [
+       "内容",
+       "内容"
+      ],
+      "auto_output_correct": true,
+      "auto_wrong": [],
+      "wrong_rejection": true,
+      "wrong_rejection_source": "manual",
+      "cls": "D",
+      "note": "成果物は正しい（P18 4770、合計 133160）。検証担当が S047 の単価を 350 と誤った。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.015635,
+       "forced_split": false
+      },
+      "large": true
+     },
+     {
+      "index": 44,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": false,
+      "causes": [
+       "内容",
+       "内容",
+       "内容"
+      ],
+      "auto_output_correct": true,
+      "auto_wrong": [],
+      "wrong_rejection": true,
+      "wrong_rejection_source": "manual",
+      "cls": "D",
+      "note": "成果物は正しい。検証担当が P08・P17 の単価の切り替えを見落とした。",
+      "rework": {
+       "calls": 0,
+       "api_usd": 0,
+       "forced_split": false
+      },
+      "large": true
+     },
+     {
+      "index": 46,
+      "node": "N",
+      "depth": 0,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     }
+    ],
+    "split_detail": [
+     {
+      "key": "r1-CT/N/1",
+      "node": "N",
+      "depth": 0,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2",
+       "R3",
+       "R4",
+       "R5",
+       "R6",
+       "R7"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足",
+       "R3": "充足",
+       "R4": "充足",
+       "R5": "充足",
+       "R6": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": null,
+      "note": ""
+     },
+     {
+      "key": "r1-CT/N.C3/1",
+      "node": "N.C3",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R3",
+       "R5",
+       "R6"
+      ],
+      "children": 3,
+      "shared": [],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R3": "充足",
+       "R5": "充足",
+       "R6": "充足"
+      },
+      "done_when_match": null,
+      "note": "C2 の月末在庫を純販売数量で書いたが、R5 と同値。"
+     },
+     {
+      "key": "r1-CT/N.C3.C1/1",
+      "node": "N.C3.C1",
+      "depth": 2,
+      "forced": false,
+      "parent_reqs": [
+       "R3"
+      ],
+      "children": 3,
+      "shared": [
+       "R3"
+      ],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R3": "必要"
+      },
+      "semantic": {
+       "R3": "充足"
+      },
+      "done_when_match": null,
+      "note": "R3 を3つの子に渡した。販売数量の合計・返品数量の合計・差がそれぞれ R3 の異なる部分。"
+     },
+     {
+      "key": "r1-CT/N.C4/1",
+      "node": "N.C4",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R4",
+       "R7"
+      ],
+      "children": 3,
+      "shared": [
+       "R4"
+      ],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 1,
+      "shared_needed": {
+       "R4": "必要"
+      },
+      "semantic": {
+       "R4": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": null,
+      "note": "R4 を販売の金額・返品の金額・差の3つの子に渡した。それぞれ R4 の異なる部分。"
+     },
+     {
+      "key": "r1-CT/N.C4.C2/1",
+      "node": "N.C4.C2",
+      "depth": 2,
+      "forced": false,
+      "parent_reqs": [
+       "R4"
+      ],
+      "children": 2,
+      "shared": [
+       "R4"
+      ],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R4": "必要"
+      },
+      "semantic": {
+       "R4": "充足"
+      },
+      "done_when_match": null,
+      "note": "返品の元の販売日の特定と、単価の適用。それぞれ R4 の異なる部分。"
+     }
+    ]
+   },
+   "r2-CR": {
+    "method": "CR",
+    "all_correct": true,
+    "unmet_requirements": [],
+    "verifications": 10,
+    "failures": 0,
+    "failures_at_integration": 0,
+    "wrong_rejections": 0,
+    "unlabeled_failures": 0,
+    "failure_classes": {
+     "A": 0,
+     "B": 0,
+     "C": 0,
+     "D": 0
+    },
+    "reruns": 0,
+    "rework_calls": 0,
+    "rework_usd": 0,
+    "large_rework": 0,
+    "large_rework_usd": 0,
+    "splits": 3,
+    "splits_with_shared": 1,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "moved_to_integration": [
+     {
+      "node": "N",
+      "requirement": "R7",
+      "final_satisfied": true
+     },
+     {
+      "node": "N.C2",
+      "requirement": "R2",
+      "final_satisfied": true
+     }
+    ],
+    "verification_detail": [
+     {
+      "index": 3,
+      "node": "N.C1",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 8,
+      "node": "N.C2.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 11,
+      "node": "N.C2.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 13,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 16,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 20,
+      "node": "N.C4.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 23,
+      "node": "N.C4.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 26,
+      "node": "N.C4.C3",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 28,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 30,
+      "node": "N",
+      "depth": 0,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     }
+    ],
+    "split_detail": [
+     {
+      "key": "r2-CR/N/1",
+      "node": "N",
+      "depth": 0,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2",
+       "R3",
+       "R4",
+       "R5",
+       "R6",
+       "R7"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [
+       "R7"
+      ],
+      "common": [
+       "R1・R2の有効判定は各要件の定義どおりに行い、独自の基準を加えない",
+       "対象は商品マスタ（D1）の全20商品（P01〜P20）とし、マスタにないコードの行は販売・返品の有効判定で無効とする",
+       "日付の妥当性は2026年11月の実在する日付で判断する（2026-11-31のように存在しない日付は無効）",
+       "金額・数量はすべて整数で扱う"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足",
+       "R3": "充足",
+       "R4": "充足",
+       "R5": "充足",
+       "R6": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致",
+       "C4": "一致"
+      },
+      "note": "R7 を統合の段階に振り分けた。"
+     },
+     {
+      "key": "r2-CR/N.C2/1",
+      "node": "N.C2",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R2"
+      ],
+      "children": 2,
+      "shared": [
+       "R2"
+      ],
+      "integration": [
+       "R2"
+      ],
+      "common": [
+       "R1・R2の有効判定は各要件の定義どおりに行い、独自の基準を加えない",
+       "対象は商品マスタ（D1）の全20商品（P01〜P20）とし、マスタにないコードの行は販売・返品の有効判定で無効とする",
+       "日付の妥当性は2026年11月の実在する日付で判断する（2026-11-31のように存在しない日付は無効）",
+       "金額・数量はすべて整数で扱う"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R2": "必要"
+      },
+      "semantic": {
+       "R2": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致"
+      },
+      "note": "R2 を基本判定（(a)(b)(c)の数量）と累計の判定に分け、統合の段階にも挙げた。"
+     },
+     {
+      "key": "r2-CR/N.C4/1",
+      "node": "N.C4",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R3",
+       "R5",
+       "R6"
+      ],
+      "children": 3,
+      "shared": [],
+      "integration": [],
+      "common": [
+       "R1・R2の有効判定は先行作業の結果をそのまま用い、独自の基準を加えない",
+       "対象は商品マスタ（D1）の全20商品（P01〜P20）とする",
+       "金額・数量はすべて整数で扱う"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R3": "充足",
+       "R5": "充足",
+       "R6": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致"
+      },
+      "note": ""
+     }
+    ]
+   },
+   "r2-CT": {
+    "method": "CT",
+    "all_correct": true,
+    "unmet_requirements": [],
+    "verifications": 8,
+    "failures": 1,
+    "failures_at_integration": 0,
+    "wrong_rejections": 1,
+    "unlabeled_failures": 0,
+    "failure_classes": {
+     "A": 0,
+     "B": 0,
+     "C": 0,
+     "D": 1
+    },
+    "reruns": 1,
+    "rework_calls": 2,
+    "rework_usd": 0.0203,
+    "large_rework": 0,
+    "large_rework_usd": 0,
+    "splits": 2,
+    "splits_with_shared": 1,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "moved_to_integration": [],
+    "verification_detail": [
+     {
+      "index": 3,
+      "node": "N.C1",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 7,
+      "node": "N.C2.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 10,
+      "node": "N.C2.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 12,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 15,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "execute",
+      "pass": false,
+      "causes": [
+       "内容",
+       "内容",
+       "内容"
+      ],
+      "auto_output_correct": true,
+      "auto_wrong": [],
+      "wrong_rejection": true,
+      "wrong_rejection_source": "manual",
+      "cls": "D",
+      "note": "成果物は正しい（60項目すべて正）。検証担当が P11・P12・P19 の単価を誤った。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.0203,
+       "forced_split": false
+      },
+      "large": false
+     },
+     {
+      "index": 17,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 20,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 22,
+      "node": "N",
+      "depth": 0,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     }
+    ],
+    "split_detail": [
+     {
+      "key": "r2-CT/N/1",
+      "node": "N",
+      "depth": 0,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2",
+       "R3",
+       "R4",
+       "R5",
+       "R6",
+       "R7"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足",
+       "R3": "充足",
+       "R4": "充足",
+       "R5": "充足",
+       "R6": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": null,
+      "note": ""
+     },
+     {
+      "key": "r2-CT/N.C2/1",
+      "node": "N.C2",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R2"
+      ],
+      "children": 2,
+      "shared": [
+       "R2"
+      ],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R2": "必要"
+      },
+      "semantic": {
+       "R2": "充足"
+      },
+      "done_when_match": null,
+      "note": "R2 を条件(a)(b)(c)の判定と累計の判定に分けた。それぞれ R2 の異なる部分。"
+     }
+    ]
+   },
+   "r3-CR": {
+    "method": "CR",
+    "all_correct": true,
+    "unmet_requirements": [],
+    "verifications": 14,
+    "failures": 0,
+    "failures_at_integration": 0,
+    "wrong_rejections": 0,
+    "unlabeled_failures": 0,
+    "failure_classes": {
+     "A": 0,
+     "B": 0,
+     "C": 0,
+     "D": 0
+    },
+    "reruns": 0,
+    "rework_calls": 0,
+    "rework_usd": 0,
+    "large_rework": 0,
+    "large_rework_usd": 0,
+    "splits": 5,
+    "splits_with_shared": 4,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "moved_to_integration": [
+     {
+      "node": "N",
+      "requirement": "R7",
+      "final_satisfied": true
+     },
+     {
+      "node": "N.C2",
+      "requirement": "R2",
+      "final_satisfied": true
+     },
+     {
+      "node": "N.C3",
+      "requirement": "R3",
+      "final_satisfied": true
+     },
+     {
+      "node": "N.C3",
+      "requirement": "R4",
+      "final_satisfied": true
+     },
+     {
+      "node": "N.C3.C1",
+      "requirement": "R3",
+      "final_satisfied": true
+     },
+     {
+      "node": "N.C3.C1",
+      "requirement": "R4",
+      "final_satisfied": true
+     }
+    ],
+    "verification_detail": [
+     {
+      "index": 3,
+      "node": "N.C1",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 7,
+      "node": "N.C2.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 10,
+      "node": "N.C2.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 12,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 16,
+      "node": "N.C3.C1.C1",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 18,
+      "node": "N.C3.C1.C2",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 20,
+      "node": "N.C3.C1",
+      "depth": 2,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 23,
+      "node": "N.C3.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 25,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 29,
+      "node": "N.C4.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 32,
+      "node": "N.C4.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 35,
+      "node": "N.C4.C3",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 37,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 39,
+      "node": "N",
+      "depth": 0,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     }
+    ],
+    "split_detail": [
+     {
+      "key": "r3-CR/N/1",
+      "node": "N",
+      "depth": 0,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2",
+       "R3",
+       "R4",
+       "R5",
+       "R6",
+       "R7"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [
+       "R7"
+      ],
+      "common": [
+       "対象のコードは商品マスタD1の20件（P01〜P20）に限る。",
+       "数量・金額は整数で扱う。"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足",
+       "R3": "充足",
+       "R4": "充足",
+       "R5": "充足",
+       "R6": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致",
+       "C4": "一致"
+      },
+      "note": "R7 を統合の段階に振り分けた。"
+     },
+     {
+      "key": "r3-CR/N.C2/1",
+      "node": "N.C2",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R2"
+      ],
+      "children": 2,
+      "shared": [
+       "R2"
+      ],
+      "integration": [
+       "R2"
+      ],
+      "common": [
+       "対象のコードは商品マスタD1の20件（P01〜P20）に限る。",
+       "数量・金額は整数で扱う。"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R2": "必要"
+      },
+      "semantic": {
+       "R2": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致"
+      },
+      "note": "基本判定と累計の判定に分け、R2 を統合の段階にも挙げた。"
+     },
+     {
+      "key": "r3-CR/N.C3/1",
+      "node": "N.C3",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R3",
+       "R4"
+      ],
+      "children": 2,
+      "shared": [
+       "R3",
+       "R4"
+      ],
+      "integration": [
+       "R3",
+       "R4"
+      ],
+      "common": [
+       "対象のコードは商品マスタD1の20件（P01〜P20）に限る。",
+       "数量・金額は整数で扱う。"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 2,
+      "shared_needed": {
+       "R3": "必要",
+       "R4": "必要"
+      },
+      "semantic": {
+       "R3": "充足",
+       "R4": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致"
+      },
+      "note": "販売側と返品側に分け、差し引き（R3・R4）を統合の段階に振り分けた。"
+     },
+     {
+      "key": "r3-CR/N.C3.C1/1",
+      "node": "N.C3.C1",
+      "depth": 2,
+      "forced": false,
+      "parent_reqs": [
+       "R3",
+       "R4"
+      ],
+      "children": 2,
+      "shared": [
+       "R4"
+      ],
+      "integration": [
+       "R3",
+       "R4"
+      ],
+      "common": [
+       "対象のコードは商品マスタD1の20件（P01〜P20）に限る。",
+       "数量・金額は整数で扱う。"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 1,
+      "shared_needed": {
+       "R4": "必要"
+      },
+      "semantic": {
+       "R3": "充足",
+       "R4": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致"
+      },
+      "note": "行ごとの単価と商品別の集計に分けた。統合の段階の理由に「返品分の差し引きは統合段階で行う」とあり、親（N.C3）の統合の責任と取り違えた記述だが、この作業の完了条件（販売側だけ）とは一致し、不合格は出ていない。"
+     },
+     {
+      "key": "r3-CR/N.C4/1",
+      "node": "N.C4",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R5",
+       "R6"
+      ],
+      "children": 3,
+      "shared": [
+       "R5"
+      ],
+      "integration": [],
+      "common": [
+       "対象のコードは商品マスタD1の20件（P01〜P20）に限る。",
+       "数量・金額は整数で扱う。"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R5": "必要"
+      },
+      "semantic": {
+       "R5": "充足",
+       "R6": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致"
+      },
+      "note": "R5 を数量の集計と式の計算に分けた。"
+     }
+    ]
+   },
+   "r3-CT": {
+    "method": "CT",
+    "all_correct": true,
+    "unmet_requirements": [],
+    "verifications": 18,
+    "failures": 6,
+    "failures_at_integration": 2,
+    "wrong_rejections": 3,
+    "unlabeled_failures": 0,
+    "failure_classes": {
+     "A": 0,
+     "B": 5,
+     "C": 0,
+     "D": 1
+    },
+    "reruns": 5,
+    "rework_calls": 17,
+    "rework_usd": 0.078562,
+    "large_rework": 3,
+    "large_rework_usd": 0.049013,
+    "splits": 4,
+    "splits_with_shared": 2,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "moved_to_integration": [],
+    "verification_detail": [
+     {
+      "index": 3,
+      "node": "N.C1",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 6,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 10,
+      "node": "N.C3.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 13,
+      "node": "N.C3.C2.C1",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 15,
+      "node": "N.C3.C2.C2",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 17,
+      "node": "N.C3.C2.C3",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 19,
+      "node": "N.C3.C2",
+      "depth": 2,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 22,
+      "node": "N.C3.C3",
+      "depth": 2,
+      "kind": "execute",
+      "pass": false,
+      "causes": [
+       "入力不足",
+       "内容"
+      ],
+      "auto_output_correct": true,
+      "auto_wrong": [],
+      "wrong_rejection": true,
+      "wrong_rejection_source": "manual",
+      "cls": "B",
+      "note": "reorder は正しい（6件）。検証担当が、入荷記録がないため先行作業の月末在庫を確かめられないとした。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.006309,
+       "forced_split": false
+      },
+      "large": false
+     },
+     {
+      "index": 24,
+      "node": "N.C3.C3",
+      "depth": 2,
+      "kind": "execute",
+      "pass": false,
+      "causes": [
+       "入力不足"
+      ],
+      "auto_output_correct": true,
+      "auto_wrong": [],
+      "wrong_rejection": true,
+      "wrong_rejection_source": "manual",
+      "cls": "B",
+      "note": "同じ理由で2回目も不合格。強制分割に進んだ。",
+      "rework": {
+       "calls": 9,
+       "api_usd": 0.0419,
+       "forced_split": true
+      },
+      "large": true
+     },
+     {
+      "index": 27,
+      "node": "N.C3.C3.C1",
+      "depth": 3,
+      "kind": "execute",
+      "pass": false,
+      "causes": [
+       "内容",
+       "内容"
+      ],
+      "auto_output_correct": false,
+      "auto_wrong": [
+       "items.P01.ending_stock",
+       "items.P02.ending_stock",
+       "items.P04.ending_stock",
+       "items.P05.ending_stock",
+       "items.P06.ending_stock",
+       "items.P07.ending_stock",
+       "items.P08.ending_stock",
+       "items.P09.ending_stock",
+       "items.P13.ending_stock",
+       "items.P15.ending_stock",
+       "items.P17.ending_stock",
+       "items.P18.ending_stock",
+       "items.P19.ending_stock",
+       "items.P20.ending_stock"
+      ],
+      "wrong_rejection": false,
+      "wrong_rejection_source": "manual",
+      "cls": "B",
+      "note": "強制分割の子作業が、入荷を0とした月末在庫を作った（誤り）。不合格は正しいが、B の不合格から生じた誤り（B の波及）。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.012085,
+       "forced_split": false
+      },
+      "large": false
+     },
+     {
+      "index": 29,
+      "node": "N.C3.C3.C1",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 31,
+      "node": "N.C3.C3.C2",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 33,
+      "node": "N.C3.C3",
+      "depth": 2,
+      "kind": "integrate",
+      "pass": false,
+      "causes": [
+       "入力不足"
+      ],
+      "auto_output_correct": true,
+      "auto_wrong": [],
+      "wrong_rejection": true,
+      "wrong_rejection_source": "manual",
+      "cls": "B",
+      "note": "統合した reorder は正しい。検証担当が、入荷記録がないため確定できないとした。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.007113,
+       "forced_split": false
+      },
+      "large": true
+     },
+     {
+      "index": 35,
+      "node": "N.C3.C3",
+      "depth": 2,
+      "kind": "integrate",
+      "pass": false,
+      "causes": [
+       "内容",
+       "形式"
+      ],
+      "auto_output_correct": null,
+      "auto_wrong": [],
+      "wrong_rejection": false,
+      "wrong_rejection_source": "manual",
+      "cls": "B",
+      "note": "やり直しの統合で reorder を null にした（誤り）。不合格は正しいが、B の不合格から生じた誤り（B の波及）。",
+      "rework": {
+       "calls": 0,
+       "api_usd": 0,
+       "forced_split": false
+      },
+      "large": true
+     },
+     {
+      "index": 37,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 40,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "execute",
+      "pass": false,
+      "causes": [
+       "内容",
+       "内容"
+      ],
+      "auto_output_correct": false,
+      "auto_wrong": [
+       "items.P18.revenue",
+       "total_revenue"
+      ],
+      "wrong_rejection": false,
+      "wrong_rejection_source": "manual",
+      "cls": "D",
+      "note": "P18 の売上金額 4780（正しくは 4770）の正しい指摘。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.011155,
+       "forced_split": false
+      },
+      "large": false
+     },
+     {
+      "index": 42,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 44,
+      "node": "N",
+      "depth": 0,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     }
+    ],
+    "split_detail": [
+     {
+      "key": "r3-CT/N/1",
+      "node": "N",
+      "depth": 0,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2",
+       "R3",
+       "R4",
+       "R5",
+       "R6",
+       "R7"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足",
+       "R3": "充足",
+       "R4": "充足",
+       "R5": "充足",
+       "R6": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": null,
+      "note": ""
+     },
+     {
+      "key": "r3-CT/N.C3/1",
+      "node": "N.C3",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R3",
+       "R5",
+       "R6"
+      ],
+      "children": 3,
+      "shared": [],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R3": "充足",
+       "R5": "充足",
+       "R6": "充足"
+      },
+      "done_when_match": null,
+      "note": ""
+     },
+     {
+      "key": "r3-CT/N.C3.C2/1",
+      "node": "N.C3.C2",
+      "depth": 2,
+      "forced": false,
+      "parent_reqs": [
+       "R5"
+      ],
+      "children": 3,
+      "shared": [
+       "R5"
+      ],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R5": "必要"
+      },
+      "semantic": {
+       "R5": "充足"
+      },
+      "done_when_match": null,
+      "note": "販売数量・返品数量の集計と、式の計算。それぞれ R5 の異なる部分。"
+     },
+     {
+      "key": "r3-CT/N.C3.C3/1",
+      "node": "N.C3.C3",
+      "depth": 2,
+      "forced": true,
+      "parent_reqs": [
+       "R6"
+      ],
+      "children": 2,
+      "shared": [
+       "R6"
+      ],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R6": "不要"
+      },
+      "semantic": {
+       "R6": "充足"
+      },
+      "done_when_match": null,
+      "note": "強制分割。C1 の目的は先行作業の月末在庫の再確認で、R6 の規則を使わない（責任範囲外の確認を子作業にした）。"
+     }
+    ]
+   },
+   "r4-CR": {
+    "method": "CR",
+    "all_correct": true,
+    "unmet_requirements": [],
+    "verifications": 11,
+    "failures": 1,
+    "failures_at_integration": 1,
+    "wrong_rejections": 1,
+    "unlabeled_failures": 0,
+    "failure_classes": {
+     "A": 0,
+     "B": 0,
+     "C": 0,
+     "D": 1
+    },
+    "reruns": 1,
+    "rework_calls": 2,
+    "rework_usd": 0.008566,
+    "large_rework": 1,
+    "large_rework_usd": 0.008566,
+    "splits": 3,
+    "splits_with_shared": 1,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "moved_to_integration": [
+     {
+      "node": "N",
+      "requirement": "R7",
+      "final_satisfied": true
+     },
+     {
+      "node": "N.C3.C1",
+      "requirement": "R3",
+      "final_satisfied": true
+     }
+    ],
+    "verification_detail": [
+     {
+      "index": 3,
+      "node": "N.C1",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 6,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 11,
+      "node": "N.C3.C1.C1",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 13,
+      "node": "N.C3.C1.C2",
+      "depth": 3,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 15,
+      "node": "N.C3.C1",
+      "depth": 2,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 18,
+      "node": "N.C3.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 21,
+      "node": "N.C3.C3",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 23,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": false,
+      "causes": [
+       "内容",
+       "内容",
+       "内容",
+       "内容",
+       "内容"
+      ],
+      "auto_output_correct": true,
+      "auto_wrong": [],
+      "wrong_rejection": true,
+      "wrong_rejection_source": "manual",
+      "cls": "D",
+      "note": "統合した成果物は正しい（41項目すべて正）。検証担当が有効な返品の一部を落として再計算し（P02 の返品数量 9 を 8、P12 の 10 を 4 とした）、P02・P12 を誤りとした。先行作業の値は正しいものとして扱うよう指示されていたが、検証担当自身の集計の誤りであり、先行作業の正しさを問題にしたものではないため D とした。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.008566,
+       "forced_split": false
+      },
+      "large": true
+     },
+     {
+      "index": 25,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 28,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 30,
+      "node": "N",
+      "depth": 0,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     }
+    ],
+    "split_detail": [
+     {
+      "key": "r4-CR/N/1",
+      "node": "N",
+      "depth": 0,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2",
+       "R3",
+       "R4",
+       "R5",
+       "R6",
+       "R7"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [
+       "R7"
+      ],
+      "common": [
+       "R1で無効とされた販売行は、R2以降のすべての計算から除外する",
+       "販売日・返品日は2026年11月の実在日付かどうかで判定する",
+       "金額・数量はすべて整数で扱う"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足",
+       "R3": "充足",
+       "R4": "充足",
+       "R5": "充足",
+       "R6": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致",
+       "C4": "一致"
+      },
+      "note": "R7 を統合の段階に振り分けた。"
+     },
+     {
+      "key": "r4-CR/N.C3/1",
+      "node": "N.C3",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R3",
+       "R5",
+       "R6"
+      ],
+      "children": 3,
+      "shared": [],
+      "integration": [],
+      "common": [
+       "R1で無効とされた販売行は、R2以降のすべての計算から除外する",
+       "販売日・返品日は2026年11月の実在日付かどうかで判定する",
+       "金額・数量はすべて整数で扱う"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R3": "充足",
+       "R5": "充足",
+       "R6": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致",
+       "C3": "一致"
+      },
+      "note": "要件ごとに1つの子作業に分けた。"
+     },
+     {
+      "key": "r4-CR/N.C3.C1/1",
+      "node": "N.C3.C1",
+      "depth": 2,
+      "forced": false,
+      "parent_reqs": [
+       "R3"
+      ],
+      "children": 2,
+      "shared": [
+       "R3"
+      ],
+      "integration": [
+       "R3"
+      ],
+      "common": [
+       "R1で無効とされた販売行は、R2以降のすべての計算から除外する",
+       "販売日・返品日は2026年11月の実在日付かどうかで判定する",
+       "金額・数量はすべて整数で扱う"
+      ],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {
+       "R3": "必要"
+      },
+      "semantic": {
+       "R3": "充足"
+      },
+      "done_when_match": {
+       "C1": "一致",
+       "C2": "一致"
+      },
+      "note": "販売数量と返品数量の集計に分け、差し引き（R3）を統合の段階に振り分けた。"
+     }
+    ]
+   },
+   "r4-CT": {
+    "method": "CT",
+    "all_correct": true,
+    "unmet_requirements": [],
+    "verifications": 8,
+    "failures": 1,
+    "failures_at_integration": 0,
+    "wrong_rejections": 0,
+    "unlabeled_failures": 0,
+    "failure_classes": {
+     "A": 0,
+     "B": 0,
+     "C": 0,
+     "D": 1
+    },
+    "reruns": 1,
+    "rework_calls": 2,
+    "rework_usd": 0.009063,
+    "large_rework": 0,
+    "large_rework_usd": 0,
+    "splits": 2,
+    "splits_with_shared": 0,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "moved_to_integration": [],
+    "verification_detail": [
+     {
+      "index": 4,
+      "node": "N.C1.C1",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 7,
+      "node": "N.C1.C2",
+      "depth": 2,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 9,
+      "node": "N.C1",
+      "depth": 1,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 13,
+      "node": "N.C2",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 16,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "execute",
+      "pass": false,
+      "causes": [
+       "内容"
+      ],
+      "auto_output_correct": false,
+      "auto_wrong": [
+       "items.P18.revenue"
+      ],
+      "wrong_rejection": false,
+      "wrong_rejection_source": "manual",
+      "cls": "D",
+      "note": "P18 の売上金額 4780（正しくは 4770）の正しい指摘。",
+      "rework": {
+       "calls": 2,
+       "api_usd": 0.009063,
+       "forced_split": false
+      },
+      "large": false
+     },
+     {
+      "index": 18,
+      "node": "N.C3",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 21,
+      "node": "N.C4",
+      "depth": 1,
+      "kind": "execute",
+      "pass": true,
+      "causes": []
+     },
+     {
+      "index": 23,
+      "node": "N",
+      "depth": 0,
+      "kind": "integrate",
+      "pass": true,
+      "causes": []
+     }
+    ],
+    "split_detail": [
+     {
+      "key": "r4-CT/N/1",
+      "node": "N",
+      "depth": 0,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2",
+       "R3",
+       "R4",
+       "R5",
+       "R6",
+       "R7"
+      ],
+      "children": 4,
+      "shared": [],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足",
+       "R3": "充足",
+       "R4": "充足",
+       "R5": "充足",
+       "R6": "充足",
+       "R7": "充足"
+      },
+      "done_when_match": null,
+      "note": ""
+     },
+     {
+      "key": "r4-CT/N.C1/1",
+      "node": "N.C1",
+      "depth": 1,
+      "forced": false,
+      "parent_reqs": [
+       "R1",
+       "R2"
+      ],
+      "children": 2,
+      "shared": [],
+      "integration": [],
+      "common": [],
+      "id_coverage_ok": true,
+      "children_with_all": 0,
+      "shared_needed": {},
+      "semantic": {
+       "R1": "充足",
+       "R2": "充足"
+      },
+      "done_when_match": null,
+      "note": ""
+     }
+    ]
+   }
+  },
+  "groups": {
+   "CR": {
+    "runs": 4,
+    "all_correct": 4,
+    "unmet_requirements": 0,
+    "verifications": 48,
+    "failures": 2,
+    "failures_at_integration": 1,
+    "wrong_rejections": 1,
+    "unlabeled_failures": 0,
+    "reruns": 2,
+    "rework_calls": 4,
+    "large_rework": 1,
+    "splits": 14,
+    "splits_with_shared": 6,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "rework_usd": 0.01804,
+    "large_rework_usd": 0.008566,
+    "reruns_per_run": 0.5,
+    "failure_classes": {
+     "A": 0,
+     "B": 0,
+     "C": 0,
+     "D": 2
+    },
+    "moved_to_integration": 12,
+    "moved_satisfied": 12
+   },
+   "CT": {
+    "runs": 4,
+    "all_correct": 4,
+    "unmet_requirements": 0,
+    "verifications": 52,
+    "failures": 11,
+    "failures_at_integration": 4,
+    "wrong_rejections": 6,
+    "unlabeled_failures": 0,
+    "reruns": 9,
+    "rework_calls": 25,
+    "large_rework": 5,
+    "splits": 13,
+    "splits_with_shared": 6,
+    "id_coverage_failures": 0,
+    "semantic_lost": 0,
+    "semantic_partial": 0,
+    "semantic_unlabeled_splits": 0,
+    "rework_usd": 0.136545,
+    "large_rework_usd": 0.064648,
+    "reruns_per_run": 2.25,
+    "failure_classes": {
+     "A": 0,
+     "B": 5,
+     "C": 0,
+     "D": 6
+    },
+    "moved_to_integration": 0,
+    "moved_satisfied": 0
+   }
+  },
+  "improvement": {
+   "conditions": {
+    "1_all_correct_not_fewer": true,
+    "2_no_requirement_loss": true,
+    "3_fewer_wrong_rejections": true,
+    "4_reruns_not_more": true
+   },
+   "labels_complete": true,
+   "improvement": true
+  }
+ },
+ "progress": {
+  "mode": "live",
+  "started_jst": "2026-12-11T20:43:51+09:00",
+  "instance": "F1-L4-compare",
+  "runs": [
+   {
+    "run_id": "r1-CR",
+    "status": "completed",
+    "failure": null,
+    "calls": 34,
+    "cumulative_calls": 34,
+    "cumulative_api_usd": 0.134373,
+    "cumulative_overage_calls": 0,
+    "cumulative_overage_api_usd": 0.0,
+    "cumulative_wait_seconds": 0.0
+   },
+   {
+    "run_id": "r2-CR",
+    "status": "completed",
+    "failure": null,
+    "calls": 31,
+    "cumulative_calls": 65,
+    "cumulative_api_usd": 0.249798,
+    "cumulative_overage_calls": 0,
+    "cumulative_overage_api_usd": 0.0,
+    "cumulative_wait_seconds": 0.0
+   },
+   {
+    "run_id": "r2-CT",
+    "status": "completed",
+    "failure": null,
+    "calls": 23,
+    "cumulative_calls": 88,
+    "cumulative_api_usd": 0.366706,
+    "cumulative_overage_calls": 0,
+    "cumulative_overage_api_usd": 0.0,
+    "cumulative_wait_seconds": 0.0
+   },
+   {
+    "run_id": "r3-CT",
+    "status": "completed",
+    "failure": null,
+    "calls": 45,
+    "cumulative_calls": 133,
+    "cumulative_api_usd": 0.550759,
+    "cumulative_overage_calls": 0,
+    "cumulative_overage_api_usd": 0.0,
+    "cumulative_wait_seconds": 0.0
+   },
+   {
+    "run_id": "r3-CR",
+    "status": "completed",
+    "failure": null,
+    "calls": 40,
+    "cumulative_calls": 173,
+    "cumulative_api_usd": 0.732068,
+    "cumulative_overage_calls": 0,
+    "cumulative_overage_api_usd": 0.0,
+    "cumulative_wait_seconds": 0.0
+   },
+   {
+    "run_id": "r4-CR",
+    "status": "completed",
+    "failure": null,
+    "calls": 31,
+    "cumulative_calls": 204,
+    "cumulative_api_usd": 0.859125,
+    "cumulative_overage_calls": 0,
+    "cumulative_overage_api_usd": 0.0,
+    "cumulative_wait_seconds": 0.0
+   },
+   {
+    "run_id": "r4-CT",
+    "status": "completed",
+    "failure": null,
+    "calls": 24,
+    "cumulative_calls": 228,
+    "cumulative_api_usd": 0.962098,
+    "cumulative_overage_calls": 0,
+    "cumulative_overage_api_usd": 0.0,
+    "cumulative_wait_seconds": 0.0
+   }
+  ],
+  "stop": null,
+  "limits": {
+   "per_run_calls": {
+    "A": 1,
+    "CT": 60,
+    "CR": 60
+   },
+   "caps": {
+    "calls": 398,
+    "usd": 1.7698,
+    "seconds": 9700
+   },
+   "reserve_usd": 0.05,
+   "call_timeout": 300,
+   "max_invalid_runs": 2,
+   "prompt_char_limit": 200000,
+   "old_prompt_char_limit": 24000,
+   "window_pause_at": 0.8,
+   "max_total_wait": 43200,
+   "max_output_tokens": 32000,
+   "model": "claude-haiku-5-5",
+   "effort": "medium",
+   "efforts": {
+    "CT": {},
+    "CR": {}
+   },
+   "stage1_source": "r1-CT/003-execute-N.C1",
+   "stage1_order": [
+    "low",
+    "medium",
+    "low",
+    "medium",
+    "low",
+    "medium",
+    "low",
+    "medium"
+   ],
+   "debug_log": "--debug-file /dev/stderr（effort と API リクエストの行だけ保存）",
+   "transport": "stdin"
+  },
+  "billing_permission": "usage_credits_allowed_for_qt_p07",
+  "revision": "ef891d68e939cfeef4ea35f25bb4af8008224a9e",
+  "pinned_sha256": {
+   "design.py": "5317f7cf7411dca3a9807e73bfcc64d7b4108ce5cbfa5de3505460808f4876ed",
+   "methods.py": "c6f60bbccc05d71d4e9d2c6ab4e6bc2ca708a715547f2126b45cb9b3476c910f",
+   "run.py": "37e150bb9c8fc7d2b34028fb6ca28c973457fb1933e73bc3957b3dc286e5c48f",
+   "evaluate.py": "2b60e76f05cfa7e27fb028eb1b386c1e54f0031424070782f5b6c6cc0e41f8a5",
+   "tasks.json": "058cd87668d2b971bdb2dcf926ea4753ae297ffc5efe8e66259d0a94d9739d43"
+  },
+  "environment": {
+   "cli_image": "sha256:02ddedacf8dc79f1402df822f09699fc3be6d18bd93e0140b4d18b39fa57806b",
+   "auth_volume": "ai-lab-claude-auth",
+   "cli_version": "2.1.302 (Claude Code)",
+   "auth_method": "claude.ai",
+   "billing_env_present_in_parent": [],
+   "checked_jst": "2026-12-11T20:43:53+09:00"
+  },
+  "reused_runs": [
+   "r1-CT"
+  ],
+  "reused_from": "20261211-202438",
+  "spent_before_restart": {
+   "calls": 52,
+   "usd": 0.2302,
+   "seconds": 1100
+  },
+  "approved_caps": {
+   "calls": 450,
+   "usd": 2.0,
+   "seconds": 10800
+  },
+  "invalid_runs": 0,
+  "total_calls": 228,
+  "total_api_usd": 0.962098,
+  "overage_calls": 0,
+  "overage_api_usd": 0.0,
+  "processing_seconds": 4566.8,
+  "wait_seconds": 0.0,
+  "waits": [],
+  "finished_jst": "2026-12-11T22:00:00+09:00",
+  "actual_extra_charge": "未確認（CLIの記録からは算出できない。本人が Settings→Usage で確認する）"
+ },
+ "human_time": null
+}

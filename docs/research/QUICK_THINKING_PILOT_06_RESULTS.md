@@ -1,6 +1,6 @@
 # クイック思考研究　予備実験 QT-P06 の結果　検証方法
 
-**状態：確定（2026-12-11、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-06`。** 次は QT-P07（分解時の要件と責任範囲の分離）。 計画・承認の記録・固定した条件は [QT-P06 の計画](QUICK_THINKING_PILOT_06_PLAN.md)。前回は [QT-P05 の結果](QUICK_THINKING_PILOT_05_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-06/pilot-results.json)。生ログは Git 管理外の `results/qt-pilot-06/20261211-131510/` にある。
+**状態：確定（2026-12-11、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-06`。** 次は [QT-P07 の計画案](QUICK_THINKING_PILOT_07_PLAN.md)（分解時の要件と責任範囲の分離）。 計画・承認の記録・固定した条件は [QT-P06 の計画](QUICK_THINKING_PILOT_06_PLAN.md)。前回は [QT-P05 の結果](QUICK_THINKING_PILOT_05_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-06/pilot-results.json)。生ログは Git 管理外の `results/qt-pilot-06/20261211-131510/` にある。
 
 予備実験のため件数は少なく（成果物40件 × 3方式 × 2回）、差は記述的に扱う。**題材は誤りを含む成果物と、過去に誤って不合格にされた正しい成果物を意図的に多く選んでいる。** このため、ここでの不合格率や見逃し率は、実際の運用での値ではない。費用の差も、実際の運用での削減額としては扱わない（§7）。題材は1つ（F1-L4-compare）だけで、**汎用性は判断しない。**
 

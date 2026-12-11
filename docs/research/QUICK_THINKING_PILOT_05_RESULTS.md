@@ -1,6 +1,6 @@
 # クイック思考研究　予備実験 QT-P05 の結果
 
-**状態：確定（2026-12-11、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-05`。** 計画は [QT-P05 の計画](QUICK_THINKING_PILOT_05_PLAN.md)、前回は [QT-P04 の結果](QUICK_THINKING_PILOT_04_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-05/pilot-results.json)、生ログは Git 管理外の `results/qt-pilot-05/20261211-085738/` にある。
+**状態：確定（2026-12-11、人間の承認による。結果は変更なし）。タグ `research/qt-pilot-05`。** 次は [QT-P06 の計画案](QUICK_THINKING_PILOT_06_PLAN.md)。 計画は [QT-P05 の計画](QUICK_THINKING_PILOT_05_PLAN.md)、前回は [QT-P04 の結果](QUICK_THINKING_PILOT_04_RESULTS.md)。公開用の集計は [pilot-results.json](../../experiments/qt-pilot-05/pilot-results.json)、生ログは Git 管理外の `results/qt-pilot-05/20261211-085738/` にある。
 
 予備実験のため回数は少なく（段階3は各条件3回）、一般的な優劣は判断しない。CTL は、CT（全役割 effort `medium`）のうち実行担当（再実行を含む）だけを `low` にした条件である。
 

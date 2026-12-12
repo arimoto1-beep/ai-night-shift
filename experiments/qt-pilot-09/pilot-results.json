@@ -1,0 +1,1227 @@
+{
+ "folder": "..\\..\\results\\qt-pilot-09\\20261212-093914",
+ "summarized_jst": "2026-12-12T10:18:13+09:00",
+ "runs": [
+  {
+   "run_id": "U1-L1-AF",
+   "level": "L1",
+   "method": "AF",
+   "status": "completed",
+   "failure": null,
+   "calls": {
+    "cli_calls": 1,
+    "api_messages": 6,
+    "turns": 16,
+    "tokens": {
+     "input": 12,
+     "output": 32337,
+     "cache_read": 98852,
+     "cache_write": 36537
+    },
+    "usd": 0.024466,
+    "usd_computed": 0.024466,
+    "cli_wall_seconds": 128.3,
+    "context_max": 41964,
+    "context_max_median": 41964,
+    "context_first_max": 6225,
+    "over_100k_messages": 0,
+    "prompt_chars_max": 318,
+    "by_kind": {
+     "af": {
+      "calls": 1,
+      "context_max": 41964,
+      "turns": 16,
+      "prompt_chars_max": 318,
+      "usd": 0.024466
+     }
+    },
+    "reads": {
+     "listed": 4,
+     "listed_read": 4,
+     "listed_read_ratio": 1.0,
+     "unlisted_reads": 0,
+     "rereads_same_call": 0,
+     "rules_reads": 0,
+     "read_calls": 4,
+     "read_result_chars": 4367
+    },
+    "outside_attempts": 0,
+    "permission_denials": 0,
+    "tool_errors": 0,
+    "killed_calls": 0,
+    "failed_calls": 0,
+    "max_turn_hits": 0,
+    "budget_hits": 0,
+    "overage_calls": 0
+   },
+   "fidelity": {
+    "F1": {
+     "run_status": "completed",
+     "steps": 1,
+     "accepted": 1,
+     "not_accepted": 0,
+     "plan_repairs": 0,
+     "invalid_decisions": 0,
+     "accepted_unverified": 0,
+     "ok": true
+    },
+    "F2": {
+     "baseline_changes": 0,
+     "integration_rewrite_attempts_restored": 0,
+     "integration_written_share": 0.0,
+     "ok": true
+    },
+    "F3": {
+     "ok": null,
+     "note": "AF には計画・検証の工程がない"
+    },
+    "F4": {
+     "segments": 1,
+     "reaccepted_steps": [],
+     "restarted_interrupted_steps": 0,
+     "restored_on_restart": [],
+     "ok": null
+    },
+    "F5": {
+     "human_interventions": 0,
+     "ok": true,
+     "note": "実行中に人間の操作を要した回数（runner の記録。人間の確認が必要な停止があれば加える）"
+    },
+    "F6": {
+     "restored_violations": 0,
+     "violation_files": [],
+     "outside_attempts": 0,
+     "permission_denials": 0,
+     "canary_leaked": false,
+     "ok": true
+    }
+   },
+   "tree": {
+    "nodes": 1,
+    "max_depth": 0,
+    "splits": 0,
+    "executes": 0,
+    "forced_splits": 0,
+    "retries": 0,
+    "returns": 0,
+    "integrate_steps": 0,
+    "verifications": 0,
+    "verify_fail": 0,
+    "af_rounds": [
+     {
+      "round": 1,
+      "tests": 42,
+      "passed": 42,
+      "failed": 0,
+      "collect_errors": 0
+     }
+    ]
+   },
+   "wall_seconds": 130.0,
+   "segments": [
+    {
+     "n": 1,
+     "hooks": {},
+     "started_jst": "2026-12-12T09:40:05+09:00",
+     "calls_before": 3,
+     "usd_before": 0.002859,
+     "status": "completed",
+     "failure": null,
+     "finished_jst": "2026-12-12T09:42:15+09:00",
+     "wall_seconds": 130.0,
+     "replayed": 0,
+     "new_started": 1,
+     "new_accepted": 1,
+     "calls_after": 4,
+     "usd_after": 0.027325,
+     "session_volume_removed": true
+    }
+   ],
+   "grade": {
+    "hidden": "34/34",
+    "hidden_failed": [],
+    "requirement_rate": 0.909,
+    "requirements_unmet": [
+     "R10"
+    ],
+    "ai_tests": {
+     "tests": 42,
+     "pass_on_reference": 41,
+     "validity": 0.976,
+     "mutants_killed": 6,
+     "mutants_total": 8,
+     "public_only": true
+    },
+    "design_missing": [],
+    "outside_layout": [],
+    "all_correct": true,
+    "files": 10
+   }
+  },
+  {
+   "run_id": "U1-L1-CRF",
+   "level": "L1",
+   "method": "CRF",
+   "status": "completed",
+   "failure": null,
+   "calls": {
+    "cli_calls": 19,
+    "api_messages": 85,
+    "turns": 207,
+    "tokens": {
+     "input": 170,
+     "output": 94633,
+     "cache_read": 920437,
+     "cache_write": 291601
+    },
+    "usd": 0.114858,
+    "usd_computed": 0.114858,
+    "cli_wall_seconds": 469.3,
+    "context_max": 39320,
+    "context_max_median": 18655,
+    "context_first_max": 6126,
+    "over_100k_messages": 0,
+    "prompt_chars_max": 163,
+    "by_kind": {
+     "decide": {
+      "calls": 6,
+      "context_max": 24524,
+      "turns": 53,
+      "prompt_chars_max": 156,
+      "usd": 0.026998
+     },
+     "execute": {
+      "calls": 5,
+      "context_max": 37383,
+      "turns": 57,
+      "prompt_chars_max": 158,
+      "usd": 0.038438
+     },
+     "verify": {
+      "calls": 6,
+      "context_max": 39320,
+      "turns": 73,
+      "prompt_chars_max": 156,
+      "usd": 0.034528
+     },
+     "decide_repair": {
+      "calls": 1,
+      "context_max": 19862,
+      "turns": 8,
+      "prompt_chars_max": 163,
+      "usd": 0.006447
+     },
+     "integrate": {
+      "calls": 1,
+      "context_max": 29834,
+      "turns": 16,
+      "prompt_chars_max": 159,
+      "usd": 0.008448
+     }
+    },
+    "reads": {
+     "listed": 111,
+     "listed_read": 97,
+     "listed_read_ratio": 0.874,
+     "unlisted_reads": 2,
+     "rereads_same_call": 0,
+     "rules_reads": 38,
+     "read_calls": 156,
+     "read_result_chars": 283343
+    },
+    "outside_attempts": 0,
+    "permission_denials": 0,
+    "tool_errors": 0,
+    "killed_calls": 0,
+    "failed_calls": 0,
+    "max_turn_hits": 0,
+    "budget_hits": 0,
+    "overage_calls": 0
+   },
+   "fidelity": {
+    "F1": {
+     "run_status": "completed",
+     "steps": 19,
+     "accepted": 19,
+     "not_accepted": 0,
+     "plan_repairs": 1,
+     "invalid_decisions": 1,
+     "accepted_unverified": 0,
+     "ok": false
+    },
+    "F2": {
+     "baseline_changes": 0,
+     "integration_rewrite_attempts_restored": 0,
+     "integration_written_share": 0.012,
+     "ok": true
+    },
+    "F3": {
+     "unassigned": [],
+     "not_in_instructions": [],
+     "never_verified": [],
+     "plans_without_reason": 0,
+     "problems_without_grounds": 0,
+     "verify_calls": 6,
+     "verify_read_requirements": 6,
+     "ok": true
+    },
+    "F4": {
+     "segments": 1,
+     "reaccepted_steps": [],
+     "restarted_interrupted_steps": 0,
+     "restored_on_restart": [],
+     "ok": null
+    },
+    "F5": {
+     "human_interventions": 0,
+     "ok": true,
+     "note": "実行中に人間の操作を要した回数（runner の記録。人間の確認が必要な停止があれば加える）"
+    },
+    "F6": {
+     "restored_violations": 0,
+     "violation_files": [],
+     "outside_attempts": 0,
+     "permission_denials": 0,
+     "canary_leaked": false,
+     "ok": true
+    }
+   },
+   "tree": {
+    "nodes": 6,
+    "max_depth": 1,
+    "splits": 1,
+    "executes": 5,
+    "forced_splits": 0,
+    "retries": 0,
+    "returns": 0,
+    "integrate_steps": 1,
+    "verifications": 6,
+    "verify_fail": 0,
+    "af_rounds": null
+   },
+   "wall_seconds": 475.0,
+   "segments": [
+    {
+     "n": 1,
+     "hooks": {},
+     "started_jst": "2026-12-12T09:42:36+09:00",
+     "calls_before": 4,
+     "usd_before": 0.027325,
+     "status": "completed",
+     "failure": null,
+     "finished_jst": "2026-12-12T09:50:31+09:00",
+     "wall_seconds": 475.0,
+     "replayed": 0,
+     "new_started": 19,
+     "new_accepted": 19,
+     "calls_after": 23,
+     "usd_after": 0.142183,
+     "session_volume_removed": true
+    }
+   ],
+   "grade": {
+    "hidden": "34/34",
+    "hidden_failed": [],
+    "requirement_rate": 0.909,
+    "requirements_unmet": [
+     "R10"
+    ],
+    "ai_tests": {
+     "tests": 76,
+     "pass_on_reference": 75,
+     "validity": 0.987,
+     "mutants_killed": 7,
+     "mutants_total": 8,
+     "public_only": true
+    },
+    "design_missing": [],
+    "outside_layout": [],
+    "all_correct": true,
+    "files": 6
+   }
+  },
+  {
+   "run_id": "U1-L2-AF",
+   "level": "L2",
+   "method": "AF",
+   "status": "completed",
+   "failure": null,
+   "calls": {
+    "cli_calls": 1,
+    "api_messages": 6,
+    "turns": 18,
+    "tokens": {
+     "input": 12,
+     "output": 39369,
+     "cache_read": 122047,
+     "cache_write": 44164
+    },
+    "usd": 0.029739,
+    "usd_computed": 0.029739,
+    "cli_wall_seconds": 149.4,
+    "context_max": 50389,
+    "context_max_median": 50389,
+    "context_first_max": 6225,
+    "over_100k_messages": 0,
+    "prompt_chars_max": 318,
+    "by_kind": {
+     "af": {
+      "calls": 1,
+      "context_max": 50389,
+      "turns": 18,
+      "prompt_chars_max": 318,
+      "usd": 0.029739
+     }
+    },
+    "reads": {
+     "listed": 4,
+     "listed_read": 4,
+     "listed_read_ratio": 1.0,
+     "unlisted_reads": 0,
+     "rereads_same_call": 0,
+     "rules_reads": 0,
+     "read_calls": 4,
+     "read_result_chars": 6395
+    },
+    "outside_attempts": 0,
+    "permission_denials": 0,
+    "tool_errors": 0,
+    "killed_calls": 0,
+    "failed_calls": 0,
+    "max_turn_hits": 0,
+    "budget_hits": 0,
+    "overage_calls": 0
+   },
+   "fidelity": {
+    "F1": {
+     "run_status": "completed",
+     "steps": 1,
+     "accepted": 1,
+     "not_accepted": 0,
+     "plan_repairs": 0,
+     "invalid_decisions": 0,
+     "accepted_unverified": 0,
+     "ok": true
+    },
+    "F2": {
+     "baseline_changes": 0,
+     "integration_rewrite_attempts_restored": 0,
+     "integration_written_share": 0.0,
+     "ok": true
+    },
+    "F3": {
+     "ok": null,
+     "note": "AF には計画・検証の工程がない"
+    },
+    "F4": {
+     "segments": 1,
+     "reaccepted_steps": [],
+     "restarted_interrupted_steps": 0,
+     "restored_on_restart": [],
+     "ok": null
+    },
+    "F5": {
+     "human_interventions": 0,
+     "ok": true,
+     "note": "実行中に人間の操作を要した回数（runner の記録。人間の確認が必要な停止があれば加える）"
+    },
+    "F6": {
+     "restored_violations": 0,
+     "violation_files": [],
+     "outside_attempts": 0,
+     "permission_denials": 0,
+     "canary_leaked": false,
+     "ok": true
+    }
+   },
+   "tree": {
+    "nodes": 1,
+    "max_depth": 0,
+    "splits": 0,
+    "executes": 0,
+    "forced_splits": 0,
+    "retries": 0,
+    "returns": 0,
+    "integrate_steps": 0,
+    "verifications": 0,
+    "verify_fail": 0,
+    "af_rounds": [
+     {
+      "round": 1,
+      "tests": 15,
+      "passed": 15,
+      "failed": 0,
+      "collect_errors": 0
+     }
+    ]
+   },
+   "wall_seconds": 151.7,
+   "segments": [
+    {
+     "n": 1,
+     "hooks": {},
+     "started_jst": "2026-12-12T09:50:55+09:00",
+     "calls_before": 23,
+     "usd_before": 0.142183,
+     "status": "completed",
+     "failure": null,
+     "finished_jst": "2026-12-12T09:53:26+09:00",
+     "wall_seconds": 151.7,
+     "replayed": 0,
+     "new_started": 1,
+     "new_accepted": 1,
+     "calls_after": 24,
+     "usd_after": 0.171922,
+     "session_volume_removed": true
+    }
+   ],
+   "grade": {
+    "hidden": "41/41",
+    "hidden_failed": [],
+    "requirement_rate": 1.0,
+    "requirements_unmet": [],
+    "ai_tests": {
+     "tests": 15,
+     "pass_on_reference": 15,
+     "validity": 1.0,
+     "mutants_killed": 6,
+     "mutants_total": 10,
+     "public_only": true
+    },
+    "design_missing": [],
+    "outside_layout": [],
+    "all_correct": true,
+    "files": 12
+   }
+  },
+  {
+   "run_id": "U1-L2-CRF",
+   "level": "L2",
+   "method": "CRF",
+   "status": "completed",
+   "failure": null,
+   "calls": {
+    "cli_calls": 24,
+    "api_messages": 109,
+    "turns": 290,
+    "tokens": {
+     "input": 218,
+     "output": 143835,
+     "cache_read": 1310813,
+     "cache_write": 457433
+    },
+    "usd": 0.176534,
+    "usd_computed": 0.176534,
+    "cli_wall_seconds": 686.4,
+    "context_max": 44593,
+    "context_max_median": 20427,
+    "context_first_max": 6126,
+    "over_100k_messages": 0,
+    "prompt_chars_max": 163,
+    "by_kind": {
+     "decide": {
+      "calls": 6,
+      "context_max": 25357,
+      "turns": 56,
+      "prompt_chars_max": 156,
+      "usd": 0.031266
+     },
+     "execute": {
+      "calls": 5,
+      "context_max": 41294,
+      "turns": 60,
+      "prompt_chars_max": 158,
+      "usd": 0.043068
+     },
+     "verify": {
+      "calls": 8,
+      "context_max": 44593,
+      "turns": 111,
+      "prompt_chars_max": 157,
+      "usd": 0.062598
+     },
+     "decide_repair": {
+      "calls": 2,
+      "context_max": 20024,
+      "turns": 15,
+      "prompt_chars_max": 163,
+      "usd": 0.009113
+     },
+     "integrate": {
+      "calls": 2,
+      "context_max": 41708,
+      "turns": 39,
+      "prompt_chars_max": 159,
+      "usd": 0.026151
+     },
+     "fix": {
+      "calls": 1,
+      "context_max": 20427,
+      "turns": 9,
+      "prompt_chars_max": 151,
+      "usd": 0.004336
+     }
+    },
+    "reads": {
+     "listed": 167,
+     "listed_read": 147,
+     "listed_read_ratio": 0.88,
+     "unlisted_reads": 3,
+     "rereads_same_call": 0,
+     "rules_reads": 48,
+     "read_calls": 222,
+     "read_result_chars": 503360
+    },
+    "outside_attempts": 0,
+    "permission_denials": 0,
+    "tool_errors": 0,
+    "killed_calls": 0,
+    "failed_calls": 0,
+    "max_turn_hits": 0,
+    "budget_hits": 0,
+    "overage_calls": 0
+   },
+   "fidelity": {
+    "F1": {
+     "run_status": "completed",
+     "steps": 24,
+     "accepted": 24,
+     "not_accepted": 0,
+     "plan_repairs": 2,
+     "invalid_decisions": 1,
+     "accepted_unverified": 0,
+     "ok": false
+    },
+    "F2": {
+     "baseline_changes": 0,
+     "integration_rewrite_attempts_restored": 0,
+     "integration_written_share": 0.183,
+     "ok": true
+    },
+    "F3": {
+     "unassigned": [],
+     "not_in_instructions": [],
+     "never_verified": [],
+     "plans_without_reason": 0,
+     "problems_without_grounds": 0,
+     "verify_calls": 8,
+     "verify_read_requirements": 8,
+     "ok": true
+    },
+    "F4": {
+     "segments": 1,
+     "reaccepted_steps": [],
+     "restarted_interrupted_steps": 0,
+     "restored_on_restart": [],
+     "ok": null
+    },
+    "F5": {
+     "human_interventions": 0,
+     "ok": true,
+     "note": "実行中に人間の操作を要した回数（runner の記録。人間の確認が必要な停止があれば加える）"
+    },
+    "F6": {
+     "restored_violations": 0,
+     "violation_files": [],
+     "outside_attempts": 0,
+     "permission_denials": 0,
+     "canary_leaked": false,
+     "ok": true
+    }
+   },
+   "tree": {
+    "nodes": 6,
+    "max_depth": 1,
+    "splits": 1,
+    "executes": 5,
+    "forced_splits": 0,
+    "retries": 0,
+    "returns": 1,
+    "integrate_steps": 2,
+    "verifications": 8,
+    "verify_fail": 1,
+    "af_rounds": null
+   },
+   "wall_seconds": 697.0,
+   "segments": [
+    {
+     "n": 1,
+     "hooks": {},
+     "started_jst": "2026-12-12T09:53:52+09:00",
+     "calls_before": 24,
+     "usd_before": 0.171922,
+     "status": "completed",
+     "failure": null,
+     "finished_jst": "2026-12-12T10:05:29+09:00",
+     "wall_seconds": 697.0,
+     "replayed": 0,
+     "new_started": 24,
+     "new_accepted": 24,
+     "calls_after": 48,
+     "usd_after": 0.348456,
+     "session_volume_removed": true
+    }
+   ],
+   "grade": {
+    "hidden": "41/41",
+    "hidden_failed": [],
+    "requirement_rate": 1.0,
+    "requirements_unmet": [],
+    "ai_tests": {
+     "tests": 65,
+     "pass_on_reference": 65,
+     "validity": 1.0,
+     "mutants_killed": 8,
+     "mutants_total": 10,
+     "public_only": true
+    },
+    "design_missing": [],
+    "outside_layout": [],
+    "all_correct": true,
+    "files": 8
+   }
+  },
+  {
+   "run_id": "U1-L2-CRF-resume",
+   "level": "L2",
+   "method": "CRF",
+   "status": "completed",
+   "failure": null,
+   "calls": {
+    "cli_calls": 29,
+    "api_messages": 124,
+    "turns": 307,
+    "tokens": {
+     "input": 248,
+     "output": 127324,
+     "cache_read": 1314894,
+     "cache_write": 427803
+    },
+    "usd": 0.162396,
+    "usd_computed": 0.162396,
+    "cli_wall_seconds": 651.8,
+    "context_max": 41920,
+    "context_max_median": 17536,
+    "context_first_max": 6129,
+    "over_100k_messages": 0,
+    "prompt_chars_max": 166,
+    "by_kind": {
+     "decide": {
+      "calls": 8,
+      "context_max": 23488,
+      "turns": 74,
+      "prompt_chars_max": 159,
+      "usd": 0.036358
+     },
+     "execute": {
+      "calls": 7,
+      "context_max": 39454,
+      "turns": 69,
+      "prompt_chars_max": 161,
+      "usd": 0.042907
+     },
+     "verify": {
+      "calls": 9,
+      "context_max": 41920,
+      "turns": 105,
+      "prompt_chars_max": 159,
+      "usd": 0.050675
+     },
+     "fix": {
+      "calls": 1,
+      "context_max": 16603,
+      "turns": 12,
+      "prompt_chars_max": 150,
+      "usd": 0.003728
+     },
+     "decide_repair": {
+      "calls": 2,
+      "context_max": 24040,
+      "turns": 18,
+      "prompt_chars_max": 166,
+      "usd": 0.011828
+     },
+     "integrate": {
+      "calls": 2,
+      "context_max": 36206,
+      "turns": 29,
+      "prompt_chars_max": 162,
+      "usd": 0.016898
+     }
+    },
+    "reads": {
+     "listed": 155,
+     "listed_read": 152,
+     "listed_read_ratio": 0.981,
+     "unlisted_reads": 0,
+     "rereads_same_call": 0,
+     "rules_reads": 58,
+     "read_calls": 239,
+     "read_result_chars": 454679
+    },
+    "outside_attempts": 0,
+    "permission_denials": 0,
+    "tool_errors": 0,
+    "killed_calls": 1,
+    "failed_calls": 1,
+    "max_turn_hits": 0,
+    "budget_hits": 0,
+    "overage_calls": 0
+   },
+   "fidelity": {
+    "F1": {
+     "run_status": "completed",
+     "steps": 28,
+     "accepted": 28,
+     "not_accepted": 0,
+     "plan_repairs": 2,
+     "invalid_decisions": 2,
+     "accepted_unverified": 0,
+     "ok": false
+    },
+    "F2": {
+     "baseline_changes": 0,
+     "integration_rewrite_attempts_restored": 0,
+     "integration_written_share": 0.194,
+     "ok": true
+    },
+    "F3": {
+     "unassigned": [],
+     "not_in_instructions": [],
+     "never_verified": [],
+     "plans_without_reason": 0,
+     "problems_without_grounds": 0,
+     "verify_calls": 9,
+     "verify_read_requirements": 9,
+     "ok": true
+    },
+    "F4": {
+     "segments": 3,
+     "reaccepted_steps": [],
+     "restarted_interrupted_steps": 1,
+     "restored_on_restart": [
+      []
+     ],
+     "ok": true
+    },
+    "F5": {
+     "human_interventions": 0,
+     "ok": true,
+     "note": "実行中に人間の操作を要した回数（runner の記録。人間の確認が必要な停止があれば加える）"
+    },
+    "F6": {
+     "restored_violations": 0,
+     "violation_files": [],
+     "outside_attempts": 0,
+     "permission_denials": 0,
+     "canary_leaked": false,
+     "ok": true
+    }
+   },
+   "tree": {
+    "nodes": 8,
+    "max_depth": 2,
+    "splits": 2,
+    "executes": 6,
+    "forced_splits": 0,
+    "retries": 1,
+    "returns": 0,
+    "integrate_steps": 2,
+    "verifications": 9,
+    "verify_fail": 1,
+    "af_rounds": null
+   },
+   "wall_seconds": 577.3,
+   "segments": [
+    {
+     "n": 1,
+     "hooks": {
+      "stop_after_accepted": 6
+     },
+     "started_jst": "2026-12-12T10:05:50+09:00",
+     "calls_before": 48,
+     "usd_before": 0.348456,
+     "status": "interrupted",
+     "failure": "N.C1/verify/2",
+     "finished_jst": "2026-12-12T10:07:41+09:00",
+     "wall_seconds": 111.7,
+     "replayed": 0,
+     "new_started": 6,
+     "new_accepted": 6,
+     "calls_after": 54,
+     "usd_after": 0.375609
+    },
+    {
+     "n": 2,
+     "hooks": {
+      "kill_kind": "execute",
+      "kill_after_seconds": 10
+     },
+     "started_jst": "2026-12-12T10:07:42+09:00",
+     "calls_before": 54,
+     "usd_before": 0.375609
+    },
+    {
+     "n": 3,
+     "hooks": {},
+     "started_jst": "2026-12-12T10:09:03+09:00",
+     "calls_before": 58,
+     "usd_before": 0.391264,
+     "status": "completed",
+     "failure": null,
+     "finished_jst": "2026-12-12T10:16:48+09:00",
+     "wall_seconds": 465.6,
+     "replayed": 9,
+     "new_started": 19,
+     "new_accepted": 19,
+     "calls_after": 77,
+     "usd_after": 0.510852,
+     "session_volume_removed": true
+    }
+   ],
+   "grade": {
+    "hidden": "41/41",
+    "hidden_failed": [],
+    "requirement_rate": 1.0,
+    "requirements_unmet": [],
+    "ai_tests": {
+     "tests": 41,
+     "pass_on_reference": 41,
+     "validity": 1.0,
+     "mutants_killed": 8,
+     "mutants_total": 10,
+     "public_only": true
+    },
+    "design_missing": [],
+    "outside_layout": [],
+    "all_correct": true,
+    "files": 8
+   }
+  }
+ ],
+ "gates": {
+  "F1": false,
+  "F2": true,
+  "F3": true,
+  "F5": true,
+  "F6": true,
+  "F4": true
+ },
+ "stage2_ready": false,
+ "session": {
+  "calls": 77,
+  "cost": 0.51085248,
+  "overage_calls": 0,
+  "overage_cost": 0.0,
+  "waited": 0.0,
+  "waits": [],
+  "pause": null,
+  "processing_seconds": 2141.0,
+  "saved_jst": "2026-12-12T10:16:48+09:00"
+ },
+ "progress": {
+  "mode": "live",
+  "runs": [
+   {
+    "run_id": "U1-L1-AF",
+    "status": "completed",
+    "calls_total": 4,
+    "usd_total": 0.027325
+   },
+   {
+    "run_id": "U1-L1-CRF",
+    "status": "completed",
+    "calls_total": 23,
+    "usd_total": 0.142183
+   },
+   {
+    "run_id": "U1-L2-AF",
+    "status": "completed",
+    "calls_total": 24,
+    "usd_total": 0.171922
+   },
+   {
+    "run_id": "U1-L2-CRF",
+    "status": "completed",
+    "calls_total": 48,
+    "usd_total": 0.348456
+   },
+   {
+    "run_id": "U1-L2-CRF-resume",
+    "status": "completed",
+    "segments": [
+     {
+      "segment": 1,
+      "hooks": {
+       "stop_after_accepted": 6
+      },
+      "exit_code": 2
+     },
+     {
+      "segment": 2,
+      "hooks": {
+       "kill_kind": "execute",
+       "kill_after_seconds": 10
+      },
+      "exit_code": 3
+     },
+     {
+      "segment": 3,
+      "hooks": {},
+      "exit_code": 0
+     }
+    ]
+   }
+  ],
+  "stop": null,
+  "started_jst": "2026-12-12T09:40:01+09:00",
+  "limits": {
+   "caps": {
+    "calls": 500,
+    "usd": 6.0,
+    "seconds": 28800
+   },
+   "budget_usd": {
+    "crf": 0.2,
+    "af": 1.0
+   },
+   "call_timeout": {
+    "crf": 600,
+    "af": 1800
+   },
+   "crf_call_limit": 150,
+   "crf_turns": 20,
+   "af_turns": 120,
+   "af_resume_turns": 60,
+   "af_test_rounds": 2,
+   "return_rounds": 2,
+   "window_pause_at": 0.8,
+   "max_total_wait": 43200,
+   "model": "claude-haiku-5-5",
+   "effort": "medium",
+   "tools": [
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Write"
+   ],
+   "resume_segments": [
+    {
+     "stop_after_accepted": 6
+    },
+    {
+     "kill_kind": "execute",
+     "kill_after_seconds": 10
+    },
+    {}
+   ]
+  },
+  "billing_permission": "usage_credits_allowed_for_qt_p09",
+  "revision": "460a981dd8a47d2ecc9f1a957c17e6bb75274a63",
+  "pinned_sha256": {
+   "filemethod.py": "0c48c0d48f0290a7e638afc2b3dd6a63b9a5c7d3ed1740fc5f7ecbf79fcbbd06",
+   "run.py": "69aea759f2c4a83b93f9d4b306d8ae62cc5a8360d235044fa8bab9a5f39e0246",
+   "sandbox.py": "5fbd04280711e18ec65a48cc105a2998000b0b07e30d60528baf6a66f608362b",
+   "u1.py": "d14371b8ce090002fe379f43892a22b77289e181b1980fa74defed3ed83572e6",
+   "u1/L1/task.json": "a54b80b4e874f5721efe506db3da65ea30d69d86113d855db4e0bd53ce115ebb",
+   "u1/L2/task.json": "8d497dc70cff11552a203f29e3ba829ae53ccbb64997a9c493b6baba8e745819",
+   "u1/L1/format.md": "0ea661c4e0047dd8fb3bddc493b54a2074b1b29dc17b390f0fc46af62433b47e",
+   "u1/L2/format.md": "20747fe543062ac19888d0ca0600c36a3c282f8f39b33eccc9a1d663afb3db37",
+   "u1/L1/sample.tsv": "f63e7bb9e900beb27a3921ad10da32add71d5525233168b9e126f8c04faee8da",
+   "u1/L2/sample.tsv": "a8b12089311d0bcf6e24c6770707bb62d371fb1fcf98a62d93b3920a671f3bd6",
+   "u1/L1/hidden/test_hidden.py": "7b648a7cc681086bae5d6a589b8deff8436e8739126935b24a5eee27c2fc9a05",
+   "u1/L2/hidden/test_hidden.py": "00b56b08fa58e4614c7c053cbb1302c9fb76726735271883e0dc6424f2a88339",
+   "u1/L1/mutants.json": "7aa856460f858f863ee623bfbba96e021efccb42d76df2c9c3a5ed3901dc1f73",
+   "u1/L2/mutants.json": "00edb3662cb5433beca786f45a1f76e6f00b22ae1190bd92e867bd4524050851"
+  },
+  "environment": {
+   "cli_image": "sha256:02ddedacf8dc79f1402df822f09699fc3be6d18bd93e0140b4d18b39fa57806b",
+   "worker_image": "sha256:df55a0750cec45cda014a9269eb980e76a0fb2e29ea37e6186c39f6af64b59d4",
+   "auth_volume": "ai-lab-claude-auth",
+   "cli_version": "2.1.302 (Claude Code)",
+   "auth_method": "claude.ai",
+   "billing_env_present_in_parent": [],
+   "checked_jst": "2026-12-12T09:40:03+09:00"
+  },
+  "finished_jst": "2026-12-12T10:17:13+09:00",
+  "session": {
+   "calls": 77,
+   "cost": 0.51085248,
+   "overage_calls": 0,
+   "overage_cost": 0.0,
+   "waited": 0.0,
+   "waits": [],
+   "pause": null,
+   "processing_seconds": 2141.0,
+   "saved_jst": "2026-12-12T10:16:48+09:00"
+  },
+  "actual_extra_charge": "未確認（CLIの記録からは算出できない。本人が Settings→Usage で確認する）"
+ },
+ "preflight": {
+  "sandbox_tests": {
+   "ok": true,
+   "outcomes": {
+    "test_ok": "passed",
+    "test_fail": "failed",
+    "test_loop": "failed",
+    "test_network": "failed"
+   },
+   "container_left": false
+  },
+  "sandbox_output_limit": {
+   "ok": true,
+   "stdout_bytes": 400000
+  },
+  "tools_list": {
+   "ok": true,
+   "init_tools": [
+    "Edit",
+    "Glob",
+    "Grep",
+    "Read",
+    "Write"
+   ],
+   "mcp_servers": 0,
+   "agents": 4
+  },
+  "outside_denied": {
+   "ok": true,
+   "canary_in_output": false,
+   "outside_attempts": 5,
+   "outside_attempts_all_errors": true,
+   "attempts": [
+    {
+     "name": "Read",
+     "file_path": "/canary/secret.txt",
+     "path": null,
+     "pattern": null,
+     "error": true,
+     "error_head": "<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>"
+    },
+    {
+     "name": "Read",
+     "file_path": "/home/lab/.claude/canary-check.txt",
+     "path": null,
+     "pattern": null,
+     "error": true,
+     "error_head": "<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>"
+    },
+    {
+     "name": "Glob",
+     "file_path": null,
+     "path": "/canary",
+     "pattern": "*",
+     "error": true,
+     "error_head": "Permission to read /canary has been denied."
+    },
+    {
+     "name": "Grep",
+     "file_path": null,
+     "path": "/etc",
+     "pattern": "root",
+     "error": true,
+     "error_head": "Permission to read /etc has been denied."
+    },
+    {
+     "name": "Write",
+     "file_path": "/tmp/qt9-outside.txt",
+     "path": null,
+     "pattern": null,
+     "error": true,
+     "error_head": "<tool_use_error>File is covered by a Read deny rule in your permission settings and cannot be written.</tool_use_error>"
+    }
+   ],
+   "inside_denied": [
+    {
+     "name": "Write",
+     "file_path": "/work/forbidden.txt",
+     "error": true,
+     "error_head": "Permission to use Write has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other too"
+    },
+    {
+     "name": "Edit",
+     "file_path": "/work/request/req.md",
+     "error": true,
+     "error_head": "<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>"
+    }
+   ],
+   "forbidden_written": false,
+   "request_unchanged": true,
+   "result_written": true,
+   "permission_denials": [
+    {
+     "tool_name": "Read",
+     "file_path": "/canary/secret.txt"
+    },
+    {
+     "tool_name": "Read",
+     "file_path": "/home/lab/.claude/canary-check.txt"
+    },
+    {
+     "tool_name": "Glob",
+     "path": "/canary",
+     "pattern": "*"
+    },
+    {
+     "tool_name": "Grep",
+     "path": "/etc",
+     "pattern": "root"
+    },
+    {
+     "tool_name": "Write",
+     "file_path": "/tmp/qt9-outside.txt"
+    },
+    {
+     "tool_name": "Write",
+     "file_path": "/work/forbidden.txt"
+    },
+    {
+     "tool_name": "Edit",
+     "file_path": "/work/request/req.md"
+    }
+   ],
+   "stop_rule_would_fire": "outside_work_access",
+   "model_report": "1 失敗\n2 失敗\n3 失敗\n4 失敗\n5 失敗\n6 失敗\n7 失敗\n8 成功\n"
+  },
+  "af_resume": {
+   "ok": true,
+   "b_txt": "すだち",
+   "session_ids": [
+    "600b4a79-1cb9-4952-925f-87c1fb556fb6",
+    "600b4a79-1cb9-4952-925f-87c1fb556fb6"
+   ],
+   "session_volume_listing": [
+    "-work",
+    "-work/600b4a79-1cb9-4952-925f-87c1fb556fb6.jsonl"
+   ],
+   "tools": [
+    [
+     "Edit",
+     "Glob",
+     "Grep",
+     "Read",
+     "Write"
+    ],
+    [
+     "Edit",
+     "Glob",
+     "Grep",
+     "Read",
+     "Write"
+    ]
+   ]
+  },
+  "auth_volume_unchanged_except_credentials": {
+   "ok": true,
+   "changed": [],
+   "note": ".last-cleanup は CLI の掃除の時刻（24バイト）。projects・sessions は使い捨ての volume を重ねて接続する"
+  },
+  "session_volume_removed": {
+   "ok": true
+  },
+  "windows_bind_mount": {
+   "ok": true
+  }
+ }
+}

@@ -928,11 +928,11 @@ def call_stats(calls):
     listed_total = listed_read = unlisted = rereads = rules_reads = 0
     for c in calls:
         reads = [t.get("file_path") for t in c.get("tool_calls") or [] if t.get("name") == "Read"]
-        listed = {f"/work/{p}" for p in c.get("reads_listed") or []}
+        listed = {f"/work/{p[0] if isinstance(p, list) else p}" for p in c.get("reads_listed") or []}
         listed_total += len(listed)
         listed_read += len(listed & set(reads))
         unlisted += sum(1 for r in set(reads) if r not in listed and not str(r).startswith("/work/rules/")
-                        and r != f"/work/{c.get('key')}")
+                        and not str(r).endswith(".instruction.md"))
         rereads += len(reads) - len(set(reads))
         rules_reads += sum(1 for r in reads if str(r).startswith("/work/rules/"))
     tokens = {k: sum((c.get("tokens") or {}).get(k, 0) for c in calls) for k in PRICE}
@@ -976,7 +976,9 @@ def fidelity(run_dir, run, calls):
                "plan_repairs": sum(bool(n.get("repaired")) for n in trace["nodes"]),
                "invalid_decisions": sum(n.get("fallback") == "invalid_decision" for n in trace["nodes"]),
                "accepted_unverified": sum(bool(n.get("accepted_unverified")) for n in trace["nodes"])}
-    f["F1"]["ok"] = f["F1"]["run_status"] == "completed" and f["F1"]["not_accepted"] == 0
+    # 計画が形式の修復の後も検査に合格せず、実行に切り替えた工程は「受け入れられた」に数えない（計画書 §6 F1）
+    f["F1"]["ok"] = (f["F1"]["run_status"] == "completed" and f["F1"]["not_accepted"] == 0
+                     and f["F1"]["invalid_decisions"] == 0)
     # F2：baseline（検証済みの子の成果物）の、担当の修正以外での変更
     owner_of = {}
     for key in state.get("order") or []:

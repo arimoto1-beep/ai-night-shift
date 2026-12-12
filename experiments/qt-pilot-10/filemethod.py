@@ -714,9 +714,11 @@ class CRF:
                     ["## 前回の plan の問題（直した plan を、書き出し先に書き直してください）", f"前回の plan: {prev}"]
                     + [f"- {p}" for p in problems])
             writes = [plan_rel]
-            rel = f"{d}/{kind}-{attempt}.instruction.md"
+            # 強制分割の修復は、最初の判断の修復と別の名前にする（同じノードで両方が起きると記録が衝突した。2026-12-12 の修正）
+            tag = kind + ("-forced" if forced and kind == "decide_repair" else "")
+            rel = f"{d}/{tag}-{attempt}.instruction.md"
             text = render_instruction(self.task, node, kind, attempt, writes, self._reads(node), extra)
-            key = f"{node['id']}/{kind}/{attempt}"
+            key = f"{node['id']}/{tag}/{attempt}"
 
             def validate(plan_rel=plan_rel, attempt=attempt):
                 value = read_json(self.r.w.work / plan_rel)

@@ -110,3 +110,25 @@ def test_dump_retries_permission_error(tmp_path, monkeypatch):
     monkeypatch.setattr(fm.time, "sleep", lambda s: None)
     fm.dump(tmp_path / "x.json", {"a": 1})
     assert fm.read_json(tmp_path / "x.json") == {"a": 1} and len(tries) == 3
+
+
+def test_forced_repair_key_differs(tmp_path):
+    """同じノードで、最初の判断の修復と強制分割の修復の両方が起きても、工程の記録の名前が衝突しない（2026-12-12 の修正）。"""
+    session = run.Session(tmp_path, run.mock_backend(set()))
+    session.mock = True
+    work = fm.Work(tmp_path / "r")
+    task = k1.load()
+    fm.prepare(work, task, "CRF")
+    runner = fm.Runner(work, session, "CRF", 10, code_prefix=task["code_prefix"])
+    engine = fm.CRF(task, runner)
+    keys = []
+
+    def fake(key, kind, node, rel, text, *a, **k):
+        keys.append((key, rel))
+        return {"plan": None, "problems": ["形式の誤り"], "unsplittable": None}
+    runner.run_step = fake
+    node = {"id": "N.C4", "goal": "実装", "output": "実装", "final": False, "req_ids": ["R1"], "data_ids": [], "reads": [],
+            "files": ["kakeibo/cli.py", "tests/test_cli.py"], "done_when": ["x"], "common_ids": [], "common_texts": []}
+    for forced in (None, ["検証の指摘"]):
+        assert engine.decide(node, {}, forced) is None
+    assert len(keys) == 4 and len({k for k, _ in keys}) == 4 and len({r for _, r in keys}) == 4, keys

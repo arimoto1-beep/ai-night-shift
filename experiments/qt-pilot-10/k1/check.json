@@ -1,0 +1,143 @@
+{
+ "reference": {
+  "passed": 108,
+  "total": 108,
+  "failed": [],
+  "runner_error": null
+ },
+ "broken": {
+  "X1": {
+   "what": "形式Cの合計の行を明細として読む",
+   "failed": 1,
+   "requirements_failed": [
+    "R1"
+   ]
+  },
+  "X2": {
+   "what": "重複を除かない",
+   "failed": 4,
+   "requirements_failed": [
+    "R3"
+   ]
+  },
+  "X3": {
+   "what": "照合で NFKC をしない",
+   "failed": 12,
+   "requirements_failed": [
+    "R10",
+    "R11",
+    "R4",
+    "R5",
+    "R7"
+   ]
+  },
+  "X4": {
+   "what": "振替を規則の後に判定する",
+   "failed": 10,
+   "requirements_failed": [
+    "R5",
+    "R6",
+    "R7"
+   ]
+  },
+  "X5": {
+   "what": "集計で振替を除かない",
+   "failed": 4,
+   "requirements_failed": [
+    "R5",
+    "R7"
+   ]
+  },
+  "X6": {
+   "what": "表示の幅を文字数で数える",
+   "failed": 18,
+   "requirements_failed": [
+    "R10",
+    "R5",
+    "R7",
+    "R8",
+    "R9"
+   ]
+  },
+  "X7": {
+   "what": "予算と同額を超過とする",
+   "failed": 1,
+   "requirements_failed": [
+    "R9"
+   ]
+  },
+  "X8": {
+   "what": "連続しない3か月も定期的な支払いとする",
+   "failed": 1,
+   "requirements_failed": [
+    "R10"
+   ]
+  },
+  "X9": {
+   "what": "書き出しに BOM を付けず、改行を LF にする",
+   "failed": 2,
+   "requirements_failed": [
+    "R12"
+   ]
+  },
+  "X10": {
+   "what": "予算の真偽値を正の整数として受け入れる",
+   "failed": 1,
+   "requirements_failed": [
+    "R13"
+   ]
+  },
+  "X11": {
+   "what": "誤りのあるファイルの正しい行を取り込む",
+   "failed": 3,
+   "requirements_failed": [
+    "R2"
+   ]
+  },
+  "X12": {
+   "what": "再分類で手動の分類も変える",
+   "failed": 1,
+   "requirements_failed": [
+    "R6"
+   ]
+  },
+  "X13": {
+   "what": "行番号を見出しからの行の数で数える",
+   "failed": 1,
+   "requirements_failed": [
+    "R2"
+   ]
+  },
+  "X14": {
+   "what": "一覧を ID の順に並べる",
+   "failed": 2,
+   "requirements_failed": [
+    "R11"
+   ]
+  }
+ },
+ "ideal": {
+  "requirement_rate": 1.0,
+  "unmet": []
+ },
+ "metrics": {
+  "input_chars": 11901,
+  "reference_sizes": {
+   "chars": {
+    "docs": 0,
+    "kakeibo": 17934,
+    "tests": 0,
+    "README.md": 0
+   },
+   "lines": {
+    "kakeibo": 549,
+    "tests": 0
+   },
+   "files": 7,
+   "total_chars": 17934
+  },
+  "hidden_tests": 108,
+  "requirements": 20
+ },
+ "ok": true
+}

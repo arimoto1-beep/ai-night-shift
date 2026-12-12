@@ -1,0 +1,36 @@
+# 設定の例（利用者が書いたもの）
+income_categories = ["収入", "給与"]
+transfer_keywords = ["カードヒキオトシ", "フリカエ", "振替"]
+
+[[rules]]
+category = "給与"
+contains = ["キユウヨ"]
+
+[[rules]]
+category = "食費"
+contains = ["スーパー", "ベーカリー", "abcストア", "コーヒー豆"]
+
+[[rules]]
+category = "住居"
+contains = ["ヤチン"]
+
+[[rules]]
+category = "水道光熱"
+contains = ["デンキリヨウキン", "水道料金"]
+
+[[rules]]
+category = "通信"
+contains = ["携帯電話"]
+
+[[rules]]
+category = "交通"
+regex = "^市営バス"
+
+[[rules]]
+category = "娯楽"
+contains = ["動画配信", "本の店"]
+
+[budget]
+"食費" = 20000
+"水道光熱" = 12000
+"娯楽" = 3000

@@ -1,4 +1,4 @@
-"""QT-P10 の題材 K1（家計簿の明細の取り込みと集計の CLI）：依頼の作成と採点。
+"""QT-P10 の題材 K1（家計簿の明細の取り込みと集計の CLI）：依頼の作成と採点（QT-P11 で R17・R19 の検査を直した版）。
 
 人間の承認（2026-12-12、QT-P10 計画書）。実験用AIに渡すのは、依頼（request.md）、要件（requirements.json の R1〜R20）、
 資料（D1 外部仕様の固定部分、D2 設定の例、D3〜D11 明細の見本）だけ。参照解・隠しテスト・壊した版は渡さない。
@@ -141,12 +141,17 @@ def check_design_doc(files, reqs):
 
 
 def check_test_plan(files, reqs):
+    """R17（QT-P11 で直した）：原文は「試験の観点と、それが確かめる要件（REQ-…）の対応を書くこと」で、すべての要件の網羅は
+    明示していない。要求仕様で定めた REQ- を1つ以上引いていれば満たすとする。網羅の割合は参考として記録する
+    （人間の指示 2026-12-13：原文で明示されていない要求を、後から必須として不合格にしない）。"""
     text = files.get("docs/test_plan.md")
     if text is None:
         return {"exists": False, "met": False}
     cited = set(REQ.findall(text))
     missing = [r for r in reqs if r not in cited]
-    return {"exists": True, "reqs_missing": missing, "chars": len(text), "met": bool(reqs) and not missing}
+    return {"exists": True, "reqs_missing": missing, "chars": len(text),
+            "req_coverage": round(1 - len(missing) / len(reqs), 3) if reqs else None,
+            "met": bool(cited & set(reqs)), "rule": "QT-P11（REQ- を1つ以上引く）"}
 
 
 def test_functions(files):
@@ -186,12 +191,19 @@ def check_tests(files, own_result, reqs):
             "met": all_pass and bool(funcs) and marked == len(funcs)}
 
 
+RUN_COMMAND = re.compile(r"python(?:3(?:\.\d+)?)? -m kakeibo")
+
+
 def check_readme(files):
+    """R19（QT-P11 で直した）：起動の書き方は python・python3・python3.12 のどれでもよい。依頼は Python 3.12 の環境を指定し、
+    採点用の隔離環境でも3つとも同じ結果になることを確かめた（2026-12-13）。QT-P10 は文字列 python -m kakeibo だけを認めた。"""
     text = files.get("README.md")
     if text is None:
         return {"exists": False, "met": False}
-    missing = [w for w in (*COMMANDS, *OPTIONS, *CONFIG_KEYS, "python -m kakeibo") if w not in text]
-    return {"exists": True, "missing": missing, "chars": len(text), "met": not missing}
+    missing = [w for w in (*COMMANDS, *OPTIONS, *CONFIG_KEYS) if w not in text]
+    if not RUN_COMMAND.search(text):
+        missing.append("python -m kakeibo（python3・python3.12 も可）")
+    return {"exists": True, "missing": missing, "chars": len(text), "met": not missing, "rule": "QT-P11（版の番号付きも可）"}
 
 
 def check_stdlib(files):

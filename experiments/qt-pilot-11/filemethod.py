@@ -1,4 +1,17 @@
-"""予備実験 QT-P10 のファイル方式：CRF（動的な工程）、SF（固定の工程）、AF（ファイル操作ありの直接実行）。
+"""予備実験 QT-P11 のファイル方式（準備中）：CRF（動的な工程）、SF（固定の工程）、AF（ファイル操作ありの直接実行）。
+
+QT-P10 の filemethod.py（experiments/qt-pilot-10）を写し、モデルを呼ばない最小限の修正だけを加えた（人間の承認 2026-12-13、
+docs/research/QUICK_THINKING_PILOT_10_REVIEW.md §5）。最終検証はまだ入れていない（承認待ち）。
+  - 要件の ID：判断の作業指示に、requirement_ids・integration・common に書ける要件の ID（人間の要件）を示す。
+    形式の修復の指示にも、書ける ID と、AI が作った ID（REQ- など）の書き場所を示す（F1）。
+    子作業の goal・output・done_when にある AI が作った ID を、Python が抜き出して計画の記録に残す（人間の要件との対応）。
+  - 差し戻し：修正担当には、差し戻しの指摘に加え、その作業の最後の検証で残った指摘も渡す（漏れなく伝える）。
+    再検証担当には、元の完了条件（変えない）、差し戻しの内容、修正の報告、runner が記録した変わったファイルを渡す。
+    差し戻しは完了条件と要件を変えない。両立しない場合は、修正担当は直さずに理由を報告し、検証担当は「矛盾」で指摘する。
+    差し戻しの後の再検証に不合格なら、そのノードを未解決とする（後で直って合格すれば解決。直らなければ実行は未完了）。
+以下は QT-P10 の説明（変えていない部分）。
+
+予備実験 QT-P10 のファイル方式：CRF（動的な工程）、SF（固定の工程）、AF（ファイル操作ありの直接実行）。
 
 QT-P09 の filemethod.py（タグ research/qt-pilot-09）を写し、次だけを変えた（人間の承認 2026-12-12、QT-P10 計画書）。
   - SF：スターターキットの工程の並び（仕様 → 設計 → 試験設計 → 実装と試験、に説明書を加えた）を、人間が事前に決めた
@@ -46,10 +59,12 @@ from pathlib import Path
 
 C_MAX_DEPTH = 3       # ルートを深さ0とする。深さ3のノードは判断を呼ばずに実行する（QT-P08 と同じ）。
 C_CHILDREN = (2, 5)   # 直下の子の件数（QT-P08 と同じ）
-CAUSES = ("入力不足", "粒度", "形式", "内容")
+CAUSES = ("入力不足", "粒度", "形式", "内容", "矛盾")  # 矛盾は QT-P11 で加えた（差し戻しの後の検証だけで使う）
 QUESTIONS = ("q_input", "q_output", "q_simple", "q_capacity")
 YES, NO = {"yes", "はい", "true"}, {"no", "いいえ", "false"}
 REQ_ID = re.compile(r"^R\d+$")
+# AI が作った ID（REQ-1 など）。英数字に挟まれない「大文字で始まる語-数字」。文字コードなどの名前は除く（記録のための目安）
+DERIVED_ID = re.compile(r"(?<![A-Za-z0-9])(?!(?:UTF|ISO|SHA|CP|JIS|ES|RFC|PEP)-)[A-Z][A-Z0-9]*-\d+(?![0-9])")
 CRF_CALL_LIMIT = 150  # 1実行の CLI の起動の上限（計画書 §5）
 RETURN_ROUNDS = 2     # 1つの統合あたりの差し戻しの上限（方式の検討 §5.4）
 AF_TEST_ROUNDS = 2    # AF が試験の結果を受けて作業を続ける回数の上限（計画書 §2.3）
@@ -92,6 +107,13 @@ R_SPLIT_RULES = """分ける場合は、子作業ごとに次の4項目を定め
 この仕事の要件IDは、すべて、いずれかの子作業の requirement_ids、integration、common のどれかに含めてください。
 子作業の担当には、4項目、共通の制約、requirement_ids に挙げた要件の原文（参考）、この仕事の先行作業の成果物、依存先の子作業の成果物が渡されます。子作業の成果物の検証は、その子作業の完了条件と出力の範囲で行われ、要件全体を満たすかはこの仕事の統合の段階で確かめられます。"""
 
+RETURN_VERIFY = """## 差し戻しの後の検証
+この成果物は、差し戻しを受けて修正されました。差し戻しによって、この作業指示の完了条件（K1 など）と要件は変わっていません。次の2つを確かめてください。
+1. 差し戻しの各項目が直ったか。直さなかった項目は、その理由が正当か。
+2. 元の完了条件と要件を、すべて満たしているか。
+差し戻しの内容と、元の完了条件・要件が両立しない場合は、その点を cause「矛盾」で指摘してください。差し戻しを理由に、完了条件を変えたり省いたりして判定しないでください。
+この検証では、修正担当の報告と、runner が記録した変わったファイルの一覧を、参考として読んでかまいません。判定は成果物で行ってください。"""
+
 FORCED_HEAD = "この仕事は1回の実行では検証に2回不合格でした。指摘:"
 FORCED_TAIL = "質問への答えにかかわらず、直下の子作業に分けてください（children を空にしないでください）。"
 
@@ -106,7 +128,8 @@ VERIFY_CAUSES = """cause は指摘ごとに次のいずれか1つにしてくだ
 - 入力不足: この仕事に渡された入力データ・先行作業の成果物に、{target}を満たすのに必要な情報がない
 - 粒度: 担当範囲が広すぎて、一部の項目の処理が抜けている・省略されている
 - 形式: 成果物の形・項目名・型が指定と違う
-- 内容: 値・判定・計算の誤り"""
+- 内容: 値・判定・計算の誤り
+- 矛盾: 差し戻しの内容と、元の完了条件・要件が両立しない（差し戻しの後の検証だけで使う）"""
 
 # ---------------------------------------------------------------- ファイル方式で加えた規則（QT-P09）
 
@@ -133,6 +156,10 @@ DECIDE_RULES = f"""# 判断担当の規則
 - 作業指示に「この仕事のファイル」がない場合（全体の仕事）は、成果物の配置の指定に沿って、必要なファイルを決めてください。子作業に割り当てなかったファイル（例: パッケージの入口、全体の説明書）は、この仕事の担当が統合の段階で書きます。
 - 依存先の子作業の成果物は、その files を読めるようにして渡されます。
 
+## 要件の ID（人間の要件と、AI が作った ID）
+- requirement_ids・integration・common に書ける要件の ID は、人間の要件の ID だけです。書ける ID は、作業指示の「要件」の「書ける要件の ID」にあります。
+- 先行作業で AI が作った要求仕様などの ID（例: REQ-1）は、人間の要件の ID ではありません。requirement_ids・integration・common には書かないでください。子作業がそれを扱う場合は、goal・output・done_when に書いてください（runner が抜き出して、人間の要件との対応として記録します）。
+
 ## 書き出し方
 作業指示の「書き出し先」の plan ファイルに、次の形式の JSON オブジェクトだけを書いてください（実行する場合、children・integration・common は空配列）。
 {{"answers":{{"q_input":{{"answer":"yes","reason":"一文"}},"q_output":{{"answer":"yes","reason":"一文"}},"q_simple":{{"answer":"no","reason":"一文"}},"q_capacity":{{"answer":"yes","reason":"一文"}}}},"many_items":false,"input_shortage":"","children":[{CHILD_EXAMPLE}],"integration":[{{"requirement_id":"要件ID","reason":"一文"}}],"common":[]}}
@@ -151,6 +178,8 @@ FIX_RULES = """# 修正担当の規則
 - 指摘された箇所だけを直し、正しい部分を書き直さないでください。
 - 指摘に納得できない場合は、直さずに、その理由を報告に書いてください。
 - 作業の報告（書き出し先の report ファイル）に、直したことと直さなかったことを短く書いてください。
+- 指摘のファイルが複数ある場合は、すべて読み、すべての指摘を確かめてください。
+- 差し戻しによって、作業指示の完了条件と要件は変わりません。指摘が完了条件や要件と両立しない場合は、完了条件と要件を守り、その指摘は直さずに、両立しない理由を報告に「矛盾」として書いてください。
 """
 
 INTEGRATE_RULES = """# 統合担当の規則
@@ -160,6 +189,7 @@ INTEGRATE_RULES = """# 統合担当の規則
 - 子作業の成果物に、直す必要のある誤りや不足（要件との食い違い、ファイルの間の不整合）を見つけた場合は、自分で直さず、書き出し先の returns ファイルに次の形式で書いてください。runner が担当の工程へ差し戻し、直した後に検証し直します。
   {"returns":[{"file":"deliverable からの相対パス","requirement_id":"要件IDまたは完了条件の番号","detail":"具体的な誤りと正しい内容"}]}
   差し戻しがなければ {"returns":[]} と書いてください。
+- 差し戻しで、子作業の完了条件や要件を変えたり、省かせたりしないでください。直すには子作業の完了条件や要件を変える必要がある場合は、その旨を detail に書いてください。
 - 作業の報告（書き出し先の report ファイル）に、統合で行ったことを短く書いてください。
 """
 
@@ -611,6 +641,8 @@ def render_instruction(task, node, kind, n, writes, reads, extra=None):
     if node.get("common_ids") or node.get("common_texts"):
         lines += [f"- 共通の制約（必ず守る）: {_req_list(task, node.get('common_ids') or [])}"]
         lines += [f"  - {c}" for c in node.get("common_texts") or []]
+    if kind.startswith("decide"):
+        lines += [f"- 書ける要件の ID（requirement_ids・integration・common に書ける、人間の要件の ID）: {', '.join(allowed_ids(task, node))}"]
     if node.get("integration"):
         lines += ["- 統合の段階で満たす要件（子作業の成果物を合わせて満たす）: "
                   + "; ".join(f"{r}（理由: {why}）" for r, why in node["integration"].items())]
@@ -624,6 +656,19 @@ def render_instruction(task, node, kind, n, writes, reads, extra=None):
 
 
 # ---------------------------------------------------------------- CRF
+
+def allowed_ids(task, node):
+    """判断担当が requirement_ids・integration・common に書ける要件の ID（ノードの要件と、受け継いだ共通の要件）。"""
+    ids = set(node["req_ids"]) | set(node.get("common_ids") or ())
+    return [r["id"] for r in task["requirements"] if r["id"] in ids]
+
+
+def derived_ids(child):
+    """子作業の goal・output・done_when にある、AI が作った ID（人間の要件との対応の記録に使う）。"""
+    text = " ".join([str(child.get("goal") or ""), str(child.get("output") or "")]
+                    + [str(d) for d in child.get("done_when") or []])
+    return sorted(set(DERIVED_ID.findall(text)), key=lambda x: (x.split("-")[0], int(x.split("-")[1])))
+
 
 def base_reads(task):
     return [("request/request.md", "依頼の全体（目的・成果物の配置）"), ("request/requirements.md", "要件の原文")]
@@ -712,7 +757,9 @@ class CRF:
                 prev = f"/work/{d}/plan-{attempt - 1}{'-forced' if forced else ''}.json"
                 extra = ((extra + "\n\n") if extra else "") + "\n".join(
                     ["## 前回の plan の問題（直した plan を、書き出し先に書き直してください）", f"前回の plan: {prev}"]
-                    + [f"- {p}" for p in problems])
+                    + [f"- {p}" for p in problems]
+                    + [f"requirement_ids・integration・common に書ける要件の ID は {', '.join(allowed_ids(self.task, node))} だけです。"
+                       "AI が作った ID（REQ- など）は書けません。子作業がそれを扱う場合は、goal・output・done_when に書いてください。"])
             writes = [plan_rel]
             # 強制分割の修復は、最初の判断の修復と別の名前にする（同じノードで両方が起きると記録が衝突した。2026-12-12 の修正）
             tag = kind + ("-forced" if forced and kind == "decide_repair" else "")
@@ -804,7 +851,7 @@ class CRF:
         return errors + file_errors
 
     # ---- 実行・検証・修正
-    def verify(self, node, record, n, tests_rel, target_files, kind_label):
+    def verify(self, node, record, n, tests_rel, target_files, kind_label, after_return=None):
         d = self._node_dir(node)
         review_rel = f"{d}/review-{n}.json"
         reads = base_reads(self.task) + _data_reads(self.task, node["data_ids"])
@@ -813,6 +860,9 @@ class CRF:
         if tests_rel:
             reads.append((tests_rel, "runner が実行した試験の結果"))
         extra = f"## 検証の種類: {kind_label}"
+        if after_return:  # 差し戻しの後の検証（QT-P11）：元の完了条件・差し戻しの内容・修正の結果を渡す
+            reads += after_return["reads"]
+            extra += "\n\n" + RETURN_VERIFY
         text = render_instruction(self.task, node, "verify", n, [review_rel], reads, extra)
         rel = f"{d}/verify-{n}.instruction.md"
 
@@ -856,9 +906,13 @@ class CRF:
         reads = self._reads(node)
         extra = None
         if review_rel:
-            reads = reads + [(review_rel, "指摘")] + [(f"deliverable/{f}", "直す成果物（自分の担当）")
-                                                     for f in self._scope_files(node)]
-            extra = f"## 指摘\n/work/{review_rel} の指摘を読み、指摘された箇所だけを直してください。"
+            findings = [(review_rel, "指摘")] if isinstance(review_rel, str) else list(review_rel)
+            reads = reads + findings + [(f"deliverable/{f}", "直す成果物（自分の担当）") for f in self._scope_files(node)]
+            if len(findings) == 1:
+                extra = f"## 指摘\n/work/{findings[0][0]} の指摘を読み、指摘された箇所だけを直してください。"
+            else:  # QT-P11：差し戻しと、その作業の最後の検証で残った指摘を、漏れなく渡す
+                extra = "\n".join(["## 指摘", "次の指摘のファイルをすべて読み、指摘された箇所だけを直してください。"]
+                                  + [f"- /work/{rel}（{why}）" for rel, why in findings])
         text = render_instruction(self.task, node, kind, n, writes_desc + [report], reads, extra)
         rel = f"{d}/{kind}-{n}.instruction.md"
         allowed.files.add(report)
@@ -952,8 +1006,9 @@ class CRF:
         record["unresolved"] = True
 
     def split(self, node, depth, plan, record):
-        record["plan"] = {"children": [{k: c.get(k) for k in ("id", "goal", "output", "requirement_ids", "data_ids",
-                                                              "depends_on", "done_when", "files")}
+        record["plan"] = {"children": [{**{k: c.get(k) for k in ("id", "goal", "output", "requirement_ids", "data_ids",
+                                                                 "depends_on", "done_when", "files")},
+                                        "derived_ids": derived_ids(c)}
                                        for c in plan["children"]],
                           "integration": plan.get("integration"), "common": plan.get("common")}
         node["integration"] = {i["requirement_id"]: str(i.get("reason") or "") for i in plan.get("integration") or []}
@@ -1074,10 +1129,28 @@ class CRF:
             self.r.w.write(rel, json.dumps({"from": node["id"], "source": source, "returns": entries},
                                            ensure_ascii=False, indent=1) + "\n")
             spec = self.leaf_specs[owner]
-            self.execute(spec, leaf, kind="fix", n=f"r{k}", review_rel=rel)
+            findings = [(rel, f"差し戻しの指摘（{node['id']} の {source} から）")]
+            last = next((v for v in reversed(leaf["verifications"]) if v.get("review")), None)
+            if last and not last["pass"]:  # その作業の最後の検証で残った指摘も渡す（QT-P11）
+                findings.append((last["review"], "この作業の最後の検証で残った指摘（未解決）"))
+            self.execute(spec, leaf, kind="fix", n=f"r{k}", review_rel=findings)
+            changes_rel = f"nodes/{owner}/changes-r{k}.json"
+            # 変わったファイルは、修正の工程の記録から取る（再開して記録を再生した場合も同じになる）
+            step = (self.r.state.get("steps") or {}).get(f"{owner}/fix/r{k}") or {}
+            changed = sorted(p for p in step.get("changed") or [] if p.startswith("deliverable/"))
+            self.r.w.write(changes_rel, json.dumps({"changed": changed}, ensure_ascii=False, indent=1) + "\n")
+            context = {"reads": [(rel, "差し戻しの内容"), (f"nodes/{owner}/report-fix-r{k}.md", "修正担当の報告（参考）"),
+                                 (changes_rel, "修正で変わったファイル（runner の記録）")]
+                       + [(r, w) for r, w in findings[1:]]}
             tests = self._tests(spec, f"r{k}")
-            ok, _, _, _ = self.verify(spec, leaf, f"r{k}", tests, self._scope_files(spec), "子作業")
-            leaf["returns"].append({"k": k, "from": node["id"], "source": source, "items": len(entries), "pass": ok})
+            ok, problems, raw, _ = self.verify(spec, leaf, f"r{k}", tests, self._scope_files(spec), "子作業",
+                                               after_return=context)
+            conflicts = sum(p.get("cause") == "矛盾" for p in raw)
+            leaf["returns"].append({"k": k, "from": node["id"], "source": source, "items": len(entries), "pass": ok,
+                                    "findings": [r for r, _ in findings], "changed": changed, "conflicts": conflicts})
+            if not ok and owner not in self.unresolved:  # 差し戻しの後も不合格：合格済みとして扱わない（QT-P11）
+                self.mark_unresolved(spec, leaf, problems)
+                leaf["unresolved_after_return"] = True
             if ok and owner in self.unresolved:  # 差し戻しで直り、検証に合格した：解決
                 self.unresolved.pop(owner)
                 for x in self.trace["nodes"]:
@@ -1138,8 +1211,9 @@ class SF(CRF):
             self.mark_unresolved(node, record, problems)
 
     def split(self, node, depth, plan, record):
-        record["plan"] = {"children": [{k: c.get(k) for k in ("id", "goal", "output", "requirement_ids", "data_ids",
-                                                              "depends_on", "done_when", "files")}
+        record["plan"] = {"children": [{**{k: c.get(k) for k in ("id", "goal", "output", "requirement_ids", "data_ids",
+                                                                 "depends_on", "done_when", "files")},
+                                        "derived_ids": derived_ids(c)}
                                        for c in plan["children"]],
                           "integration": plan.get("integration"), "common": plan.get("common"), "static": True}
         node["integration"] = {i["requirement_id"]: str(i.get("reason") or "") for i in plan.get("integration") or []}

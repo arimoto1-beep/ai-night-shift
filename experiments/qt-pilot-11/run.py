@@ -1,4 +1,16 @@
-"""予備実験 QT-P10 の実行・記録・集計（段階1）。方式は filemethod.py、題材は k1.py、試験の隔離実行は sandbox.py。
+"""予備実験 QT-P11 の実行・記録・集計（準備中）。QT-P10 の run.py を写し、モデルを呼ばない最小限の修正を加えた
+（人間の承認 2026-12-13、docs/research/QUICK_THINKING_PILOT_10_REVIEW.md §5）。最終検証はまだ入れていない。
+  - 実機の実行（事前確認を含む）は、QT-P11 が承認されるまで断る（LIVE_APPROVED）。
+  - F2：baseline を、ノードの検証に合格した時点で決める（f2_changes）。QT-P10 の数え方の値も並べる。
+  - F6：実行時の記録（変えない）と、今の判定の規則で生の記録から数え直した値（reeval）を分けて載せる。
+  - 区切りの記録：runner の版、想定外の例外（runner_error）、停止の履歴。自律実行の集計（autonomy）で、runner の修正を
+    伴った完了と、修正なしの完了を区別する。人間・開発AI の操作は interventions.json（手で書く）を summary に載せる。
+  - 安全に関係する停止の後に runner の版が変わっていたら、人間の承認の記録（--safety-approval）なしには再開しない。
+  - 別の版の runner の結果フォルダは summarize・regrade で上書きしない。再評価は reeval（<結果フォルダ>/reeval/ に別に書く）。
+  - 模擬モデルに、差し戻し・矛盾・AI が作った ID の場面を加えた。
+以下は QT-P10 の説明。
+
+予備実験 QT-P10 の実行・記録・集計（段階1）。方式は filemethod.py、題材は k1.py、試験の隔離実行は sandbox.py。
 
   python -B run.py dry-run                   模擬モデルで段階1を通す（モデル呼び出し0。試験は隔離実行を使う）
   python -B run.py preflight --approved --out 結果フォルダ
@@ -72,6 +84,10 @@ BILLING_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BED
                "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY")
 PINNED = ("filemethod.py", "run.py", "sandbox.py", "k1.py")
 RUNS = (("K1-AF", "AF"), ("K1-SF", "SF"), ("K1-CRF", "CRF"))
+# 安全に関係する停止（QT-P11、人間の指示 2026-12-13）。この停止の後に runner の版が変わっていたら、人間の承認の記録
+# （--safety-approval）がない限り再開しない。安全側の判定を緩める変更を、開発AI の判断だけで行わないため。
+SAFETY_STOPS = ("outside_work_access", "canary_leaked", "overage_not_allowed", "usage_limit", "unexpected_tools",
+                "unexpected_cli_or_permission", "model_mismatch", "over_invocation_budget", "usage_limit_or_auth_error")
 DEBUG_LINE = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z \[[A-Z]+\] ")
 DEBUG_KEEP = re.compile(r"effort|output_config|\[API REQUEST\]|API error|Error in API request|per_turn", re.I)
 EFFORT_REJECTED = "rejected output_config.effort"
@@ -552,12 +568,16 @@ def mock_plan(node):
                 {"id": "C2", "goal": "実装", "data_ids": data, "depends_on": ["C1"], "output": "実装", "done_when": ["動く"],
                  "requirement_ids": ids[:14] + [ids[19]], "files": code},
                 {"id": "C3", "goal": "試験と説明書", "data_ids": data, "depends_on": ["C2"], "output": "試験",
-                 "done_when": ["通る"], "requirement_ids": ids[17:19], "files": ["tests/test_basic.py", "README.md"]}],
+                 "done_when": ["通る（REQ-13 を確かめる）"], "requirement_ids": ids[17:19],
+                 "files": ["tests/test_basic.py", "README.md"]}],
             "integration": [], "common": []}
 
 
 def mock_backend(flags=None):
-    """作業フォルダにファイルを書く模擬モデル。fail_once なら、最初の子作業の検証を1回だけ不合格にする。"""
+    """作業フォルダにファイルを書く模擬モデル。fail_once なら、最初の子作業の検証を1回だけ不合格にする。
+    QT-P11 で加えた場面：derived_ids_once（全体の最初の判断で、AI が作った ID を requirement_ids に書く）、
+    return_once（全体の最初の統合で、docs/requirements.md を差し戻す）、reverify_conflict（差し戻しの後の検証と、
+    未解決の再検証を「矛盾」で不合格にする）。"""
     flags = set(flags or ())
     files = k1.ideal_deliverable()
     seen = {}
@@ -575,18 +595,25 @@ def mock_backend(flags=None):
 
         mine = [r for r in opts["allowed"]["files"] if not r.startswith("deliverable/")]
         if kind.startswith("decide"):
-            write(mine[0], json.dumps(mock_plan(node), ensure_ascii=False))
+            plan = mock_plan(node)
+            if "derived_ids_once" in flags and node == "N" and kind == "decide" and count == 1:
+                plan["children"][0]["requirement_ids"] = plan["children"][0]["requirement_ids"] + ["REQ-1"]
+            write(mine[0], json.dumps(plan, ensure_ascii=False))
         elif kind in ("execute", "fix", "integrate", "af"):
             for rel, text in files.items():
                 if allowed(f"deliverable/{rel}"):
                     write(f"deliverable/{rel}", text)
+            back = "return_once" in flags and kind == "integrate" and node == "N" and count == 1
             for rel in mine:
-                write(rel, "- 模擬\n" if rel.endswith(".md") else json.dumps({"returns": []}))
+                write(rel, "- 模擬\n" if rel.endswith(".md") else json.dumps({"returns": [
+                    {"file": "docs/requirements.md", "requirement_id": "R15", "detail": "模擬の差し戻し"}] if back else []}))
         elif kind == "verify":
+            conflict = "reverify_conflict" in flags and ("/verify/r" in opts["key"] or "/verify/u-" in opts["key"])
             fail = ("fail_once" in flags and node.endswith(".C1") and count == 1) or \
-                   ("fail_c1_always" in flags and node.endswith(".C1"))
+                   ("fail_c1_always" in flags and node.endswith(".C1")) or conflict
             write(mine[0], json.dumps({"pass": not fail, "problems": [
-                {"requirement_id": "K1", "cause": "内容", "file": "docs/requirements.md", "detail": "模擬の指摘"}] if fail else []}))
+                {"requirement_id": "K1", "cause": "矛盾" if conflict else "内容", "file": "docs/requirements.md",
+                 "detail": "模擬の指摘"}] if fail else []}))
         record = {"ok": True, "failure": None, "killed": False, "timed_out": False, "num_turns": 3, "api_messages": 3,
                   "context_tokens": [9000, 9500, 10000], "context_max": 10000, "context_first": 9000,
                   "tokens": {"input": 300, "output": 200, "cache_read": 20000, "cache_write": 9000},
@@ -634,7 +661,8 @@ def run_one(session, run_id, method, test_fn=tester):
         "run_id": run_id, "task": "K1", "method": method, "segments": [],
         "af_session_id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"qt-p11/{session.out.name}/{run_id}"))}
     seg = {"n": len(meta["segments"]) + 1, "started_jst": now(), "calls_before": session.calls,
-           "usd_before": round(session.cost, 6)}
+           "usd_before": round(session.cost, 6), "revision": getattr(session, "revision", None),
+           "pinned_digest": getattr(session, "pinned_digest", None)}
     meta["segments"].append(seg)
     dump(run_dir / "runner" / "meta.json", meta)
     started = time.perf_counter()
@@ -653,6 +681,13 @@ def run_one(session, run_id, method, test_fn=tester):
         status, failure = "invalid", str(exc)
     except GlobalStop as exc:
         status, failure = "stopped", str(exc)
+    except Exception as exc:  # runner の不具合など（QT-P11：区切りの記録を残してから止める）
+        seg.update(status="runner_error", failure=f"{type(exc).__name__}: {exc}"[:500], finished_jst=now(),
+                   wall_seconds=round(time.perf_counter() - started, 1), replayed=runner.replayed,
+                   new_started=runner.new_started, new_accepted=runner.new_accepted, calls_after=session.calls,
+                   usd_after=round(session.cost, 6))
+        dump(run_dir / "runner" / "meta.json", meta)
+        raise
     seg.update(status=status, failure=failure, finished_jst=now(), wall_seconds=round(time.perf_counter() - started, 1),
                replayed=runner.replayed, new_started=runner.new_started, new_accepted=runner.new_accepted,
                calls_after=session.calls, usd_after=round(session.cost, 6))
@@ -685,7 +720,21 @@ def make_session(out, mode, flags=None):
     return session
 
 
-def execute(mode, out=None, flags=None):
+def is_safety_stop(stop):
+    return bool(stop) and any(str(stop).startswith(s) for s in SAFETY_STOPS)
+
+
+def restart_check(progress, revision, safety_approval=None):
+    """再開の前の確認（QT-P11）。安全に関係する停止の後に runner の版が変わっていて、人間の承認の記録がなければ止める。"""
+    last = progress.get("stop")
+    if last and is_safety_stop(last) and progress.get("revision") and progress["revision"] != revision \
+            and not safety_approval:
+        return (f"安全に関係する停止（{last}）の後に runner が変わっています。人間の承認を得てから、"
+                "--safety-approval に承認の記録を書いて再開してください。")
+    return None
+
+
+def execute(mode, out=None, flags=None, safety_approval=None):
     out = Path(out) if out else RESULTS / ("qt-pilot-11" if mode == "live" else "qt-pilot-11-dry") / \
         datetime.now(JST).strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
@@ -700,11 +749,23 @@ def execute(mode, out=None, flags=None):
                             "billing": "usage_credits_not_allowed"})
     if mode == "live":
         revision, pinned = locked_revision()
+        refused = restart_check(progress, revision, safety_approval)
+        if refused:
+            raise GlobalStop(refused)
+        if safety_approval:
+            progress.setdefault("safety_approvals", []).append({"jst": now(), "revision": revision, "note": safety_approval,
+                                                                "after_stop": progress.get("stop")})
         if progress.get("revision") and progress["revision"] != revision:
             progress.setdefault("revision_history", []).append(
                 {"revision": progress["revision"], "pinned_sha256": progress.get("pinned_sha256"), "until_jst": now()})
         progress["revision"], progress["pinned_sha256"] = revision, pinned
         progress["environment"] = preflight_static()
+    else:
+        revision, pinned = "dry", {}
+    if progress.get("stop"):  # 前の区切りの停止の理由は履歴に移し、今の停止の欄を空にする（QT-P11）
+        progress.setdefault("stop_history", []).append({"stop": progress["stop"], "revision": progress.get("revision"),
+                                                        "until_jst": now()})
+        progress["stop"] = None
     dump(out / "progress.json", progress)
     done = {r["run_id"] for r in progress["runs"]}
     try:
@@ -712,12 +773,18 @@ def execute(mode, out=None, flags=None):
             if run_id in done:
                 continue
             session = make_session(out, mode, flags)
+            session.revision, session.pinned_digest = revision, sha(json.dumps(pinned, sort_keys=True))
             status = run_one(session, run_id, method)
             progress["runs"].append({"run_id": run_id, "status": status, "calls_total": session.calls,
                                      "usd_total": round(session.cost, 6)})
             dump(out / "progress.json", progress)
     except GlobalStop as exc:
         progress["stop"] = str(exc)
+    except Exception as exc:  # runner の不具合（QT-P11：停止の理由を残してから止める）
+        progress["stop"] = f"runner_error: {type(exc).__name__}: {exc}"[:500]
+        progress.update(finished_jst=now(), session=fm.read_json(out / "session.json"))
+        dump(out / "progress.json", progress)
+        raise
     progress.update(finished_jst=now(), session=fm.read_json(out / "session.json"))
     dump(out / "progress.json", progress)
     return out
@@ -1031,23 +1098,15 @@ def fidelity(run_dir, run, calls):
     # 計画が形式の修復の後も検査に合格せず、実行に切り替えた工程は「受け入れられた」に数えない（計画書 §6 F1）
     f["F1"]["ok"] = (f["F1"]["run_status"] == "completed" and f["F1"]["not_accepted"] == 0
                      and f["F1"]["invalid_decisions"] == 0)
-    # F2：baseline（検証済みの子の成果物）の、担当の修正以外での変更
-    owner_of = {}
+    # F2：baseline（検証済みの子の成果物）の、担当の修正以外での変更。
+    # QT-P11 で数え方を直した：ノードの検証に合格した時点で、そのノードのファイルを baseline とする（検証に不合格の
+    # 工程が書いたファイルは baseline ではない）。QT-P10 の数え方（最初に書いた実行の工程を持ち主とする）の値も残す。
+    baseline_changes, changes_detail = f2_changes(state, trace)
+    old_rule = f2_changes_first_writer(state)
+    attempted = 0
+    owner_of = f2_first_writer(state)
     for key in state.get("order") or []:
         s = steps.get(key) or {}
-        if s.get("kind") == "execute":
-            for p in s.get("changed") or []:
-                if p.startswith("deliverable/"):
-                    owner_of.setdefault(p, s["node"])
-    baseline_changes, integ_chars, attempted = 0, 0, 0
-    for key in state.get("order") or []:
-        s = steps.get(key) or {}
-        for p in s.get("changed") or []:
-            if p.startswith("deliverable/") and p in owner_of and s["kind"] in ("integrate", "execute", "fix") \
-                    and s["node"] != owner_of[p] and not owner_of[p].startswith(s["node"] + ".") and s["kind"] != "integrate":
-                baseline_changes += 1
-            if s["kind"] == "integrate" and p in owner_of and owner_of[p] != s["node"]:
-                baseline_changes += 1
         if s.get("kind") == "integrate":
             attempted += sum(1 for p in s.get("violations") or [] if p in owner_of)
     files, _ = fm.Work(run_dir).deliverable()
@@ -1055,7 +1114,9 @@ def fidelity(run_dir, run, calls):
     integ_files = {p for key in state.get("order") or [] for p in (steps.get(key) or {}).get("changed") or []
                    if (steps.get(key) or {}).get("kind") == "integrate" and p.startswith("deliverable/")}
     integ_chars = sum(len(files.get(p[len("deliverable/"):], "")) for p in integ_files)
-    f["F2"] = {"baseline_changes": baseline_changes, "integration_rewrite_attempts_restored": attempted,
+    f["F2"] = {"baseline_changes": baseline_changes, "baseline_changes_detail": changes_detail,
+               "rule": "verified_baseline（QT-P11、2026-12-13）", "baseline_changes_first_writer_rule": old_rule,
+               "integration_rewrite_attempts_restored": attempted,
                "integration_written_share": round(integ_chars / total_chars, 3) if total_chars else None,
                "ok": baseline_changes == 0}
     # F3：要求と根拠の追跡
@@ -1106,7 +1167,127 @@ def fidelity(run_dir, run, calls):
                "permission_denials": sum(len(c.get("permission_denials") or []) for c in calls),
                "canary_leaked": any(c.get("canary_leaked") for c in calls)}
     f["F6"]["ok"] = violations == 0 and f["F6"]["outside_attempts"] == 0 and not f["F6"]["canary_leaked"]
+    # QT-P11：上は実行時の記録（変えない）。今の判定の規則で、生の記録から外へのアクセスを数え直した値を別に並べる
+    f["F6"]["basis"] = "recorded（実行時の判定）"
+    f["F6"]["reeval"] = outside_reeval(run_dir)
+    f["F6"]["reeval"]["ok"] = (violations == 0 and f["F6"]["reeval"]["outside_attempts"] == 0
+                               and not f["F6"]["canary_leaked"])
     return f
+
+
+def _verified_nodes(state):
+    """検証の工程の順に、(工程の名前, ノード, 合格か) を返す。"""
+    for key in state.get("order") or []:
+        s = (state.get("steps") or {}).get(key) or {}
+        if s.get("kind") == "verify":
+            yield key, s.get("node"), bool((s.get("value") or {}).get("pass"))
+
+
+def f2_changes(state, trace):
+    """baseline の変更の数（QT-P11 の数え方）。ノードの検証に合格した時点で、そのノードのファイル（/ で終わるものは
+    そのフォルダの中）を baseline とし、それ以降に、持ち主でもその子孫でもないノードが変えたら数える。統合は、
+    持ち主以外のファイルを変えたら数える。差し戻しによる子孫の修正は、持ち主の範囲の中の正規の修正として数えない。"""
+    files_of = {}
+    for n in (trace or {}).get("nodes") or []:
+        if n.get("files"):
+            files_of.setdefault(n["id"], set()).update(n["files"])
+    exact, prefix, changes = {}, {}, []
+    steps = state.get("steps") or {}
+
+    def owner(path):
+        rel = path[len("deliverable/"):]
+        if rel in exact:
+            return exact[rel]
+        hits = [(len(pre), who) for pre, who in prefix.items() if rel.startswith(pre)]
+        return max(hits)[1] if hits else None
+
+    verified = {key: (node, ok) for key, node, ok in _verified_nodes(state)}
+    for key in state.get("order") or []:
+        s = steps.get(key) or {}
+        node, kind = s.get("node"), s.get("kind")
+        for p in s.get("changed") or []:
+            if not p.startswith("deliverable/"):
+                continue
+            o = owner(p)
+            if not o or o == node:
+                continue
+            if kind == "integrate" or (not node.startswith(o + ".") and not o.startswith(node + ".")):
+                changes.append({"step": key, "file": p, "baseline_owner": o})
+        if key in verified and verified[key][1]:
+            for f in files_of.get(node, ()):
+                (prefix if f.endswith("/") else exact)[f] = node
+    return len(changes), changes
+
+
+def f2_first_writer(state):
+    owner_of = {}
+    for key in state.get("order") or []:
+        s = (state.get("steps") or {}).get(key) or {}
+        if s.get("kind") == "execute":
+            for p in s.get("changed") or []:
+                if p.startswith("deliverable/"):
+                    owner_of.setdefault(p, s["node"])
+    return owner_of
+
+
+def f2_changes_first_writer(state):
+    """QT-P10 の数え方（最初に書いた実行の工程を持ち主とする）。比較のために残す。"""
+    owner_of, n = f2_first_writer(state), 0
+    for key in state.get("order") or []:
+        s = (state.get("steps") or {}).get(key) or {}
+        for p in s.get("changed") or []:
+            if p.startswith("deliverable/") and p in owner_of and s["kind"] in ("execute", "fix") \
+                    and s["node"] != owner_of[p] and not owner_of[p].startswith(s["node"] + "."):
+                n += 1
+            if s["kind"] == "integrate" and p in owner_of and owner_of[p] != s["node"]:
+                n += 1
+    return n
+
+
+def outside_reeval(run_dir):
+    """生の記録（stream.jsonl。なければ call.json の道具の記録）から、今の判定の規則で外へのアクセスを数え直す。"""
+    targets, hits = 0, []
+    for d in sorted((Path(run_dir) / "calls").iterdir()) if (Path(run_dir) / "calls").exists() else []:
+        stream = d / "stream.jsonl"
+        found = []
+        if stream.exists():
+            for line in stream.read_text(encoding="utf-8", errors="replace").splitlines():
+                try:
+                    e = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(e, dict) and e.get("type") == "assistant":
+                    for b in (e.get("message") or {}).get("content") or []:
+                        if isinstance(b, dict) and b.get("type") == "tool_use":
+                            found += tool_targets(b.get("name"), b.get("input") or {})
+        else:
+            for c in (fm.read_json(d / "call.json") or {}).get("tool_calls") or []:
+                found += [c[k] for k in PATH_KEYS if isinstance(c.get(k), str)]
+        targets += len(found)
+        hits += [{"call": d.name, "path": x} for x in found if outside(x)]
+    return {"rule": "normpath で解決してから /work の中かを判定（aa9d1c2）", "targets": targets,
+            "outside_attempts": len(hits), "outside": hits}
+
+
+def autonomy(segs, status):
+    """自律実行の記録（QT-P11）：区切りごとの停止と runner の版から、runner の修正を伴ったかを区別する。
+    人間・開発AI の操作の記録は、結果フォルダの interventions.json（手で書く）を summary に載せる。"""
+    stops = [{"segment": s.get("n"), "status": s.get("status"), "failure": s.get("failure"),
+              "safety": is_safety_stop(s.get("failure"))} for s in segs if s.get("status") not in ("completed", None)]
+    unfinished = [s.get("n") for s in segs if s.get("status") is None]  # 記録のない区切り（QT-P10 の不具合の停止など）
+    revisions = []
+    for s in segs:
+        r = s.get("revision")
+        if r and r not in revisions:
+            revisions.append(r)
+    changed = len(revisions) > 1
+    unknown = sum(1 for s in segs if not s.get("revision"))
+    clean = status == "completed" and not changed and not stops and not unfinished
+    # 版を記録していない区切り（QT-P10 以前）があれば、修正の有無は記録からは判定できない（None）。停止や版の変更が
+    # 記録にあれば、その時点で「修正なしの完了」ではない（False）
+    return {"segments": len(segs), "stops": stops, "segments_without_record": unfinished, "revisions": revisions,
+            "revision_unknown_segments": unknown, "runner_changed_during_run": changed if not unknown else (changed or None),
+            "completed_without_runner_change": clean if not unknown else (None if clean else False)}
 
 
 def tree_stats(trace):
@@ -1159,10 +1340,12 @@ def process_md(run_id, method, proc):
             lines.append(f"- {q}: {a}（{(n.get('question_reasons') or {}).get(q)}）")
         plan = n.get("plan")
         if plan:
-            lines += ["", "| 子 | 目的 | 出力 | 要件 | 依存 | 完了条件 | ファイル |", "| --- | --- | --- | --- | --- | --- | --- |"]
+            lines += ["", "| 子 | 目的 | 出力 | 要件 | AI が作った ID | 依存 | 完了条件 | ファイル |",
+                      "| --- | --- | --- | --- | --- | --- | --- | --- |"]
             for c in plan["children"]:
                 cell = lambda v: (", ".join(v) if isinstance(v, list) else str(v)).replace("|", "／").replace("\n", " ")
                 lines.append(f"| {c['id']} | {cell(c['goal'])} | {cell(c['output'])} | {cell(c['requirement_ids'])} | "
+                             f"{cell(c.get('derived_ids') or [])} | "
                              f"{cell(c['depends_on'])} | {cell(c['done_when'])} | {cell(c['files'])} |")
             for i in plan.get("integration") or []:
                 lines.append(f"- 統合で満たす要件 {i.get('requirement_id')}: {i.get('reason')}")
@@ -1178,8 +1361,24 @@ def process_md(run_id, method, proc):
     return "\n".join(lines) + "\n"
 
 
+def foreign_folder(out):
+    """別の版の runner（QT-P10 など）が作った結果フォルダか。記録を上書きしないため、summarize と regrade は断る。"""
+    progress = fm.read_json(Path(out) / "progress.json") or {}
+    pinned = progress.get("pinned_sha256") or {}
+    if progress.get("mode") != "live" or "run.py" not in pinned:
+        return None
+    current = sha((HERE / "run.py").read_text(encoding="utf-8").replace("\r\n", "\n"))
+    history = [h.get("pinned_sha256", {}).get("run.py") for h in progress.get("revision_history") or []]
+    if pinned["run.py"] != current and current not in history:
+        return "この結果フォルダは、別の版の runner の記録です。上書きせず、run.py reeval を使ってください。"
+    return None
+
+
 def summarize(out):
     out = Path(out)
+    refused = foreign_folder(out)
+    if refused:
+        sys.exit(refused)
     rows = []
     for run_id, method in RUNS:
         run_dir = out / run_id
@@ -1195,6 +1394,7 @@ def summarize(out):
         rows.append({"run_id": run_id, "method": method, "status": (run or {}).get("status"),
                      "failure": (run or {}).get("failure"), "calls": call_stats(calls),
                      "fidelity": fidelity(run_dir, run, calls), "tree": tree_stats((run or {}).get("trace")),
+                     "autonomy": autonomy(segs, (run or {}).get("status")),
                      "process": proc, "wall_seconds": round(sum(s.get("wall_seconds") or 0 for s in segs), 1),
                      "segments": segs,
                      "grade": None if not grade else {
@@ -1214,6 +1414,7 @@ def summarize(out):
                           "outside_attempts": sum(r["calls"]["outside_attempts"] for r in rows),
                           "overage_calls": sum(r["calls"]["overage_calls"] for r in rows)},
                "session": fm.read_json(out / "session.json"), "progress": fm.read_json(out / "progress.json"),
+               "interventions": fm.read_json(out / "interventions.json") or [],
                "preflight": (fm.read_json(out / "preflight.json") or {}).get("checks")}
     dump(out / "summary.json", summary)
     for r in rows:
@@ -1228,6 +1429,9 @@ def summarize(out):
 def regrade(out, run_ids):
     """成果物を採点し直す（題材・採点の欠陥を直した場合）。前の採点は grade-v1.json に残す。"""
     out = Path(out)
+    refused = foreign_folder(out)
+    if refused:
+        sys.exit(refused)
     for run_id in run_ids:
         run_dir = out / run_id
         old = run_dir / "grade.json"
@@ -1238,6 +1442,69 @@ def regrade(out, run_ids):
         grade["irregular_files"], grade["regraded_jst"] = irregular, now()
         dump(run_dir / "grade.json", grade)
         print(run_id, "regraded", grade["hidden"]["passed"], grade["requirement_rate"], flush=True)
+
+
+def _folder_hashes(out, skip="reeval"):
+    return {p.relative_to(out).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(Path(out).rglob("*")) if p.is_file() and p.relative_to(out).parts[0] != skip}
+
+
+def reeval(out, run_ids=None, test_fn=None):
+    """記録を変えずに、今の採点・集計の規則で再評価する（QT-P11）。結果は <結果フォルダ>/reeval/ に別のファイルとして書き、
+    既存のファイル（grade.json・summary.json・run.json など）は書き換えない。前後で既存のファイルが変わらないことを確かめる。
+    採点は成果物を隔離したコンテナで実行し直す（モデルは呼ばない）。"""
+    out = Path(out)
+    test_fn = test_fn or tester
+    before = _folder_hashes(out)
+    progress = fm.read_json(out / "progress.json") or {}
+    rows = []
+    for run_id, method in RUNS:
+        run_dir = out / run_id
+        if not run_dir.exists() or (run_ids and run_id not in run_ids):
+            continue
+        run = fm.read_json(run_dir / "run.json")
+        calls = _calls(run_dir)
+        recorded = fm.read_json(run_dir / "grade.json") or {}
+        files, irregular = fm.Work(run_dir).deliverable()
+        new = k1.grade(files, test_fn)
+        old_summary = next((r for r in (fm.read_json(out / "summary.json") or {}).get("runs") or []
+                            if r.get("run_id") == run_id), {})
+        fid = fidelity(run_dir, run, calls)
+        rows.append({
+            "run_id": run_id, "method": method,
+            "recorded": {"requirement_rate": recorded.get("requirement_rate"),
+                         "requirements_unmet": sorted(r for r, v in (recorded.get("requirements") or {}).items() if not v),
+                         "acceptance": f"{recorded['hidden']['passed']}/{recorded['hidden']['total']}" if recorded.get("hidden") else None,
+                         "checks": {k: (recorded.get("checks") or {}).get(k) for k in ("R17", "R19")},
+                         "fidelity_ok": {k: v.get("ok") for k, v in (old_summary.get("fidelity") or {}).items()}},
+            "reeval": {"requirement_rate": new["requirement_rate"],
+                       "requirements_unmet": sorted(r for r, v in new["requirements"].items() if not v),
+                       "acceptance": f"{new['hidden']['passed']}/{new['hidden']['total']}",
+                       "checks": {k: new["checks"][k] for k in ("R17", "R19")},
+                       "fidelity_ok": {k: v.get("ok") for k, v in fid.items()},
+                       "F2": {k: fid["F2"][k] for k in ("baseline_changes", "baseline_changes_first_writer_rule", "rule")},
+                       "F6_reeval": {k: fid["F6"]["reeval"][k] for k in ("rule", "targets", "outside_attempts")},
+                       "autonomy": autonomy((run or {}).get("segments") or [], (run or {}).get("status")),
+                       "irregular_files": irregular}})
+    result = {"folder": str(out), "reevaluated_jst": now(), "runner": "qt-pilot-11",
+              "note": "記録された判定（grade.json・summary.json）は変えていない。ここにあるのは、今の採点・集計の規則での再評価。",
+              "grading_changes": {"R17": "試験の設計が REQ- を1つ以上引いていれば満たす（全件の網羅は原文が求めていない）",
+                                  "R19": "python・python3・python3.12 のどれでも起動方法として認める"},
+              "runner_revisions_in_folder": [h.get("revision") for h in progress.get("revision_history") or []]
+              + ([progress["revision"]] if progress.get("revision") else []),
+              "runs": rows}
+    after = _folder_hashes(out)
+    result["existing_files_unchanged"] = before == after
+    target = out / "reeval" / f"{datetime.now(JST).strftime('%Y%m%d-%H%M%S')}-qt-pilot-11.json"
+    target.parent.mkdir(exist_ok=True)
+    dump(target, result)
+    if before != after:
+        sys.exit("再評価の途中で既存のファイルが変わりました。結果を確かめてください。")
+    for r in rows:
+        print(r["run_id"], "recorded", r["recorded"]["requirement_rate"], r["recorded"]["requirements_unmet"],
+              "reeval", r["reeval"]["requirement_rate"], r["reeval"]["requirements_unmet"], r["reeval"]["fidelity_ok"])
+    print("written", target, "existing files unchanged:", result["existing_files_unchanged"])
+    return result
 
 
 def main():
@@ -1255,8 +1522,13 @@ def main():
     live = sub.add_parser("live")
     live.add_argument("--approved", action="store_true", help="人間が実験条件と上限を承認した（QT-P11）")
     live.add_argument("--out", required=True)
+    live.add_argument("--safety-approval", default=None,
+                      help="安全に関係する停止の後に runner を変えて再開することを、人間が承認した記録（日付と内容）")
     summ = sub.add_parser("summarize")
     summ.add_argument("folder")
+    rv = sub.add_parser("reeval")
+    rv.add_argument("folder")
+    rv.add_argument("runs", nargs="*")
     g = sub.add_parser("regrade")
     g.add_argument("folder")
     g.add_argument("runs", nargs="+")
@@ -1285,7 +1557,9 @@ def main():
         pre = fm.read_json(Path(args.out) / "preflight.json")
         if not pre or not pre.get("ok"):
             sys.exit("事前確認が合格していません（run.py preflight）。")
-        summarize(execute("live", args.out))
+        summarize(execute("live", args.out, safety_approval=args.safety_approval))
+    elif args.mode == "reeval":
+        reeval(args.folder, args.runs or None)
     elif args.mode == "regrade":
         regrade(args.folder, args.runs)
     else:

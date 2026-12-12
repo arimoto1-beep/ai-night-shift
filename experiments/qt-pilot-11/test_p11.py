@@ -325,3 +325,224 @@ def test_reeval_keeps_existing_files(tmp_path):
     assert len(list((out / "reeval").glob("*.json"))) == 1
     crf = next(r for r in result["runs"] if r["run_id"] == "K1-CRF")
     assert crf["reeval"]["autonomy"]["completed_without_runner_change"] is True
+
+
+# ---------------------------------------------------------------- 最終検証（QT-P11 段階0、2026-12-13）
+
+import finalverify as fv  # noqa: E402
+import k1_fv  # noqa: E402
+import stage_a  # noqa: E402
+
+
+def _final(run_dir):
+    return fm.read_json(run_dir / "final.json")
+
+
+def test_required_items_cover_request():
+    """必須の要望は L1 と R1〜R20。機械の項目と AI のまとまりで、ちょうど1回ずつ判定する。対応表の文は原文にある。"""
+    task = k1.load()
+    items = k1_fv.items(task)
+    assert [i["id"] for i in items] == ["L1"] + [f"R{n}" for n in range(1, 21)]
+    machine = [i for i in k1_fv.MACHINE]
+    grouped = [r for rs in k1_fv.GROUPS.values() for r in rs]
+    assert sorted(machine + grouped, key=lambda x: (x[0], int(x[1:]))) == sorted([i["id"] for i in items],
+                                                                                 key=lambda x: (x[0], int(x[1:])))
+    assert len(set(machine + grouped)) == len(machine + grouped)
+    request = task["request_files"]["request/request.md"]
+    for c in k1_fv.COVERAGE:
+        assert c["clause"] in request, c["clause"]
+    assert set(k1_fv.OVERLAP) == set(k1_fv.MACHINE)  # 機械の項目は、すべて採点との重なりを記録している
+
+
+def test_check_judgement_rules():
+    files = {"README.md": "# kakeibo\n\n使い方   は  ここ。\n", "kakeibo/cli.py": "def main(argv):\n    return 0\n"}
+    value = {"items": [
+        {"id": "R1", "status": "達成", "evidence": [{"file": "/work/deliverable/README.md", "quote": "使い方 は ここ。"}]},
+        {"id": "R2", "status": "達成", "evidence": [{"file": "README.md", "quote": "この文はない"}]},
+        {"id": "R3", "status": "達成", "evidence": []},
+        {"id": "R4", "status": "未達", "reason": "ない", "targets": []},
+        {"id": "R5", "status": "未達", "reason": "README に説明がない", "targets": ["deliverable/README.md"]},
+        {"id": "R6", "status": "保留"},
+        {"id": "R7", "status": "達成", "evidence": [{"file": "README.md", "quote": "# kakeibo"}]},
+        {"id": "R7", "status": "未達"},
+        {"id": "R99", "status": "達成"}],
+        "suggestions": [{"id": "R1", "detail": "例を増やす"}, {"detail": ""}]}
+    ids = [f"R{n}" for n in range(1, 9)]
+    out, suggestions, problems = fv.check_judgement(value, ids, files)
+    assert out["R1"]["status"] == "達成" and out["R1"]["evidence"][0]["file"] == "README.md"  # 空白の違いとパスの頭は許す
+    assert out["R2"]["status"] == "判断不能" and out["R2"]["replaced"] == "根拠を確かめられない"
+    assert out["R3"]["replaced"] == "達成の根拠がない"
+    assert out["R4"]["replaced"] == "未達の理由か対象のファイルがない"
+    assert out["R5"]["status"] == "未達" and out["R5"]["targets"] == ["README.md"]
+    assert out["R6"]["replaced"] == "状態が3つのどれでもない"
+    assert out["R7"]["replaced"] == "判定が複数ある" and out["R8"]["replaced"] == "判定がない"
+    assert suggestions == [{"id": "R1", "detail": "例を増やす"}]  # 改善提案は判定と別の欄
+    assert any("R99" in p for p in problems)
+    assert fv.check_judgement(None, ["R1"], files)[0]["R1"]["status"] == "判断不能"
+
+
+def test_machine_checks():
+    files = k1.ideal_deliverable()
+    ok = {"passed": 1, "failed": 0, "collect_errors": [], "tests": [], "runner_error": None}
+    checks, status = k1_fv.machine_checks(files, [], ok)
+    assert all(c["ok"] for c in checks.values()) and set(status.values()) == {"達成"}
+    bad = dict(files)
+    bad["tests/helpers.py"] = "def test_hidden_here():\n    pass\n"
+    bad["notes.txt"] = "x"
+    bad["kakeibo/cli.py"] = bad["kakeibo/cli.py"].replace("def main(", "def run_main(")
+    checks, status = k1_fv.machine_checks(bad, [], dict(ok, failed=1))
+    assert status == {"L1": "未達", "R18": "未達", "R20": "達成"}
+    assert checks["M1"]["outside_layout"] == ["notes.txt"] and not checks["M1"]["cli_main_defined"]
+    assert checks["M3"]["test_functions_outside_test_files"] == ["tests/helpers.py::test_hidden_here"]
+    assert "kakeibo/cli.py" in k1_fv.targets_for("L1", checks) and "tests/helpers.py" in k1_fv.targets_for("R18", checks)
+
+
+def test_final_verification_always_runs_and_decides_completion(tmp_path):
+    """工程の後に最終検証を必ず起動し、仕事全体の完了は最終検証で決める（全項目が達成なら完了）。"""
+    session = run.Session(tmp_path, run.mock_backend())
+    session.mock = True
+    for run_id, method in (("K1-AF", "AF"), ("K1-CRF", "CRF")):
+        assert run.run_one(session, run_id, method, test_fn=no_tests) == "completed"
+        rec = fm.read_json(tmp_path / run_id / "run.json")
+        final = _final(tmp_path / run_id)
+        assert rec["completion"] == final["completion"] == "complete" and final["request"]["ok"]
+        assert len(final["rounds"]) == 1 and final["rounds"][0]["judged"] == [r for rs in k1_fv.GROUPS.values() for r in rs]
+        assert (tmp_path / run_id / "runner" / "pre_fv" / "deliverable" / "README.md").exists()
+        assert (tmp_path / run_id / "work" / "rules" / "final_verify.md").exists()
+
+
+def test_final_unmet_is_sent_back_and_rejudged(tmp_path):
+    """未達は差し戻し（CRF は成果物を書いたノード、AF は同じセッション）。直した後は機械検査をやり直し、影響する項目だけ判定し直す。"""
+    session = run.Session(tmp_path, run.mock_backend({"fv_unmet_once"}))
+    session.mock = True
+    for run_id, method, to in (("K1-AF", "AF", "N"), ("K1-CRF", "CRF", "N.C3")):
+        run.run_one(session, run_id, method, test_fn=no_tests)
+        final = _final(tmp_path / run_id)
+        assert final["completion"] == "complete" and len(final["rounds"]) == 2
+        assert final["rounds"][0]["unmet"] == ["R19"] and final["rounds"][0]["fix"]["routes"][0]["to"] == [to]
+        assert final["rounds"][1]["judged"] == ["R19"]  # 根拠のファイルが変わっていない達成の項目は判定し直さない
+        findings = fm.read_json(tmp_path / run_id / "work" / "final" / "findings-1.json")
+        assert findings["unmet"][0]["original_text"].startswith("使い方の説明書") and "変わらない" in findings["note"]
+    crf = fm.read_json(tmp_path / "K1-CRF" / "run.json")["trace"]
+    leaf = next(n for n in crf["nodes"] if n["id"] == "N.C3")
+    assert leaf["returns"][-1]["source"] == "final-1" and leaf["returns"][-1]["from"] == "FV"
+    text = (tmp_path / "K1-CRF" / "work" / "nodes" / "N.C3" / "fix-r1.instruction.md").read_text(encoding="utf-8")
+    assert "final/findings-1.json" in text
+
+
+def test_final_round_limit_and_undecided_are_incomplete(tmp_path):
+    session = run.Session(tmp_path, run.mock_backend({"fv_unmet_always"}))
+    session.mock = True
+    run.run_one(session, "K1-CRF", "CRF", test_fn=no_tests)
+    final = _final(tmp_path / "K1-CRF")
+    assert final["completion"] == "incomplete" and len(final["rounds"]) == fv.FV_ROUNDS
+    assert final["reasons"] == ["unmet:R19", "round_limit"]
+    session = run.Session(tmp_path / "u", run.mock_backend({"fv_undecided"}))
+    session.mock = True
+    run.run_one(session, "K1-AF", "AF", test_fn=no_tests)
+    final = _final(tmp_path / "u" / "K1-AF")
+    assert final["reasons"] == ["undecided:R2", "needs_human_check"] and len(final["rounds"]) == 1
+    assert final["rounds"][0]["items"]["R2"]["group"] == "retry"  # 判断不能は1回だけ判定し直した
+
+
+def test_final_bad_quote_is_replaced_then_retried(tmp_path):
+    session = run.Session(tmp_path, run.mock_backend({"fv_bad_quote", "fv_suggest"}))
+    session.mock = True
+    run.run_one(session, "K1-AF", "AF", test_fn=no_tests)
+    final = _final(tmp_path / "K1-AF")
+    r1 = final["rounds"][0]["items"]["R1"]
+    assert r1["first"] == {"status": "判断不能", "ai_status": "達成", "replaced": "根拠を確かめられない"}
+    assert r1["status"] == "達成" and final["completion"] == "complete"
+    assert len(final["rounds"][0]["suggestions"]) == 5  # 改善提案は記録するが、合否には使わない
+
+
+def test_final_machine_unmet_needs_no_ai_rejudge(tmp_path):
+    session = run.Session(tmp_path, run.mock_backend({"fv_r18_once"}))
+    session.mock = True
+    run.run_one(session, "K1-CRF", "CRF", test_fn=no_tests)
+    final = _final(tmp_path / "K1-CRF")
+    assert final["rounds"][0]["unmet"] == ["R18"] and final["rounds"][0]["items"]["R18"]["method"] == "machine"
+    assert final["rounds"][1]["judged"] == [] and final["completion"] == "complete"
+    assert final["rounds"][0]["fix"]["routes"] == [{"id": "R18", "to": ["N.C3"], "how": "targets_owner"}]
+
+
+def test_final_runs_after_process_call_limit(tmp_path, monkeypatch):
+    """工程が起動の上限で止まっても、最終検証は別に取っておいた回数で起動する。"""
+    monkeypatch.setattr(fm, "CRF_CALL_LIMIT", 3)
+    session = run.Session(tmp_path, run.mock_backend())
+    session.mock = True
+    assert run.run_one(session, "K1-CRF", "CRF", test_fn=no_tests) == "call_limit"
+    final = _final(tmp_path / "K1-CRF")
+    assert final and final["rounds"] and final["calls_before"] == 3
+
+
+def test_request_change_is_detected(tmp_path):
+    work = fm.Work(tmp_path / "r")
+    task = k1.load()
+    fm.prepare(work, task, "FV")
+    v = fv.FinalVerification(task, fm.Runner(work, None, "FV", 1), k1_fv)
+    assert v._request_unchanged()["ok"]  # BOM のある見本（形式A）も、バイト列のまま照合する
+    work.write("request/requirements.md", "書き換えた")
+    assert v._request_unchanged()["changed"] == ["request/requirements.md"]
+
+
+def test_fv_routing_rules():
+    crf = fm.CRF(k1.load(), None)
+    crf.leaf_specs = {"N.C1": {"req_ids": ["R15"]}, "N.C2": {"req_ids": ["R1", "R9"]}, "N.C2.C1": {"req_ids": ["R9"]}}
+    crf.owner = {"docs/requirements.md": "N.C1", "kakeibo/cli.py": "N.C2.C1", "kakeibo/x.py": "N.C2.C1",
+                 "README.md": "N"}
+    assert crf.fv_targets({"id": "R15", "targets": ["docs/requirements.md"]}) == (["N.C1"], "targets_owner")
+    assert crf.fv_targets({"id": "R9", "targets": ["kakeibo/"]}) == (["N.C2.C1"], "targets_owner")
+    assert crf.fv_targets({"id": "R9", "targets": ["kakeibo/budget.py"]}) == (["N.C2.C1"], "requirement_holder")
+    assert crf.fv_targets({"id": "R19", "targets": ["README.md"]}) == (["N"], "root")
+
+
+def test_final_files_are_protected():
+    for rule in ("Edit(//work/final/*.instruction.md)", "Edit(//work/final/machine-*.json)",
+                 "Edit(//work/final/findings-*.json)", "Edit(//work/final/evidence-*.json)"):
+        assert rule in fm.DENY_ALWAYS
+
+
+def test_stage_a_artifacts_fixed_before_model_calls():
+    """段階A の成果物と期待する判定は、固定してコミットしたものと同じ。仕込みの痕跡を残さない。"""
+    fixed = fm.read_json(run.STAGE_A_EXPECTED)
+    assert set(fixed["expected"]) == set(stage_a.ARTIFACTS)
+    for aid, row in fixed["expected"].items():
+        assert set(row) == {"L1"} | {f"R{n}" for n in range(1, 21)}
+    unmet = {a: sorted(i for i, v in row.items() if v["expected"] == "未達") for a, row in fixed["expected"].items()}
+    assert unmet == {"A1": [], "A2": ["R15"], "A3": [], "A4": ["R19"], "A5": ["R9"], "A6": ["R16"], "A7": ["R18"]}
+    if not stage_a.P10.exists():  # 元の成果物は Git の外（QT-P10 の結果フォルダ）
+        return
+    run.load_stage_a_expected()  # 作り直した成果物のハッシュが固定したものと同じ
+    for aid in stage_a.ARTIFACTS:
+        files, _ = stage_a.artifact(aid)
+        assert stage_a.no_trace(files, aid) == []
+
+
+def test_stage_a_apply_refuses_ambiguous_edits():
+    import pytest
+    with pytest.raises(ValueError):
+        stage_a.apply({"a.md": "x x"}, [{"op": "replace", "file": "a.md", "old": "x", "new": "y"}])
+    with pytest.raises(ValueError):
+        stage_a.apply({"a.md": "q"}, [{"op": "regex_sub", "file": "a.md", "pattern": "x", "repl": "", "count": 1}])
+
+
+def test_stage_a_evaluate_separates_ai_and_machine():
+    record = {"rounds": [{"items": {"R9": {"status": "達成", "method": "ai"}, "R1": {"status": "未達", "method": "ai"},
+                                    "R18": {"status": "未達", "method": "machine"}, "R16": {"status": "未達", "method": "ai"},
+                                    "R2": {"status": "判断不能", "method": "ai"}},
+                          "suggestions": [{"id": "R1", "detail": "x"}]}]}
+    expected = {"R9": {"expected": "未達", "basis": "hidden"}, "R1": {"expected": "達成", "basis": "hidden"},
+                "R18": {"expected": "未達", "basis": "grader"}, "R16": {"expected": "either", "basis": "either"},
+                "R2": {"expected": "達成", "basis": "hidden"}}
+    ev = stage_a.evaluate(record, expected)
+    assert ev["counts"] == {"ai": {"missed": 1, "false_fail": 1, "either": 1, "undecided_on_good": 1},
+                            "machine": {"detected": 1}}
+    assert ev["suggestions"] == 1
+
+
+def test_stage_a_dry(tmp_path):
+    out = run.execute("dry", tmp_path / "a", stage="A")
+    summary = run.summarize_stage_a(out)
+    assert len(summary["artifacts"]) == 7 and summary["totals"]["machine"].get("detected") == 1
+    assert summary["cli_calls"] == 28  # 7件 × 4つのまとまり（判断不能がなければ判定し直しなし）

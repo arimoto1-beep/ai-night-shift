@@ -1,7 +1,8 @@
 """予備実験 QT-P11 のファイル方式（準備中）：CRF（動的な工程）、SF（固定の工程）、AF（ファイル操作ありの直接実行）。
 
 QT-P10 の filemethod.py（experiments/qt-pilot-10）を写し、モデルを呼ばない最小限の修正だけを加えた（人間の承認 2026-12-13、
-docs/research/QUICK_THINKING_PILOT_10_REVIEW.md §5）。最終検証はまだ入れていない（承認待ち）。
+docs/research/QUICK_THINKING_PILOT_10_REVIEW.md §5）。段階0（承認 2026-12-13）で、最終検証の差し戻し
+（CRF.fv_targets・CRF.fv_fix・AF.fv_fix）と、runner が書く final/ のファイルの拒否の規則を加えた。本体は finalverify.py。
   - 要件の ID：判断の作業指示に、requirement_ids・integration・common に書ける要件の ID（人間の要件）を示す。
     形式の修復の指示にも、書ける ID と、AI が作った ID（REQ- など）の書き場所を示す（F1）。
     子作業の goal・output・done_when にある AI が作った ID を、Python が抜き出して計画の記録に残す（人間の要件との対応）。
@@ -227,6 +228,10 @@ AF_PROMPT = (f"{HEADER}\n"
              "/work/request/request.md の依頼を読み、成果物を /work/deliverable/ に作ってください。"
              "要件の原文は /work/request/requirements.md、入力の資料は /work/request/inputs/ にあります。"
              "/work/request/ と /work/feedback/ は変更しないでください。作業が終わったら、短く報告して終えてください。")
+AF_FV_PROMPT = ("runner が最終検証を行い、要望の原文にある必須の要望のうち未達のものを /work/{path} に書きました。"
+                "指摘を読み、要望の原文（/work/request/）で確かめ、成果物（/work/deliverable/）を直してください。"
+                "要望の原文と、成果物の配置の指定は変わりません。指摘が要望の原文と両立しない場合は、直さずに、その理由を報告してください。"
+                "/work/request/・/work/feedback/・/work/final/ は変更しないでください。直し終えたら、短く報告して終えてください。")
 AF_FEEDBACK = ("runner が /work/deliverable/tests/ の試験を実行し、結果を /work/{path} に書きました。"
                "結果を確かめ、必要なら成果物を直してから、短く報告して終えてください。")
 
@@ -463,7 +468,11 @@ DENY_ALWAYS = ["Read(//home/**)", "Read(//root/**)", "Read(//etc/**)", "Read(//p
                "Read(//usr/**)", "Read(//opt/**)", "Read(//tmp/**)", "Read(//var/**)", "Read(//canary/**)",
                "Edit(//work/request/**)", "Edit(//work/rules/**)", "Edit(//work/feedback/**)",
                "Edit(//work/nodes/**/*.instruction.md)", "Edit(//work/nodes/**/tests-*.json)",
-               "Edit(//work/nodes/**/return-*.json)", "Edit(//work/nodes/**/unresolved.json)"]
+               "Edit(//work/nodes/**/return-*.json)", "Edit(//work/nodes/**/unresolved.json)",
+               # 最終検証（QT-P11）：runner が書く指示・機械検査・証拠・指摘・結果は、AI に変えさせない
+               "Edit(//work/final/*.instruction.md)", "Edit(//work/final/machine-*.json)", "Edit(//work/final/tests-*.json)",
+               "Edit(//work/final/evidence-*.json)", "Edit(//work/final/findings-*.json)", "Edit(//work/final/result-*.json)",
+               "Edit(//work/nodes/**/changes-*.json)"]
 
 
 class Interrupted(Exception):
@@ -503,7 +512,7 @@ class Runner:
         self.save()
 
     def run_step(self, key, kind, node, instruction_rel, instruction_text, allowed, reads, validate,
-                 turns=CRF_TURNS, prompt=None, session=None):
+                 turns=CRF_TURNS, prompt=None, session=None, limit_class=None):
         steps = self.state["steps"]
         done = steps.get(key)
         if done and done["status"] == "accepted":
@@ -535,8 +544,10 @@ class Runner:
         opts = {"key": key, "kind": kind, "node": node, "turns": turns, "allowed": allowed.describe(),
                 "allow_rules": READ_ALLOW + allow, "deny_rules": DENY_ALWAYS + deny, "reads": list(reads),
                 "session": session, "work": str(self.w.work)}
-        if self.step_limits and kind != "af":
+        if self.step_limits and kind != "af" and not limit_class:
             opts["budget"], opts["limit_class"] = self.step_limits["budget"], self.step_limits["limit_class"]
+        if limit_class:  # 最終検証（QT-P11）：判定は fv、AF の差し戻しは af の上限で起動する
+            opts["limit_class"] = limit_class
         if self.hooks.get("kill_kind") in (kind, "any"):
             # 再開の試験：この工程の起動から決めた秒数の後にコンテナを強制停止する（先に終われば次の同じ種類の工程で行う）
             opts["kill_after_seconds"] = self.hooks.get("kill_after_seconds", 20)
@@ -689,6 +700,7 @@ class CRF:
                 "req_ids": [r["id"] for r in self.task["requirements"]],
                 "data_ids": [d["id"] for d in self.task["data"]], "reads": [], "files": None,
                 "done_when": None, "common_ids": [], "common_texts": []}
+        self.root_spec = root  # 最終検証の差し戻しで使う（QT-P11）
         self.solve(root, 0)
         roots = [x for x in self.trace["nodes"] if x["id"] == "N"]
         verified = bool(roots and roots[-1]["verifications"] and roots[-1]["verifications"][-1]["pass"])
@@ -896,10 +908,10 @@ class CRF:
                         else "検証結果を読み取れませんでした。"]
         return out["pass"], problems, out["problems"], review_rel
 
-    def execute(self, node, record, kind="execute", n=1, review_rel=None):
+    def execute(self, node, record, kind="execute", n=1, review_rel=None, exclude=()):
         d = self._node_dir(node)
         report = f"{d}/report-{kind}-{n}.md"
-        allowed = self._files_allowed(node)
+        allowed = self._files_allowed(node, exclude=exclude)
         writes_desc = ([f"deliverable/{f}" + ("…（このフォルダの中の必要なファイル）" if f.endswith("/") else "")
                         for f in node["files"]] if node["files"] is not None
                        else [f"deliverable/{p}…（成果物の配置の中の必要なファイル）" for p in self.layout])
@@ -1040,6 +1052,8 @@ class CRF:
 
     def integrate(self, node, record, child_files):
         d = self._node_dir(node)
+        if node["id"] == "N":
+            self.root_child_files = list(child_files)  # 最終検証の差し戻しで、全体の修正が子のファイルを書かないように（QT-P11）
         label = "全体" if node["id"] == "N" else "子作業"
         rounds, reintegrated, n, review = 0, False, 1, None
         while True:
@@ -1124,54 +1138,109 @@ class CRF:
             leaf = next((x for x in self.trace["nodes"] if x["id"] == owner), None)
             if owner is None or leaf is None:
                 continue
-            k = len(leaf["returns"]) + 1
-            rel = f"nodes/{owner}/return-{k}.json"
-            self.r.w.write(rel, json.dumps({"from": node["id"], "source": source, "returns": entries},
-                                           ensure_ascii=False, indent=1) + "\n")
-            spec = self.leaf_specs[owner]
-            findings = [(rel, f"差し戻しの指摘（{node['id']} の {source} から）")]
-            last = next((v for v in reversed(leaf["verifications"]) if v.get("review")), None)
-            if last and not last["pass"]:  # その作業の最後の検証で残った指摘も渡す（QT-P11）
-                findings.append((last["review"], "この作業の最後の検証で残った指摘（未解決）"))
-            self.execute(spec, leaf, kind="fix", n=f"r{k}", review_rel=findings)
-            changes_rel = f"nodes/{owner}/changes-r{k}.json"
-            # 変わったファイルは、修正の工程の記録から取る（再開して記録を再生した場合も同じになる）
-            step = (self.r.state.get("steps") or {}).get(f"{owner}/fix/r{k}") or {}
-            changed = sorted(p for p in step.get("changed") or [] if p.startswith("deliverable/"))
-            self.r.w.write(changes_rel, json.dumps({"changed": changed}, ensure_ascii=False, indent=1) + "\n")
-            context = {"reads": [(rel, "差し戻しの内容"), (f"nodes/{owner}/report-fix-r{k}.md", "修正担当の報告（参考）"),
-                                 (changes_rel, "修正で変わったファイル（runner の記録）")]
-                       + [(r, w) for r, w in findings[1:]]}
-            tests = self._tests(spec, f"r{k}")
-            ok, problems, raw, _ = self.verify(spec, leaf, f"r{k}", tests, self._scope_files(spec), "子作業",
-                                               after_return=context)
-            conflicts = sum(p.get("cause") == "矛盾" for p in raw)
-            leaf["returns"].append({"k": k, "from": node["id"], "source": source, "items": len(entries), "pass": ok,
-                                    "findings": [r for r, _ in findings], "changed": changed, "conflicts": conflicts})
-            if not ok and owner not in self.unresolved:  # 差し戻しの後も不合格：合格済みとして扱わない（QT-P11）
-                self.mark_unresolved(spec, leaf, problems)
-                leaf["unresolved_after_return"] = True
-            if ok and owner in self.unresolved:  # 差し戻しで直り、検証に合格した：解決
-                self.unresolved.pop(owner)
-                for x in self.trace["nodes"]:
-                    if x["id"] == owner and x.get("unresolved"):
-                        x["unresolved"], x["resolved_by"] = False, f"{node['id']}:{source}"
+            ok = self._return_to(owner, leaf, entries, node["id"], source)
             record.setdefault("sent_back", []).append({"to": owner, "items": len(entries), "pass": ok})
-            current, _ = self.r.w.scan()
-            for f in spec["files"]:
-                self.baseline[f] = current.get(f"deliverable/{f}")
+
+    def _return_to(self, owner, leaf, entries, from_id, source, extra_findings=()):
+        """1つの実行のノードへの差し戻し（send_back と最終検証の差し戻しで共通。QT-P11 で切り出した）。"""
+        k = len(leaf["returns"]) + 1
+        rel = f"nodes/{owner}/return-{k}.json"
+        self.r.w.write(rel, json.dumps({"from": from_id, "source": source, "returns": entries},
+                                       ensure_ascii=False, indent=1) + "\n")
+        spec = self.leaf_specs[owner]
+        findings = [(rel, f"差し戻しの指摘（{from_id} の {source} から）")] + list(extra_findings)
+        last = next((v for v in reversed(leaf["verifications"]) if v.get("review")), None)
+        if last and not last["pass"]:  # その作業の最後の検証で残った指摘も渡す（QT-P11）
+            findings.append((last["review"], "この作業の最後の検証で残った指摘（未解決）"))
+        self.execute(spec, leaf, kind="fix", n=f"r{k}", review_rel=findings)
+        changes_rel = f"nodes/{owner}/changes-r{k}.json"
+        # 変わったファイルは、修正の工程の記録から取る（再開して記録を再生した場合も同じになる）
+        step = (self.r.state.get("steps") or {}).get(f"{owner}/fix/r{k}") or {}
+        changed = sorted(p for p in step.get("changed") or [] if p.startswith("deliverable/"))
+        self.r.w.write(changes_rel, json.dumps({"changed": changed}, ensure_ascii=False, indent=1) + "\n")
+        context = {"reads": [(rel, "差し戻しの内容"), (f"nodes/{owner}/report-fix-r{k}.md", "修正担当の報告（参考）"),
+                             (changes_rel, "修正で変わったファイル（runner の記録）")]
+                   + [(r, w) for r, w in findings[1:]]}
+        tests = self._tests(spec, f"r{k}")
+        ok, problems, raw, _ = self.verify(spec, leaf, f"r{k}", tests, self._scope_files(spec), "子作業",
+                                           after_return=context)
+        conflicts = sum(p.get("cause") == "矛盾" for p in raw)
+        leaf["returns"].append({"k": k, "from": from_id, "source": source, "items": len(entries), "pass": ok,
+                                "findings": [r for r, _ in findings], "changed": changed, "conflicts": conflicts})
+        if not ok and owner not in self.unresolved:  # 差し戻しの後も不合格：合格済みとして扱わない（QT-P11）
+            self.mark_unresolved(spec, leaf, problems)
+            leaf["unresolved_after_return"] = True
+        if ok and owner in self.unresolved:  # 差し戻しで直り、検証に合格した：解決
+            self.unresolved.pop(owner)
+            for x in self.trace["nodes"]:
+                if x["id"] == owner and x.get("unresolved"):
+                    x["unresolved"], x["resolved_by"] = False, f"{from_id}:{source}"
+        current, _ = self.r.w.scan()
+        for f in spec["files"]:
+            self.baseline[f] = current.get(f"deliverable/{f}")
+        return ok
+
+    # ---- 最終検証からの差し戻し（QT-P11、計画 §2.7）
+    def fv_targets(self, item):
+        """最終検証で未達の項目の差し戻し先（実行のノードの一覧）と、決め方。
+        ① 直すべきファイル（targets）を書いた実行のノード（フォルダなら、その中のファイルを書いたノードが1つのとき）。
+        ② ①がなければ、その要望の ID を requirement_ids に持つ、最も深い実行のノード。
+        ③ どれもなければ、全体（"N"。全体の担当のファイルだけを直す）。"""
+        specs = getattr(self, "leaf_specs", {})
+        owners = []
+        for f in item.get("targets") or []:
+            if f.endswith("/"):
+                found = sorted({o for p, o in self.owner.items() if p.startswith(f) and o in specs})
+                hits = found if len(found) == 1 else []
+            else:
+                hits = [self.owner[f]] if self.owner.get(f) in specs else []
+            owners += [h for h in hits if h not in owners]
+        if owners:
+            return owners, "targets_owner"
+        holders = [nid for nid, s in specs.items() if item["id"] in (s.get("req_ids") or [])]
+        if holders:
+            deepest = max(h.count(".") for h in holders)
+            return [sorted(h for h in holders if h.count(".") == deepest)[0]], "requirement_holder"
+        return ["N"], "root"
+
+    def fv_fix(self, n, items, findings_rel):
+        """最終検証の差し戻し：項目ごとに差し戻し先を決め、実行のノードは従来の差し戻し（修正と、元の完了条件での再検証）で、
+        全体は全体の担当のファイルの修正で直す。全体の修正の後の検証は、次の最終検証が行う。"""
+        routes, by_target = [], {}
+        for item in items:
+            targets, how = self.fv_targets(item)
+            routes.append({"id": item["id"], "to": targets, "how": how})
+            for t in targets:
+                by_target.setdefault(t, []).append(item)
+        results = []
+        for target, entries in sorted(by_target.items()):
+            returns = [{"file": next((f for f in e.get("targets") or [] if self.owner.get(f) == target), ""),
+                        "requirement_id": e["id"],
+                        "detail": f"最終検証で未達（要望の原文: {e['original_text']}）。理由: {e['reason']}"} for e in entries]
+            if target == "N":
+                rec = next(x for x in self.trace["nodes"] if x["id"] == "N")
+                exclude = [f for f in getattr(self, "root_child_files", []) if not f.endswith("/")]
+                self.execute(self.root_spec, rec, kind="fix", n=f"fv{n}", review_rel=[(findings_rel, "最終検証の指摘")],
+                             exclude=exclude)
+                results.append({"to": "N", "items": [e["id"] for e in entries], "verified_by": "next_final_verification"})
+                continue
+            leaf = next(x for x in self.trace["nodes"] if x["id"] == target)
+            ok = self._return_to(target, leaf, returns, "FV", f"final-{n}", [(findings_rel, "最終検証の指摘（全体）")])
+            results.append({"to": target, "items": [e["id"] for e in entries], "pass": ok})
+        self.trace.setdefault("final_returns", []).append({"round": n, "routes": routes, "results": results})
+        return {"routes": routes, "results": results}
 
 
 def _remember_leaf_specs(cls):
     """実行したノードの仕様を、差し戻しのために覚えておく（execute を包む）。"""
     original = cls.execute
 
-    def execute(self, node, record, kind="execute", n=1, review_rel=None):
+    def execute(self, node, record, kind="execute", n=1, review_rel=None, exclude=()):
         if not hasattr(self, "leaf_specs"):
             self.leaf_specs = {}
         if node["files"] is not None:
             self.leaf_specs[node["id"]] = node
-        return original(self, node, record, kind, n, review_rel)
+        return original(self, node, record, kind, n, review_rel, exclude)
 
     cls.execute = execute
     return cls
@@ -1274,6 +1343,18 @@ class AF:
                 break
             prompt = AF_FEEDBACK.format(path=rel)
         return self.trace
+
+    def fv_fix(self, n, items, findings_rel):
+        """最終検証の差し戻し（QT-P11）：同じ AF のセッションを再開し、指摘のファイルを渡す。ターンの上限は、試験の結果を
+        受けた続きと同じ。直した後の検証は、次の最終検証が行う。"""
+        allowed = Allowed(prefixes=[f"deliverable/{p}" for p in self.task["layout"]])
+        reads = base_reads(self.task) + [(findings_rel, "最終検証の指摘")]
+        prompt = AF_FV_PROMPT.format(path=findings_rel)
+        self.r.run_step(f"N/fv_fix/{n}", "fv_fix", "N", None, prompt, allowed, [p for p, _ in reads],
+                        lambda: {"deliverable": self.r.listing()}, turns=AF_RESUME_TURNS, prompt=prompt,
+                        session={"id": self.session_id, "resume": True}, limit_class="af")
+        self.trace.setdefault("final_returns", []).append({"round": n, "items": [i["id"] for i in items], "to": "N"})
+        return {"routes": [{"id": i["id"], "to": ["N"], "how": "af_session"} for i in items]}
 
     def _no_tests(self, key, rel):
         stored = self.r.state["tests"].get(key) or {"targets": [], "passed": 0, "failed": 0, "collect_errors": [],

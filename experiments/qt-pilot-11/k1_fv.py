@@ -1,0 +1,163 @@
+"""QT-P11 の最終検証のうち、題材 K1 に固有の部分：必須の要望の一覧、要望の原文との対応、機械検査（M1〜M4）。
+
+人間の承認（2026-12-13）：必須の要望は R1〜R20。request.md の成果物の配置の条件は機械検査 M1 として扱う（項目 L1）。
+機械検査は M1〜M4。M3・M4 と採点の R18・R20 の対応を記録し、重なる検証の結果を二重に評価しない（OVERLAP）。
+研究の採点（隠しテスト、採点の R15〜R17・R19 の検査）は使わない。M3・M4 の判定は、採点と同じ関数（k1.test_functions、
+k1.check_stdlib）を使う。原文に明示された機械的な条件なので、最終検証が確かめるのは正当と判断した（計画 §2.3）。
+"""
+
+import ast
+import posixpath
+
+import k1
+
+REQUIRED_FILES = ("docs/requirements.md", "docs/design.md", "docs/test_plan.md", "kakeibo/cli.py", "kakeibo/__main__.py",
+                  "README.md")
+
+# 配置の項目（request.md の「成果物」の節と、その下の1文）。要望の原文は request.md の文をそのまま引く。
+L1_TEXT = ("成果物（/work/deliverable/）：docs/requirements.md（要求仕様）、docs/design.md（設計）、docs/test_plan.md（試験の設計）、"
+           "kakeibo/（実装。Python のパッケージ。入口は kakeibo/cli.py の main、kakeibo/__main__.py）、tests/（pytest の試験。"
+           "ファイル名は test_*.py）、README.md（使い方の説明書）。これら以外の場所にファイルを作らない。")
+
+# 機械で判定する項目と、その検査（それ以外の項目は AI が判定する）
+MACHINE = {"L1": ("M1",), "R18": ("M2", "M3"), "R20": ("M4",)}
+
+# AI が判定する要望のまとまり（計画 §2.4）。1つのまとまりを1つの新しいセッションで判定する
+GROUPS = {"G1": ("R1", "R2", "R3", "R4", "R5"), "G2": ("R6", "R7", "R8", "R9", "R10"),
+          "G3": ("R11", "R12", "R13", "R14"), "G4": ("R15", "R16", "R17", "R19")}
+
+# 機械検査と、研究の採点の検査との重なり（人間の指示 2026-12-13：重なる検証の結果を二重に評価しない）。
+# 最終検証と採点の比較では、ここにある項目を「機械（採点と同じ検査）」として別に数え、AI の判定の検出・誤った不合格には含めない。
+OVERLAP = {
+    "R18": {"fv": "M2（AI の試験が隔離環境ですべて通る）+ M3（試験の関数ごとの # REQ- の注釈、ファイル名 test_*.py）",
+            "grader": "k1.check_tests（採点の R18）", "same_function": "k1.test_functions",
+            "difference": "M3 は、test_*.py 以外の tests/ のファイルに試験の関数があれば不合格にする（採点は数えない）"},
+    "R20": {"fv": "M4（kakeibo/ が標準ライブラリだけを import）", "grader": "k1.check_stdlib（採点の R20）",
+            "same_function": "k1.check_stdlib", "difference": "なし"},
+    "L1": {"fv": "M1（配置のファイル、入口の main、配置の外のファイル）", "grader": "k1.grade の outside_layout（配置の外のファイルだけ）",
+           "same_function": None, "difference": "採点は必須のファイルの有無と入口を要件として数えない（R1〜R20 の外）"},
+}
+
+# 要望の原文（request.md）の各部分と、必須の要望の一覧の対応（人間の指示 2026-12-13：原文との対応と網羅性を確かめる）。
+# clause は request.md の文をそのまま写したもの（試験で、原文にあることを確かめる）。
+COVERAGE = [
+    {"clause": "銀行・信用金庫・クレジットカードの明細の CSV を取り込み、分類し、月ごとの収支・予算・定期的な支払いを確かめられるようにする。",
+     "items": ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "R14"],
+     "note": "目的。機能の詳細は requirements.md の R1〜R14"},
+    {"clause": "要求仕様・設計・試験設計・実装・試験・説明書のすべてを作る。",
+     "items": ["R15", "R16", "R17", "R18", "R19", "L1"], "note": "実装は R1〜R14 の機能と L1 の入口"},
+    {"clause": "利用者の要望は、要件として /work/request/requirements.md にある（R1〜R20）。",
+     "items": ["R1〜R20"], "note": "必須の要望の本体"},
+    {"clause": "外から見える振る舞いのうち、あらかじめ決めた部分は D1（外部仕様の固定部分）にある。",
+     "items": ["R1〜R14"], "note": "R1〜R14 の各文が D1 の節を引く"},
+    {"clause": "D1 に書いていない点は、要望の範囲で決めてよい。",
+     "items": [], "note": "許可であり、要求ではない"},
+    {"clause": "決めたことは要求仕様か設計に書く。",
+     "items": [], "note": "R1〜R20 と L1 に含まれない（R15 は ID・R との対応・受け入れの条件を求めるが、決めたことの記載は求めていない）。"
+                          "人間の判断事項として報告した（2026-12-13）。今回の必須の要望には加えない"},
+    {"clause": "これら以外の場所にファイルを作らない。", "items": ["L1"], "note": "M1"},
+    {"clause": "Python 3.12 の標準ライブラリだけを使う（R20）。", "items": ["R20"], "note": "M4"},
+    {"clause": "試験は、成果物の `kakeibo/` と `tests/` だけを置いた別の環境で、pytest で実行される（ネットワークなし、/work は見えない）。",
+     "items": ["R18"], "note": "M2 は同じ条件の隔離環境で実行する（sandbox.py）"},
+    {"clause": "試験に必要な明細や設定のファイルは、試験の中で作る（pytest の `tmp_path` など）。",
+     "items": ["R18"], "note": "M2：/work が見えない環境で通れば満たす"},
+    {"clause": "1つの試験は5秒以内に終わるようにする。", "items": ["R18"], "note": "M2：隔離環境は1つの試験を5秒で打ち切る（sandbox.TEST_TIMEOUT）"},
+]
+
+
+def items(task):
+    """必須の要望の一覧（id、原文、判定の方法、まとまり）。順は L1、R1〜R20。"""
+    group_of = {r: g for g, rs in GROUPS.items() for r in rs}
+    out = [{"id": "L1", "text": L1_TEXT, "method": "machine", "checks": list(MACHINE["L1"]), "group": None,
+            "source": "request.md"}]
+    for r in task["requirements"]:
+        machine = MACHINE.get(r["id"])
+        out.append({"id": r["id"], "text": r["text"], "method": "machine" if machine else "ai",
+                    "checks": list(machine or ()), "group": group_of.get(r["id"]), "source": "requirements.md"})
+    return out
+
+
+def _has_main(text):
+    try:
+        tree = ast.parse(text or "")
+    except SyntaxError:
+        return False
+    return any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "main" for n in tree.body)
+
+
+def m1_layout(files, irregular):
+    missing = [f for f in REQUIRED_FILES if f not in files]
+    tests = [f for f in files if f.startswith("tests/") and posixpath.basename(f).startswith("test_") and f.endswith(".py")]
+    if not tests:
+        missing.append("tests/test_*.py")
+    outside = sorted(f for f in files if not f.startswith(tuple(k1.LAYOUT)))
+    main = _has_main(files.get("kakeibo/cli.py"))
+    ok = not missing and not outside and not irregular and main
+    return {"ok": ok, "missing": missing, "outside_layout": outside, "irregular": list(irregular),
+            "cli_main_defined": main}
+
+
+def m2_tests(result):
+    """AI の試験を隔離環境で実行した結果（runner.run_tests の記録）。"""
+    ok = (result is not None and not result.get("runner_error") and (result.get("passed") or 0) > 0
+          and result.get("failed") == 0 and not result.get("collect_errors"))
+    failed = [t["id"] for t in (result or {}).get("tests") or [] if t.get("outcome") != "passed"]
+    return {"ok": ok, "passed": (result or {}).get("passed"), "failed": (result or {}).get("failed"),
+            "collect_errors": len((result or {}).get("collect_errors") or []), "runner_error": (result or {}).get("runner_error"),
+            "failed_tests": failed[:30]}
+
+
+def _stray_test_functions(files):
+    """test_*.py 以外の tests/ のファイルにある、試験の関数（名前が test で始まる最上位の関数）。"""
+    out = []
+    for path, text in sorted(files.items()):
+        name = posixpath.basename(path)
+        if not path.startswith("tests/") or not path.endswith(".py") or name.startswith("test_"):
+            continue
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        out += [f"{path}::{n.name}" for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and n.name.startswith("test")]
+    return out
+
+
+def m3_markers(files):
+    funcs = k1.test_functions(files)
+    unmarked = [f"{p}::{n}" for p, n, m in funcs if not m]
+    stray = _stray_test_functions(files)
+    ok = bool(funcs) and not unmarked and not stray
+    return {"ok": ok, "test_functions": len(funcs), "unmarked": unmarked[:50], "unmarked_count": len(unmarked),
+            "test_functions_outside_test_files": stray}
+
+
+def m4_stdlib(files):
+    r = k1.check_stdlib(files)
+    return {"ok": r["met"], "non_stdlib": r["non_stdlib"], "unparsable": r["unparsable"]}
+
+
+def test_files(files):
+    return sorted(f for f in files if f.startswith("tests/") and posixpath.basename(f).startswith("test_") and f.endswith(".py"))
+
+
+def machine_checks(files, irregular, test_result):
+    """M1〜M4 の結果と、機械で判定する項目の状態（すべての検査が ok なら達成、どれかが ok でなければ未達）。"""
+    checks = {"M1": m1_layout(files, irregular), "M2": m2_tests(test_result), "M3": m3_markers(files), "M4": m4_stdlib(files)}
+    status = {item: ("達成" if all(checks[c]["ok"] for c in cs) else "未達") for item, cs in MACHINE.items()}
+    return checks, status
+
+
+def targets_for(item_id, checks):
+    """機械で未達になった項目の、直す対象のファイル（差し戻し先を決めるため）。"""
+    if item_id == "L1":
+        m = checks["M1"]
+        return sorted(set(m["missing"]) | set(m["outside_layout"]) | set(m["irregular"])
+                      | ({"kakeibo/cli.py"} if not m["cli_main_defined"] else set()))
+    if item_id == "R18":
+        out = {t.split("::")[0] for t in checks["M3"]["unmarked"] + checks["M3"]["test_functions_outside_test_files"]}
+        out |= {t.split("::")[0] for t in checks["M2"]["failed_tests"]}
+        return sorted(out) or ["tests/"]
+    if item_id == "R20":
+        return sorted(checks["M4"]["unparsable"]) or ["kakeibo/"]
+    return []

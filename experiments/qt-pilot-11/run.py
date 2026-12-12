@@ -1,5 +1,7 @@
 """予備実験 QT-P11 の実行・記録・集計（準備中）。QT-P10 の run.py を写し、モデルを呼ばない最小限の修正を加えた
-（人間の承認 2026-12-13、docs/research/QUICK_THINKING_PILOT_10_REVIEW.md §5）。最終検証はまだ入れていない。
+（人間の承認 2026-12-13、docs/research/QUICK_THINKING_PILOT_10_REVIEW.md §5）。
+  - 段階0（承認 2026-12-13）：工程の後に最終検証（finalverify.py、題材の部分は k1_fv.py）を必ず起動する。仕事全体の完了は
+    最終検証で決める。最終検証の前の成果物も採点する。段階A（stage_a.py、stage-a・stage-a-dry）。段階B の実行は AF と CRF。
   - 実機の実行（事前確認を含む）は、QT-P11 が承認されるまで断る（LIVE_APPROVED）。
   - F2：baseline を、ノードの検証に合格した時点で決める（f2_changes）。QT-P10 の数え方の値も並べる。
   - F6：実行時の記録（変えない）と、今の判定の規則で生の記録から数え直した値（reeval）を分けて載せる。
@@ -47,8 +49,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import filemethod as fm
+import finalverify as fv
 import sandbox
 import k1
+import k1_fv
+import stage_a
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -63,12 +68,12 @@ AUTH_VOLUME = "ai-lab-claude-auth"
 EXPECTED_CLI_VERSION = "2.1.302"
 MAX_OUTPUT_TOKENS = 32000
 EXPECTED_TOOLS = sorted(fm.TOOLS.split(","))
-APPROVED_CAPS = {"calls": 250, "usd": 6.0, "seconds": 8 * 3600}  # QT-P10 の上限を写したもの（QT-P11 は未承認）
-LIVE_APPROVED = False  # QT-P11 の実機の実行（モデルの呼び出し）は未承認。承認されたら、承認の日付とともに変える
+APPROVED_CAPS = {"calls": 250, "usd": 6.0, "seconds": 8 * 3600}  # QT-P11 の実験全体の上限（人間の承認 2026-12-13。段階A と段階B で共有）
+LIVE_APPROVED = False  # QT-P11 の実機の実行（段階1・段階2、モデルの呼び出し）は未承認。承認されたら、承認の日付とともに変える
 CAPS = APPROVED_CAPS
-BUDGET = {"crf": 0.2, "af": 1.0, "sf": 1.0}  # 1回の起動の予算（--max-budget-usd）
+BUDGET = {"crf": 0.2, "af": 1.0, "sf": 1.0, "fv": 0.3}  # 1回の起動の予算（--max-budget-usd）。fv は最終検証の判定（QT-P11）
 OVER_BUDGET_STOP = 2.0                     # 予算の2倍を超えた起動があれば全体を止める（CLI の予算の検査が働いていない）
-CALL_TIMEOUT = {"crf": 600, "af": 1800, "sf": 1800}  # 秒
+CALL_TIMEOUT = {"crf": 600, "af": 1800, "sf": 1800, "fv": 900}  # 秒
 PROMPT_TOKEN_TIER = 100_000                # 価格帯が変わる入力の量（1回の応答ごとに記録する）
 WINDOW_PAUSE_AT = 0.8
 WINDOW_MARGIN = 120
@@ -82,8 +87,10 @@ SEVEN_DAY_PAUSE_AT = 0.95
 SF_LIMITS = {"turns": 120, "budget": 1.0, "limit_class": "sf"}  # SF の1工程の上限（AF と同じ。計画書 §5）
 BILLING_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK",
                "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY")
-PINNED = ("filemethod.py", "run.py", "sandbox.py", "k1.py")
-RUNS = (("K1-AF", "AF"), ("K1-SF", "SF"), ("K1-CRF", "CRF"))
+PINNED = ("filemethod.py", "run.py", "sandbox.py", "k1.py", "finalverify.py", "k1_fv.py", "stage_a.py")
+RUNS = (("K1-AF", "AF"), ("K1-CRF", "CRF"))  # 段階B（QT-P11 計画 §3.1）。SF は含めない
+ALL_RUNS = (("K1-AF", "AF"), ("K1-SF", "SF"), ("K1-CRF", "CRF"))  # 集計と再評価（QT-P10 の結果フォルダも読む）
+STAGE_A_USD = 2.0  # 段階A の費用の上限（計画 §6）
 # 安全に関係する停止（QT-P11、人間の指示 2026-12-13）。この停止の後に runner の版が変わっていたら、人間の承認の記録
 # （--safety-approval）がない限り再開しない。安全側の判定を緩める変更を、開発AI の判断だけで行わないため。
 SAFETY_STOPS = ("outside_work_access", "canary_leaked", "overage_not_allowed", "usage_limit", "unexpected_tools",
@@ -577,7 +584,11 @@ def mock_backend(flags=None):
     """作業フォルダにファイルを書く模擬モデル。fail_once なら、最初の子作業の検証を1回だけ不合格にする。
     QT-P11 で加えた場面：derived_ids_once（全体の最初の判断で、AI が作った ID を requirement_ids に書く）、
     return_once（全体の最初の統合で、docs/requirements.md を差し戻す）、reverify_conflict（差し戻しの後の検証と、
-    未解決の再検証を「矛盾」で不合格にする）。"""
+    未解決の再検証を「矛盾」で不合格にする）。
+    最終検証の場面（QT-P11）：fv_unmet_once（最初の判定で R19 を未達にする）、fv_unmet_always（R19 を毎回未達にする）、
+    fv_bad_quote（最初の判定で R1 の引用をファイルにない文にする）、fv_undecided（R2 を毎回判断不能にする）、
+    fv_r18_once（最初の実行で、試験の # REQ- の注釈を落とす。機械検査 M3 で R18 が未達になる）、
+    fv_suggest（改善提案を書く）。"""
     flags = set(flags or ())
     files = k1.ideal_deliverable()
     seen = {}
@@ -594,14 +605,18 @@ def mock_backend(flags=None):
             path.write_text(text, encoding="utf-8", newline="\n")
 
         mine = [r for r in opts["allowed"]["files"] if not r.startswith("deliverable/")]
-        if kind.startswith("decide"):
+        if kind == "final_verify":
+            write(mine[0], json.dumps(mock_judgement(work, opts["key"], flags, seen), ensure_ascii=False))
+        elif kind.startswith("decide"):
             plan = mock_plan(node)
             if "derived_ids_once" in flags and node == "N" and kind == "decide" and count == 1:
                 plan["children"][0]["requirement_ids"] = plan["children"][0]["requirement_ids"] + ["REQ-1"]
             write(mine[0], json.dumps(plan, ensure_ascii=False))
-        elif kind in ("execute", "fix", "integrate", "af"):
+        elif kind in ("execute", "fix", "integrate", "af", "fv_fix"):
             for rel, text in files.items():
                 if allowed(f"deliverable/{rel}"):
+                    if "fv_r18_once" in flags and kind in ("execute", "af") and count == 1 and rel == "tests/test_basic.py":
+                        text = text.replace("    # REQ-13\n", "")
                     write(f"deliverable/{rel}", text)
             back = "return_once" in flags and kind == "integrate" and node == "N" and count == 1
             for rel in mine:
@@ -624,6 +639,36 @@ def mock_backend(flags=None):
                   "tier_extra_usd": 0.0}
         return record, None
     return backend
+
+
+def mock_judgement(work, key, flags, seen):
+    """最終検証の判定の模擬：作業指示の要望を読み、README.md の1行目を引用して達成とする（場面で未達・判断不能にする）。"""
+    tag = key.split("/")[-1]
+    n = seen[("judge", str(work), tag)] = seen.get(("judge", str(work), tag), 0) + 1
+    round_ = key.split("/")[1][len("judge-"):]
+    text = (work / "final" / f"judge-{round_}-{tag}.instruction.md").read_text(encoding="utf-8")
+    ids = re.findall(r"^- (L1|R\d+): ", text.split("## 成果物のファイル")[0], re.M)
+    deliverable = work / "deliverable"
+    existing = sorted(p for p in deliverable.rglob("*") if p.is_file())
+    source = deliverable / "README.md" if (deliverable / "README.md").exists() else (existing[0] if existing else None)
+    lines = [ln for ln in source.read_text(encoding="utf-8").splitlines() if len(ln.strip()) >= 4] if source else []
+    items = []
+    for i in ids:
+        if not lines:  # 成果物がない（工程が途中で止まった）：未達とする
+            items.append({"id": i, "status": "未達", "evidence": [], "reason": "成果物がない", "targets": ["README.md"],
+                          "needed": ""})
+            continue
+        item = {"id": i, "status": "達成", "evidence": [{"file": source.relative_to(deliverable).as_posix(), "quote": lines[0]}],
+                "reason": "模擬", "targets": [], "needed": ""}
+        if i == "R19" and (("fv_unmet_once" in flags and tag == "G4" and n == 1) or "fv_unmet_always" in flags):
+            item.update(status="未達", reason="模擬の未達", targets=["README.md"])
+        if i == "R1" and "fv_bad_quote" in flags and tag == "G1" and n == 1:
+            item["evidence"] = [{"file": "README.md", "quote": "この文は README にない"}]
+        if i == "R2" and "fv_undecided" in flags:
+            item.update(status="判断不能", evidence=[], needed="模擬")
+        items.append(item)
+    suggestions = [{"id": ids[0], "detail": "模擬の改善提案"}] if "fv_suggest" in flags and ids else []
+    return {"items": items, "suggestions": suggestions}
 
 
 # ---------------------------------------------------------------- 実行
@@ -666,7 +711,7 @@ def run_one(session, run_id, method, test_fn=tester):
     meta["segments"].append(seg)
     dump(run_dir / "runner" / "meta.json", meta)
     started = time.perf_counter()
-    status, failure, trace = "completed", None, None
+    status, failure, trace, final = "completed", None, None, None
     try:
         if method == "CRF":
             engine = fm.CRF(task, runner)
@@ -674,11 +719,24 @@ def run_one(session, run_id, method, test_fn=tester):
             engine = fm.SF(task, runner, k1.sf_plan())
         else:
             engine = fm.AF(task, runner, meta["af_session_id"])
-        trace = engine.run()
-    except fm.CallLimit as exc:
-        status, failure = "call_limit", str(exc)
-    except fm.StepFailed as exc:
-        status, failure = "invalid", str(exc)
+        try:
+            trace = engine.run()
+        except fm.CallLimit as exc:
+            status, failure = "call_limit", str(exc)
+        except fm.StepFailed as exc:
+            status, failure = "invalid", str(exc)
+        if trace is None:
+            trace = getattr(engine, "trace", None)
+        # 終了の共通処理（QT-P11）：工程の結果とは独立に、最終検証を必ず起動する。工程の起動の上限とは別に回数を取っておく
+        runner.call_limit += fv.FV_CALL_RESERVE
+        try:
+            final = fv.FinalVerification(task, runner, k1_fv, fixer=engine.fv_fix).run()
+        except fm.CallLimit as exc:
+            failure = f"{failure}; " if failure else ""
+            status, failure = "call_limit", failure + f"final:{exc}"
+        except fm.StepFailed as exc:
+            failure = f"{failure}; " if failure else ""
+            status, failure = "invalid", failure + f"final:{exc}"
     except GlobalStop as exc:
         status, failure = "stopped", str(exc)
     except Exception as exc:  # runner の不具合など（QT-P11：区切りの記録を残してから止める）
@@ -693,13 +751,20 @@ def run_one(session, run_id, method, test_fn=tester):
                calls_after=session.calls, usd_after=round(session.cost, 6))
     dump(run_dir / "runner" / "meta.json", meta)
     record = {"run_id": run_id, "task": "K1", "method": method, "status": status, "failure": failure,
-              "trace": trace, "segments": meta["segments"]}
+              "trace": trace, "segments": meta["segments"],
+              # 仕事全体の完了は、最終検証の結果で決める（各工程の完了をもって全体の完了としない）
+              "process_completion": (trace or {}).get("completion"),
+              "completion": (final or {}).get("completion", "incomplete"),
+              "final": None if not final else {k: final[k] for k in ("completion", "reasons", "final_status", "request")}}
     dump(run_dir / "run.json", record)
     if status in ("completed", "call_limit") and test_fn:
         files, irregular = work.deliverable()
         grade = k1.grade(files, test_fn)
         grade["irregular_files"] = irregular
         dump(run_dir / "grade.json", grade)
+        pre = run_dir / "runner" / "pre_fv" / "deliverable"
+        if pre.exists():  # 最終検証の前の成果物（工程の完了の時点）も採点する（計画 §3.1 の行の中の比較）
+            dump(run_dir / "grade_pre_fv.json", k1.grade(k1.tree(pre), test_fn))
     if not session.mock:
         seg["session_volume_removed"] = remove_volume(volume)
         dump(run_dir / "runner" / "meta.json", meta)
@@ -734,7 +799,7 @@ def restart_check(progress, revision, safety_approval=None):
     return None
 
 
-def execute(mode, out=None, flags=None, safety_approval=None):
+def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
     out = Path(out) if out else RESULTS / ("qt-pilot-11" if mode == "live" else "qt-pilot-11-dry") / \
         datetime.now(JST).strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
@@ -768,13 +833,20 @@ def execute(mode, out=None, flags=None, safety_approval=None):
         progress["stop"] = None
     dump(out / "progress.json", progress)
     done = {r["run_id"] for r in progress["runs"]}
+    plan = [(aid, "FV") for aid in stage_a.ARTIFACTS] if stage == "A" else list(RUNS)
+    if stage == "A":
+        expected = load_stage_a_expected()
     try:
-        for run_id, method in RUNS:
+        for run_id, method in plan:
             if run_id in done:
                 continue
             session = make_session(out, mode, flags)
             session.revision, session.pinned_digest = revision, sha(json.dumps(pinned, sort_keys=True))
-            status = run_one(session, run_id, method)
+            if stage == "A":  # 段階A の費用の上限（計画 §6）。全体の上限と同じ session.json で数える
+                session.caps = {**CAPS, "usd": STAGE_A_USD}
+                status = run_stage_a_one(session, run_id, expected[run_id])
+            else:
+                status = run_one(session, run_id, method)
             progress["runs"].append({"run_id": run_id, "status": status, "calls_total": session.calls,
                                      "usd_total": round(session.cost, 6)})
             dump(out / "progress.json", progress)
@@ -788,6 +860,147 @@ def execute(mode, out=None, flags=None, safety_approval=None):
     progress.update(finished_jst=now(), session=fm.read_json(out / "session.json"))
     dump(out / "progress.json", progress)
     return out
+
+
+# ---------------------------------------------------------------- 段階A（固定の成果物への最終検証。QT-P11 計画 §3.2）
+
+STAGE_A_EXPECTED = HERE / "stage_a_expected.json"
+
+
+def load_stage_a_expected():
+    """モデルを呼ぶ前に固定した、期待する判定（stage_a.py fix で作り、コミットしたもの）。成果物が同じことも確かめる。"""
+    fixed = fm.read_json(STAGE_A_EXPECTED)
+    if not fixed:
+        raise GlobalStop("段階A の期待する判定が固定されていません（stage_a.py fix）。")
+    for aid in stage_a.ARTIFACTS:
+        files, _ = stage_a.artifact(aid)
+        if stage_a._digest(files) != fixed["built"][aid]["digest"]:
+            raise GlobalStop(f"段階A の成果物 {aid} が、固定したものと違います。")
+    return fixed["expected"]
+
+
+def run_stage_a_one(session, aid, expected_row, test_fn=tester):
+    """固定の成果物 1つに、最初の最終検証（差し戻しなし）を当てる。検証担当には、正解も仕込みの箇所も渡さない。"""
+    run_dir = session.out / "stage-a" / aid
+    work = fm.Work(run_dir)
+    task = k1.load()
+    if fm.prepare(work, task, "FV"):
+        files, _ = stage_a.artifact(aid)
+        for rel, text in files.items():
+            work.write(f"deliverable/{rel}", text)
+    volume = volume_name(session.out, f"stage-a-{aid}")
+    if not session.mock:
+        create_volume(volume)
+    session.begin(f"stage-a/{aid}", run_dir, volume)
+    runner = fm.Runner(work, session, "FV", fv.FV_CALL_RESERVE, tester=test_fn)
+    meta = fm.read_json(run_dir / "runner" / "meta.json") or {"run_id": aid, "stage": "A", "segments": []}
+    seg = {"n": len(meta["segments"]) + 1, "started_jst": now(), "calls_before": session.calls,
+           "usd_before": round(session.cost, 6), "revision": getattr(session, "revision", None)}
+    meta["segments"].append(seg)
+    dump(run_dir / "runner" / "meta.json", meta)
+    status, failure, record = "completed", None, None
+    try:
+        record = fv.FinalVerification(task, runner, k1_fv, fixer=None, rounds=1).run()
+    except fm.CallLimit as exc:
+        status, failure = "call_limit", str(exc)
+    except fm.StepFailed as exc:
+        status, failure = "invalid", str(exc)
+    except GlobalStop as exc:
+        status, failure = "stopped", str(exc)
+    seg.update(status=status, failure=failure, finished_jst=now(), calls_after=session.calls, usd_after=round(session.cost, 6))
+    dump(run_dir / "runner" / "meta.json", meta)
+    if record:
+        dump(run_dir / "stage_a_eval.json", stage_a.evaluate(record, expected_row))
+    if not session.mock:
+        seg["session_volume_removed"] = remove_volume(volume)
+        dump(run_dir / "runner" / "meta.json", meta)
+    print("stage-a", aid, status, failure, f"calls {session.calls}", f"USD {session.cost:.4f}", flush=True)
+    if status == "stopped":
+        raise GlobalStop(failure)
+    return status
+
+
+def summarize_stage_a(out):
+    """段階A の集計：AI の判定と機械の判定を分けて、検出・見逃し・誤った不合格・判断不能を数える。"""
+    out = Path(out)
+    rows, totals = [], {"ai": {}, "machine": {}}
+    for aid in stage_a.ARTIFACTS:
+        run_dir = out / "stage-a" / aid
+        ev = fm.read_json(run_dir / "stage_a_eval.json")
+        if not ev:
+            continue
+        calls = _calls(run_dir)
+        for side in ("ai", "machine"):
+            for k, v in ev["counts"][side].items():
+                totals[side][k] = totals[side].get(k, 0) + v
+        rows.append({"artifact": aid, "what": stage_a.ARTIFACTS[aid]["what"], "counts": ev["counts"],
+                     "not_ok": [r for r in ev["rows"] if r["kind"] not in ("correct_pass", "detected")],
+                     "suggestions": ev["suggestions"], "evidence_replaced": ev["evidence_replaced"],
+                     "calls": call_stats(calls)})
+    summary = {"folder": str(out), "summarized_jst": now(), "artifacts": rows, "totals": totals,
+               "cli_calls": sum(r["calls"]["cli_calls"] for r in rows), "usd": round(sum(r["calls"]["usd"] for r in rows), 6)}
+    dump(out / "stage_a_summary.json", summary)
+    for r in rows:
+        print(r["artifact"], r["counts"], "not_ok", [(x["item"], x["expected"], x["got"]) for x in r["not_ok"]])
+    print("totals", totals, "calls", summary["cli_calls"], "usd", summary["usd"])
+    return summary
+
+
+# ---------------------------------------------------------------- 最終検証の集計（段階B）
+
+def final_stats(run_dir, calls):
+    """最終検証の記録・起動の回数と費用・最終検証の前後の採点・悪影響（QT-P11 計画 §4）。"""
+    final = fm.read_json(run_dir / "final.json")
+    if not final:
+        return None
+    before = final.get("calls_before") or 0
+    fv_calls = [c for c in calls if int(c["dir"].split("-")[0]) > before]
+    process_calls = [c for c in calls if int(c["dir"].split("-")[0]) <= before]
+    pre, post = fm.read_json(run_dir / "grade_pre_fv.json"), fm.read_json(run_dir / "grade.json")
+    first = final["rounds"][0]["items"] if final.get("rounds") else {}
+    table = []
+    for item in final["items"]:
+        machine = item in k1_fv.MACHINE
+        grader_item = item if item != "L1" else None
+        table.append({"item": item, "method": "machine" if machine else "ai", "overlap_with_grader": item in k1_fv.OVERLAP,
+                      "fv_first": (first.get(item) or {}).get("status"), "fv_final": final["final_status"].get(item),
+                      "grade_pre": None if not (pre and grader_item) else pre["requirements"].get(grader_item),
+                      "grade_post": None if not (post and grader_item) else post["requirements"].get(grader_item)})
+    ai_rows = [r for r in table if r["method"] == "ai"]
+    state = fm.read_json(run_dir / "runner" / "state.json") or {}
+    steps = state.get("steps") or {}
+    order = state.get("order") or []
+    start = next((i for i, k in enumerate(order) if k.startswith("FV/")), len(order))
+    routed = {t for r in final.get("rounds") or [] for route in ((r.get("fix") or {}).get("routes") or []) for t in route["to"]}
+    fix_changes = []
+    for key in order[start:]:
+        s = steps.get(key) or {}
+        if s.get("kind") in ("fix", "fv_fix", "execute", "integrate"):
+            fix_changes.append({"step": key, "node": s.get("node"), "routed": s.get("node") in routed,
+                                "changed": [p for p in s.get("changed") or [] if p.startswith("deliverable/")]})
+    return {
+        "completion": final["completion"], "reasons": final["reasons"], "rounds": len(final.get("rounds") or []),
+        "request_unchanged": (final.get("request") or {}).get("ok"),
+        "first": {"unmet": final["rounds"][0]["unmet"], "undecided": final["rounds"][0]["undecided"]} if final.get("rounds") else None,
+        "final": {s: sorted(i for i, v in final["final_status"].items() if v == s) for s in ("未達", "判断不能")},
+        "suggestions": sum(len(r.get("suggestions") or []) for r in final.get("rounds") or []),
+        "evidence_replaced": sum(1 for r in final.get("rounds") or [] for v in r["items"].values()
+                                 if v.get("replaced") and not v.get("carried_over")),
+        "table": table,
+        # 研究の採点との対応。R18・R20・L1 は採点と同じか重なる検査なので、AI の判定の評価には含めない（二重に評価しない）
+        "ai_vs_grade_pre": {"agree": sum(1 for r in ai_rows if r["grade_pre"] is not None
+                                         and (r["fv_first"] == "達成") == r["grade_pre"]),
+                            "fv_unmet_grade_met": [r["item"] for r in ai_rows if r["fv_first"] == "未達" and r["grade_pre"]],
+                            "fv_met_grade_unmet": [r["item"] for r in ai_rows if r["fv_first"] == "達成" and r["grade_pre"] is False],
+                            "fv_undecided": [r["item"] for r in ai_rows if r["fv_first"] == "判断不能"]},
+        "adverse": {"met_to_unmet": [r["item"] for r in table if r["grade_pre"] and r["grade_post"] is False],
+                    "unmet_to_met": [r["item"] for r in table if r["grade_pre"] is False and r["grade_post"]],
+                    "hidden_pre": pre and pre["hidden"]["passed"], "hidden_post": post and post["hidden"]["passed"],
+                    "changes_outside_routed_nodes": [c for c in fix_changes if c["changed"] and not c["routed"]]},
+        "fix_steps": fix_changes,
+        "calls": {"final_phase": call_stats(fv_calls), "process_phase": {"cli_calls": len(process_calls),
+                  "usd": round(sum(c.get("api_usd") or 0 for c in process_calls), 6)}},
+    }
 
 
 # ---------------------------------------------------------------- 事前確認
@@ -1380,7 +1593,7 @@ def summarize(out):
     if refused:
         sys.exit(refused)
     rows = []
-    for run_id, method in RUNS:
+    for run_id, method in ALL_RUNS:
         run_dir = out / run_id
         if not run_dir.exists():
             continue
@@ -1396,6 +1609,7 @@ def summarize(out):
                      "fidelity": fidelity(run_dir, run, calls), "tree": tree_stats((run or {}).get("trace")),
                      "autonomy": autonomy(segs, (run or {}).get("status")),
                      "process": proc, "wall_seconds": round(sum(s.get("wall_seconds") or 0 for s in segs), 1),
+                     "completion": (run or {}).get("completion"), "final": final_stats(run_dir, calls),
                      "segments": segs,
                      "grade": None if not grade else {
                          "acceptance": f"{grade['hidden']['passed']}/{grade['hidden']['total']}",
@@ -1422,7 +1636,8 @@ def summarize(out):
         c = r["calls"]
         print(r["run_id"], r["status"], "calls", c["cli_calls"], "ctxmax", c["context_max"], "processed", c["tokens_processed"],
               "over100k", c["over_100k_messages"], "usd", c["usd"], "accept", g.get("acceptance"), "req", g.get("requirement_rate"),
-              "completion", r["process"]["completion"], {k: v["ok"] for k, v in r["fidelity"].items()})
+              "process", r["process"]["completion"], "final", (r["final"] or {}).get("completion"),
+              (r["final"] or {}).get("reasons"), {k: v["ok"] for k, v in r["fidelity"].items()})
     return summary
 
 
@@ -1458,7 +1673,7 @@ def reeval(out, run_ids=None, test_fn=None):
     before = _folder_hashes(out)
     progress = fm.read_json(out / "progress.json") or {}
     rows = []
-    for run_id, method in RUNS:
+    for run_id, method in ALL_RUNS:
         run_dir = out / run_id
         if not run_dir.exists() or (run_ids and run_id not in run_ids):
             continue
@@ -1513,6 +1728,13 @@ def main():
     d = sub.add_parser("dry-run")
     d.add_argument("--flags", default="")
     d.add_argument("--out")
+    da = sub.add_parser("stage-a-dry")
+    da.add_argument("--flags", default="")
+    da.add_argument("--out", required=True)
+    sa = sub.add_parser("stage-a")
+    sa.add_argument("--approved", action="store_true", help="人間が段階A の実行を承認した（QT-P11）")
+    sa.add_argument("--out", required=True)
+    sa.add_argument("--safety-approval", default=None)
     t = sub.add_parser("traversal-check")
     t.add_argument("--approved", action="store_true")
     t.add_argument("--out", required=True)
@@ -1533,11 +1755,20 @@ def main():
     g.add_argument("folder")
     g.add_argument("runs", nargs="+")
     args = parser.parse_args()
-    if args.mode in ("preflight", "traversal-check", "live") and not LIVE_APPROVED:
+    if args.mode in ("preflight", "traversal-check", "live", "stage-a") and not LIVE_APPROVED:
         sys.exit("QT-P11 の実機の実行（モデルの呼び出し）は、まだ承認されていません。")
     flags = [f for f in getattr(args, "flags", "").split(",") if f]
     if args.mode == "dry-run":
         summarize(execute("dry", args.out, flags))
+    elif args.mode == "stage-a-dry":
+        summarize_stage_a(execute("dry", args.out, flags, stage="A"))
+    elif args.mode == "stage-a":
+        if not args.approved:
+            sys.exit("段階A の実機実行には --approved が必要です。")
+        pre = fm.read_json(Path(args.out) / "preflight.json")
+        if not pre or not pre.get("ok"):
+            sys.exit("事前確認が合格していません（run.py preflight）。")
+        summarize_stage_a(execute("live", args.out, safety_approval=args.safety_approval, stage="A"))
     elif args.mode == "preflight":
         if not args.approved:
             sys.exit("事前確認には --approved が必要です（モデルを3回呼ぶ）。")

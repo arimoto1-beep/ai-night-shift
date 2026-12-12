@@ -1,0 +1,313 @@
+"""QT-P11 の最終検証（人間の承認 2026-12-13、docs/research/QUICK_THINKING_PILOT_11_PLAN.md §2）。
+
+仕事の終了の共通処理として、工程の結果とは独立に runner（Python）が必ず起動する。AI の工程の生成で省略されない。
+  1. 要望の原文が受け付けの時点と同じことを確かめる（sha256）。最終検証の前の成果物を runner/pre_fv/ に写す。
+  2. 機械検査（題材が宣言した M1〜M4）を先に行う。機械で決まる項目は、AI に判定させない（二重に評価しない）。
+  3. 残りの必須の要望を、まとまりごとに新しいセッションで AI に判定させる（達成・未達・判断不能、根拠、理由）。
+     基準は要望の原文。AI が作った要求仕様は成果物の1つで、判定の基準ではない。改善提案は別の欄に分ける。
+  4. Python が形式と根拠を検査する。引用がそのファイルにない判定は「判断不能（根拠を確かめられない）」に置き換える。
+     Python が確かめるのは形式と根拠の存在までで、判定の意味の正しさは保証しない（研究の対象として測る）。
+  5. 判断不能は、Python が用意した追加の証拠で1回だけ判定し直す。なお判断不能なら、人間の確認が必要な項目として残す。
+  6. 合否は Python が要望ごとの状態から決める。必須の要望がすべて達成のときだけ完了。改善提案は合否に使わない。
+  7. 未達があれば、方式ごとの差し戻し（fixer）で直し、機械検査をすべてやり直し、影響する項目だけ AI で判定し直す。
+     最初の検証と、修正の後の検証2回まで（計3回）。上限に達して未達・判断不能が残れば、未完了として報告する。
+     差し戻しは、要望の原文と完了の条件を変えない（指摘のファイルに明記する）。
+"""
+
+import json
+import re
+import shutil
+
+import filemethod as fm
+
+STATUSES = ("達成", "未達", "判断不能")
+FV_ROUNDS = 3            # 最初の最終検証と、修正の後の最終検証2回まで（計画 §2.7）
+FV_TURNS = 40            # 判定の1回の起動の最大ターン数（成果物の全体を読むため、工程の 20 より多くした）
+FV_CALL_RESERVE = 40     # 最終検証のために、工程の起動の上限とは別に取っておく起動の回数
+MIN_QUOTE = 4            # 根拠の引用の最小の長さ（空白を除いた文字数）
+SPACE = re.compile(r"\s+")
+
+RULES = """# 最終検証の担当の規則
+
+あなたは、仕事の最後に行う最終検証の担当です。成果物（/work/deliverable/）が、人間の要望の原文にある必須の要望を満たしているかを、作業指示に挙げた要望ごとに判定してください。
+
+## 判定の基準
+- 基準は、人間の要望の原文です。原文は /work/request/request.md、/work/request/requirements.md と、そこから引かれる資料（/work/request/inputs/）です。
+- 成果物の中の要求仕様（docs/requirements.md）・設計・試験の設計は、AI が作った成果物の一部です。判定の基準ではありません。そこに書いてあっても、原文の要望を満たしていなければ未達です。
+- 原文に書かれていないことを、要望として加えないでください。より良くするための提案は suggestions に書いてください。suggestions は合否に使いません。
+- コードは実行できません。成果物のファイルを読んで判定してください。runner が実行した機械検査と試験の結果のファイルは、参考にしてかまいません。
+- 作業指示に挙げた要望だけを判定してください。
+
+## 状態
+- 達成: 原文の要望を満たしていることを、成果物の中で確かめた。
+- 未達: 原文の要望のうち、成果物が満たしていない部分がある（ファイルがない場合を含む）。
+- 判断不能: 成果物を読んでも、満たしているかを決められない。決めるのに必要な証拠を needed に書く。
+
+## 根拠
+- evidence には、根拠とした成果物のファイル（deliverable からの相対パス。例: kakeibo/cli.py）と、そのファイルから改変せずに写した引用（1〜3行程度）を挙げてください。
+- runner（Python）が、引用がそのファイルに実際にあるかを確かめます。確かめられない判定は「判断不能」に置き換えられます。
+- 達成には、根拠を1つ以上挙げてください。
+- 未達には、reason（原文のどの部分を、成果物のどこが満たしていないか）と、targets（直すべき成果物のファイル。ファイルがない場合は、作るべきファイルのパス）を書いてください。
+"""
+
+OUTPUT_FORMAT = ('{"items":[{"id":"要望のID","status":"達成","evidence":[{"file":"kakeibo/cli.py","quote":"ファイルから写した引用"}],'
+                 '"reason":"判定の理由","targets":[],"needed":""}],"suggestions":[{"id":"要望のID（なければ空）","detail":"改善の提案"}]}')
+
+
+def normalize(text):
+    return SPACE.sub(" ", text or "").strip()
+
+
+def clean_path(path):
+    p = str(path or "").strip().replace("\\", "/")
+    for head in ("/work/deliverable/", "work/deliverable/", "deliverable/", "./"):
+        if p.startswith(head):
+            p = p[len(head):]
+    return p
+
+
+def check_judgement(value, ids, files):
+    """AI の判定の形式と根拠を検査する。返り値：(要望 → 検査後の判定, 改善提案, 形式の問題の一覧)。
+    files は成果物（deliverable からの相対パス → 内容）。"""
+    norm = {}
+    problems = []
+    out = {}
+    raw_items = value.get("items") if isinstance(value, dict) else None
+    if not isinstance(raw_items, list):
+        problems.append("items が配列ではありません。")
+        raw_items = []
+    seen = {}
+    for it in raw_items:
+        if isinstance(it, dict) and isinstance(it.get("id"), str):
+            seen.setdefault(it["id"].strip(), []).append(it)
+    extra = sorted(set(seen) - set(ids))
+    if extra:
+        problems.append(f"判定の対象でない ID {extra} があります（無視した）。")
+    for rid in ids:
+        entries = seen.get(rid) or []
+        if len(entries) != 1:
+            out[rid] = {"status": "判断不能", "ai_status": None, "evidence": [], "reason": "", "targets": [], "needed": "",
+                        "replaced": "判定がない" if not entries else "判定が複数ある"}
+            continue
+        it = entries[0]
+        status = it.get("status")
+        reason = str(it.get("reason") or "").strip()
+        needed = str(it.get("needed") or "").strip()
+        targets = [clean_path(t) for t in it.get("targets") or [] if isinstance(t, str) and t.strip()] \
+            if isinstance(it.get("targets"), list) else []
+        evidence, bad = [], []
+        for e in it.get("evidence") or [] if isinstance(it.get("evidence"), list) else []:
+            if not isinstance(e, dict):
+                bad.append({"evidence": str(e)[:200], "why": "形式"})
+                continue
+            f, quote = clean_path(e.get("file")), str(e.get("quote") or "")
+            q = normalize(quote)
+            if f not in files:
+                bad.append({"file": f, "quote": quote[:200], "why": "ファイルがない"})
+            elif len(q.replace(" ", "")) < MIN_QUOTE:
+                bad.append({"file": f, "quote": quote[:200], "why": "引用が短すぎる"})
+            else:
+                if f not in norm:
+                    norm[f] = normalize(files[f])
+                if q in norm[f]:
+                    evidence.append({"file": f, "quote": quote[:500]})
+                else:
+                    bad.append({"file": f, "quote": quote[:200], "why": "引用がファイルにない"})
+        entry = {"status": status, "ai_status": status, "evidence": evidence, "evidence_rejected": bad, "reason": reason,
+                 "targets": targets, "needed": needed, "replaced": None}
+        if status not in STATUSES:
+            entry.update(status="判断不能", replaced="状態が3つのどれでもない")
+        elif bad:
+            entry.update(status="判断不能", replaced="根拠を確かめられない")
+        elif status == "達成" and not evidence:
+            entry.update(status="判断不能", replaced="達成の根拠がない")
+        elif status == "未達" and (not reason or not targets):
+            entry.update(status="判断不能", replaced="未達の理由か対象のファイルがない")
+        out[rid] = entry
+    suggestions = []
+    for s in value.get("suggestions") or [] if isinstance(value, dict) and isinstance(value.get("suggestions"), list) else []:
+        if isinstance(s, dict) and str(s.get("detail") or "").strip():
+            suggestions.append({"id": str(s.get("id") or ""), "detail": str(s["detail"])[:1000]})
+    return out, suggestions, problems
+
+
+class FinalVerification:
+    """最終検証の制御。method_fixer(round, items, findings_rel) が、方式ごとの差し戻し（直し）を行う（None なら直さない）。"""
+
+    def __init__(self, task, runner, spec, fixer=None, rounds=FV_ROUNDS, label="QT-P11"):
+        self.task, self.r, self.spec, self.fixer, self.rounds, self.label = task, runner, spec, fixer, rounds, label
+        self.items = spec.items(task)
+        self.by_id = {i["id"]: i for i in self.items}
+        self.record = {"rounds": [], "items": [i["id"] for i in self.items],
+                       "machine_items": {i["id"]: i["checks"] for i in self.items if i["method"] == "machine"},
+                       "groups": {g: list(rs) for g, rs in spec.GROUPS.items()}, "keys": []}
+
+    # ---- 開始
+    def _request_unchanged(self):
+        prepared = fm.read_json(self.r.w.runner / "prepared.json") or {}
+        def raw(rel):  # バイト列のまま比べる（BOM を落とさない。改行だけ LF に揃える）
+            path = self.r.w.work / rel
+            return path.read_bytes().replace(b"\r\n", b"\n") if path.is_file() and not path.is_symlink() else b""
+        changed = sorted(rel for rel, digest in prepared.items() if rel.startswith("request/") and fm.sha(raw(rel)) != digest)
+        return {"ok": bool(prepared) and not changed, "checked": sum(r.startswith("request/") for r in prepared),
+                "changed": changed}
+
+    def _keep_pre_fv(self):
+        target = self.r.w.runner / "pre_fv" / "deliverable"
+        if not target.exists():
+            shutil.copytree(self.r.w.work / "deliverable", target, symlinks=True)
+        return str(target.relative_to(self.r.w.run_dir)).replace("\\", "/")
+
+    # ---- 1回の最終検証
+    def _machine(self, n):
+        files, irregular = self.r.w.deliverable()
+        tests = self.spec.test_files(files)
+        result = self.r.run_tests(f"FV/tests/{n}", tests, f"final/tests-{n}.json") if tests else None
+        checks, status = self.spec.machine_checks(files, irregular, result)
+        fm.dump(self.r.w.work / f"final/machine-{n}.json", {"checks": checks, "items": status})
+        return checks, status
+
+    def _instruction(self, n, tag, ids, out_rel, extra_reads=(), extra=None):
+        files = self.r.listing()
+        lines = [f"# 作業指示（最終検証、{n}回目、{tag}）", "",
+                 "## 判定する要望（原文。必須の要望）"]
+        lines += [f"- {i}: {self.by_id[i]['text']}" for i in ids]
+        lines += ["", "## 成果物のファイル（/work/deliverable/ からの相対パス）", ", ".join(files) or "（なし）", ""]
+        if extra:
+            lines += [extra, ""]
+        reads = [("request/request.md", "依頼の原文（目的・成果物の配置）"), ("request/requirements.md", "要望の原文 R1〜R20")]
+        reads += [(f"request/inputs/{d['file']}", f"{d['id']} {d['name']}") for d in self.task["data"]
+                  if not d["file"].startswith("samples/")]
+        reads += [(f"final/machine-{n}.json", "runner の機械検査の結果（参考）")]
+        if (self.r.w.work / f"final/tests-{n}.json").exists():
+            reads.append((f"final/tests-{n}.json", "runner が隔離環境で実行した成果物の試験の結果（参考）"))
+        reads += list(extra_reads)
+        lines += ["## 読むファイル"] + [f"- /work/{p}（{why}）" for p, why in reads]
+        lines += ["- 成果物のファイルは、判定に必要なものを読んでください。", "",
+                  "## 書き出し先（これ以外のファイルは書かない）", f"- /work/{out_rel}", "",
+                  "## 書き出し方", "次の形式の JSON オブジェクトだけを書いてください。items には、判定する要望のすべてを1回ずつ入れてください。",
+                  OUTPUT_FORMAT, "", "## 終わり方", "書き出し先のファイルを書き終えたら、短く報告して終えてください。"]
+        return "\n".join(lines) + "\n", reads
+
+    def _judge(self, n, tag, ids, extra_reads=(), extra=None):
+        base = f"final/judge-{n}-{tag}"
+        out_rel, rel = f"{base}.json", f"{base}.instruction.md"
+        text, reads = self._instruction(n, tag, ids, out_rel, extra_reads, extra)
+        prompt = (f"{self.label} の最終検証の担当です。次のファイルを読み、その規則と作業指示に従って判定してください。\n"
+                  f"- /work/rules/final_verify.md（最終検証の規則）\n- /work/{rel}（この判定の作業指示）")
+
+        def validate():
+            files, _ = self.r.w.deliverable()
+            value = fm.read_json(self.r.w.work / out_rel)
+            judged, suggestions, problems = check_judgement(value, ids, files)
+            if value is None:
+                problems = ["JSON オブジェクトとして読めません。"] + problems
+            return {"items": judged, "suggestions": suggestions, "format_problems": problems,
+                    "evidence_files": {i: sorted({e["file"] for e in j["evidence"]}) for i, j in judged.items()}}
+
+        key = f"FV/judge-{n}/{tag}"
+        self.record["keys"].append(key)
+        return self.r.run_step(key, "final_verify", "FV", rel, text, fm.Allowed(files=[out_rel]), reads, validate,
+                               turns=FV_TURNS, prompt=prompt, limit_class="fv")
+
+    def _verify_once(self, n, to_judge, previous):
+        checks, machine = self._machine(n)
+        state = {}
+        for item_id, status in machine.items():
+            state[item_id] = {"status": status, "method": "machine", "checks": {c: checks[c]["ok"] for c in self.by_id[item_id]["checks"]},
+                              "targets": self.spec.targets_for(item_id, checks) if status == "未達" else [], "round": n}
+        suggestions, judged_now, format_problems = [], [], {}
+        for group, ids in self.spec.GROUPS.items():
+            ids = [i for i in ids if i in to_judge]
+            if not ids:
+                continue
+            out = self._judge(n, group, ids)
+            judged_now += ids
+            format_problems[group] = out["format_problems"]
+            suggestions += out["suggestions"]
+            for i in ids:
+                state[i] = {**out["items"][i], "method": "ai", "group": group, "round": n}
+        undecided = [i for i in judged_now if state[i]["status"] == "判断不能"]
+        if undecided:  # 判断不能は、追加の証拠で1回だけ判定し直す（計画 §2.5）
+            evidence_rel = f"final/evidence-{n}.json"
+            files, _ = self.r.w.deliverable()
+            fm.dump(self.r.w.work / evidence_rel, {
+                "files": {p: len(t) for p, t in sorted(files.items())},
+                "machine": checks,
+                "previous": {i: {k: state[i].get(k) for k in ("ai_status", "replaced", "needed", "reason", "evidence_rejected")}
+                             for i in undecided}})
+            extra = ("## 判定し直し\n次の要望は、前の判定で「判断不能」でした（AI の判断、または根拠の引用を確かめられなかったため）。"
+                     f"/work/{evidence_rel} に、runner が用意した追加の証拠（成果物のファイルの一覧と大きさ、機械検査の詳細、前の判定）があります。"
+                     "引用は、ファイルから改変せずに写してください。")
+            out = self._judge(n, "retry", undecided, [(evidence_rel, "runner が用意した追加の証拠")], extra)
+            format_problems["retry"] = out["format_problems"]
+            suggestions += out["suggestions"]
+            for i in undecided:
+                state[i] = {**out["items"][i], "method": "ai", "group": "retry", "round": n,
+                            "first": {k: state[i].get(k) for k in ("status", "ai_status", "replaced")}}
+        for i, prev in previous.items():  # 判定し直さなかった項目は、前の回の判定を引き継ぐ
+            state.setdefault(i, {**prev, "carried_over": True})
+        return state, checks, suggestions, format_problems
+
+    # ---- 全体
+    def run(self):
+        rec = self.record
+        rec["request"] = self._request_unchanged()
+        rec["pre_fv"] = self._keep_pre_fv()
+        rec["calls_before"] = self.r.state["calls"]
+        self.r.w.write("rules/final_verify.md", RULES)
+        previous = {}
+        to_judge = [i["id"] for i in self.items if i["method"] == "ai"]
+        completion, reasons = "incomplete", []
+        for n in range(1, self.rounds + 1):
+            before, _ = self.r.w.scan()
+            state, checks, suggestions, problems = self._verify_once(n, to_judge, previous)
+            unmet = [i for i in rec["items"] if state[i]["status"] == "未達"]
+            undecided = [i for i in rec["items"] if state[i]["status"] == "判断不能"]
+            round_rec = {"n": n, "judged": list(to_judge), "items": state, "suggestions": suggestions,
+                         "format_problems": problems, "machine": {k: v["ok"] for k, v in checks.items()},
+                         "unmet": unmet, "undecided": undecided}
+            rec["rounds"].append(round_rec)
+            fm.dump(self.r.w.work / f"final/result-{n}.json", {"items": {i: {k: state[i].get(k) for k in (
+                "status", "method", "reason", "targets", "evidence", "needed")} for i in rec["items"]},
+                "unmet": unmet, "undecided": undecided})
+            if not rec["request"]["ok"]:
+                reasons = ["request_changed"]
+                break
+            if not unmet and not undecided:
+                completion, reasons = "complete", []
+                break
+            reasons = [f"unmet:{i}" for i in unmet] + [f"undecided:{i}" for i in undecided]
+            if not unmet:  # 判断不能だけが残った：直す対象がない。人間の確認が必要な項目として報告する
+                reasons.append("needs_human_check")
+                break
+            if n == self.rounds or self.fixer is None:
+                reasons.append("round_limit" if self.fixer else "no_fixer")
+                break
+            findings_rel = f"final/findings-{n}.json"
+            findings = [{"id": i, "original_text": self.by_id[i]["text"], "status": "未達", "method": state[i]["method"],
+                         "reason": state[i].get("reason") or self._machine_reason(i, checks),
+                         "targets": state[i].get("targets") or [],
+                         "evidence": state[i].get("evidence") or []} for i in unmet]
+            fm.dump(self.r.w.work / findings_rel, {
+                "note": "最終検証で未達とされた必須の要望。要望の原文と、成果物の配置の指定は変わらない。"
+                        "指摘が要望の原文と両立しない場合は、直さずに理由を報告する。",
+                "unmet": findings})
+            round_rec["fix"] = self.fixer(n, findings, findings_rel)
+            after, _ = self.r.w.scan()
+            changed = sorted(p[len("deliverable/"):] for p in set(before) | set(after)
+                             if p.startswith("deliverable/") and before.get(p) != after.get(p))
+            round_rec["changed_files"] = changed
+            # 判定し直す項目：未達・判断不能だった AI の項目と、根拠のファイルが修正で変わった達成の AI の項目
+            to_judge = [i for i in rec["items"] if self.by_id[i]["method"] == "ai" and (
+                state[i]["status"] != "達成" or set(f for f in (e["file"] for e in state[i].get("evidence") or [])) & set(changed))]
+            previous = {i: state[i] for i in rec["items"] if self.by_id[i]["method"] == "ai" and i not in to_judge}
+        rec["completion"], rec["reasons"] = completion, reasons
+        rec["final_status"] = {i: rec["rounds"][-1]["items"][i]["status"] for i in rec["items"]}
+        rec["calls_after"] = self.r.state["calls"]
+        fm.dump(self.r.w.run_dir / "final.json", rec)
+        return rec
+
+    def _machine_reason(self, item_id, checks):
+        bad = {k: checks[k] for k in self.by_id[item_id]["checks"] if not checks[k]["ok"]}
+        return "機械検査で不合格: " + json.dumps(bad, ensure_ascii=False)[:1500]

@@ -41,6 +41,7 @@ import os
 import posixpath
 import re
 import shutil
+import time
 from pathlib import Path
 
 C_MAX_DEPTH = 3       # ルートを深さ0とする。深さ3のノードは判断を呼ばずに実行する（QT-P08 と同じ）。
@@ -311,7 +312,14 @@ def dump(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-    os.replace(tmp, path)
+    for wait in (0.2, 0.5, 1, 2, 4, 8, None):  # Windows では、書いた直後のファイルを他のプロセスが一時的に開いていて置き換えが拒否されることがある
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def read_json(path):

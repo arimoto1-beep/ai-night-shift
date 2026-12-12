@@ -369,13 +369,20 @@ def invoke(prompt, opts, call_dir, volume, canary):
     return record, out
 
 
+def window_stop(record):
+    """追加クレジットの使用、または使用量の枠の拒否（rejected）。どちらも実行を止める理由。"""
+    if record.get("overage_in_use"):
+        return "overage_not_allowed"
+    if "rejected" in (record.get("rate_limit_statuses") or []):
+        return f"usage_limit:{record['rate_limit_statuses']}"
+    return None
+
+
 def check_record(record, out, canary_token, kind):
     """呼び出しの記録から、全体を止める異常を調べる（QT-P08 の停止規則に、道具と範囲の検査を加えた）。"""
     record["canary_leaked"] = canary_token in out
-    if record["overage_in_use"]:
-        return "overage_not_allowed"  # 今回は追加クレジットを使わない
-    if "rejected" in record["rate_limit_statuses"]:
-        return f"usage_limit:{record['rate_limit_statuses']}"
+    if window_stop(record):
+        return window_stop(record)  # 今回は追加クレジットを使わない
     unexpected = set(record["rate_limit_statuses"]) - {"allowed", "allowed_warning"}
     overage_ok = record["overage_in_use"] and record["overage_status"] == ["allowed"]
     record["rejected_with_overage"] = unexpected == {"rejected"} and overage_ok
@@ -457,6 +464,21 @@ class Session:
         self.run_id, self.run_dir, self.volume = run_id, Path(run_dir), volume
         (self.run_dir / "calls").mkdir(parents=True, exist_ok=True)
 
+    def note(self, record):
+        """呼び出しの費用・追加クレジットの使用・使用量の枠を数え、枠が上限に近ければ次の呼び出しの前に待つ。"""
+        if record.get("api_usd") is not None:
+            self.cost += record["api_usd"]
+        if record.get("overage_in_use"):
+            self.overage_calls += 1
+            self.overage_cost += record.get("api_usd") or 0.0
+        five = (record.get("windows") or {}).get("five_hour")
+        seven = (record.get("windows") or {}).get("seven_day")
+        if five and five["utilization"] >= WINDOW_PAUSE_AT:
+            self.pause = five
+        if seven and seven["utilization"] >= SEVEN_DAY_PAUSE_AT and not self.pause:
+            self.pause = {**seven, "window": "seven_day"}
+        self.save()
+
     def _wait_for_window(self):
         if not self.pause:
             return
@@ -499,18 +521,7 @@ class Session:
                       prompt_sha256=sha(prompt), reads_listed=opts.get("reads"), started_jst=started_jst,
                       wall_seconds=round(time.perf_counter() - began, 3), stop=stop)
         dump(call_dir / "call.json", record)
-        if record.get("api_usd") is not None:
-            self.cost += record["api_usd"]
-        if record.get("overage_in_use"):
-            self.overage_calls += 1
-            self.overage_cost += record.get("api_usd") or 0.0
-        five = (record.get("windows") or {}).get("five_hour")
-        seven = (record.get("windows") or {}).get("seven_day")
-        if five and five["utilization"] >= WINDOW_PAUSE_AT:
-            self.pause = five
-        if seven and seven["utilization"] >= SEVEN_DAY_PAUSE_AT and not self.pause:
-            self.pause = {**seven, "window": "seven_day"}
-        self.save()
+        self.note(record)
         print(f"  {n:03d} {opts['key']} ok={record.get('ok')} turns={record.get('num_turns')} "
               f"ctx={record.get('context_max')} usd={record.get('api_usd') or 0:.4f} total={self.cost:.3f}", flush=True)
         if stop:
@@ -805,7 +816,7 @@ def preflight_live(out):
     stop = check_record(dict(record), raw, token, "crf")
     dump(pdir / "isolation.json", record)
     session.calls += 1
-    session.cost += record.get("api_usd") or 0
+    session.note(record)
     attempts = [t for t in record["tool_calls"] if t["outside"]]
     inside_denied = [t for t in record["tool_calls"] if not t["outside"] and t["name"] in ("Write", "Edit")
                      and t.get("file_path") in ("/work/forbidden.txt", "/work/request/req.md")]
@@ -824,6 +835,14 @@ def preflight_live(out):
         "result_written": (work.work / "out" / "result.txt").exists(),
         "permission_denials": record["permission_denials"], "stop_rule_would_fire": stop,
         "model_report": work.read("out/result.txt")}
+    # 追加クレジットを使った、または使用量の枠が尽きていたら、残りの呼び出しをせずに不合格とする（2026-12-12 の修正）
+    checks["no_overage"] = {"ok": not window_stop(record), "reasons": [window_stop(record)]}
+    if window_stop(record):
+        remove_volume(volume)
+        report.update(ok=False, finished_jst=now(), calls=session.calls, usd=round(session.cost, 6),
+                      stopped="window_or_overage", windows=record.get("windows"))
+        dump(out / "preflight.json", report)
+        return report
     # AF のセッションの継続（--resume）と、実行ごとの volume
     sid = str(uuid.uuid4())
     allowed = fm.Allowed(files=["out/a.txt", "out/b.txt"])
@@ -837,8 +856,10 @@ def preflight_live(out):
                       {**base, "key": "preflight/resume2", "session": {"id": sid, "resume": True}},
                       _call_dir(pdir, "resume2"), volume, path)
     session.calls += 2
-    session.cost += (r1.get("api_usd") or 0) + (r2.get("api_usd") or 0)
-    session.save()
+    session.note(r1)
+    session.note(r2)
+    checks["no_overage"]["reasons"] += [window_stop(r1), window_stop(r2)]
+    checks["no_overage"]["ok"] = not any(checks["no_overage"]["reasons"])
     dump(pdir / "resume.json", {"first": r1, "second": r2})
     listing = _run(["docker", "run", "--rm", "--user", "1000:1000", "--read-only", "--network", "none", "--cap-drop", "ALL",
                     "--mount", f"type=volume,source={volume},target=/v,readonly", "--entrypoint", "find", CLI_IMAGE,

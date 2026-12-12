@@ -83,3 +83,30 @@ def test_limit_class():
     assert run.limit_class({"kind": "verify"}) == "crf"
     assert run.limit_class({"kind": "verify", "limit_class": "sf"}) == "sf"
     assert run.BUDGET["sf"] == 1.0 and run.CALL_TIMEOUT["sf"] == 1800
+
+
+def test_window_stop_and_session_pause(tmp_path):
+    """追加クレジットの使用と枠の拒否は止める理由になり、枠が80%以上なら次の呼び出しの前に待つ（2026-12-12 の修正）。"""
+    assert run.window_stop({"overage_in_use": True, "rate_limit_statuses": ["rejected"]}) == "overage_not_allowed"
+    assert run.window_stop({"overage_in_use": False, "rate_limit_statuses": ["rejected"]}).startswith("usage_limit")
+    assert run.window_stop({"overage_in_use": False, "rate_limit_statuses": ["allowed"]}) is None
+    s = run.Session(tmp_path, None)
+    s.note({"api_usd": 0.01, "overage_in_use": True,
+            "windows": {"five_hour": {"utilization": 1, "resets_at": 100}, "seven_day": {"utilization": 0.1}}})
+    again = run.Session(tmp_path, None)
+    assert again.pause["resets_at"] == 100 and again.overage_calls == 1
+
+
+def test_dump_retries_permission_error(tmp_path, monkeypatch):
+    """置き換えが一時的に拒否されても、やり直して書く。"""
+    real, tries = fm.os.replace, []
+
+    def flaky(a, b):
+        tries.append(1)
+        if len(tries) < 3:
+            raise PermissionError("locked")
+        real(a, b)
+    monkeypatch.setattr(fm.os, "replace", flaky)
+    monkeypatch.setattr(fm.time, "sleep", lambda s: None)
+    fm.dump(tmp_path / "x.json", {"a": 1})
+    assert fm.read_json(tmp_path / "x.json") == {"a": 1} and len(tries) == 3

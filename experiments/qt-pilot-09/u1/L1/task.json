@@ -1,0 +1,63 @@
+{
+ "id": "U1-L1",
+ "purpose": "テレビ録画ファイルの一覧から、同じ番組を重複して録画したファイルの候補を見つけるツールを、設計・実装・試験まで含めて作る。",
+ "output_spec": "成果物は /work/deliverable/ の下に、次の配置で作る。\n- dupfinder/ : Python のパッケージ。__init__.py から公開関数を import できること。パッケージの中のモジュールの分け方は自由。\n- tests/ : pytest の試験（ファイル名は test_*.py）。\n- docs/design.md : 設計の説明書（全体の説明）。部品ごとの説明を docs/ の下の別のファイルに分けてもよい（その場合は design.md から参照する）。\nPython 3.12 の標準ライブラリだけを使う。これら以外のファイルは作らない。",
+ "requirements": [
+  {
+   "id": "R1",
+   "text": "パッケージ dupfinder を作り、from dupfinder import load_recordings, normalize_title, find_duplicates, render_list で4つの公開関数を使えるようにする。Python 3.12 の標準ライブラリだけを使う。"
+  },
+  {
+   "id": "R2",
+   "text": "load_recordings(text) は、入力の形式（D1）の文字列を読み、{\"records\": [...], \"invalid\": [...]} を返す。records は有効な行を入力の順に並べたもので、各要素は {\"file_id\": 文字列, \"file_name\": 文字列, \"size_mb\": float, \"duration_sec\": int, \"recorded_at\": 文字列（入力のまま）, \"channel\": 文字列, \"title\": 文字列}。文字列の値は前後の空白を除いたもの。"
+  },
+  {
+   "id": "R3",
+   "text": "空白だけの行と、空白を除いた先頭が「#」の行は読み飛ばす（見出し行の前でも後でも）。読み飛ばさない最初の行を見出し行とし、タブで分けて前後の空白を除いた列名が D1 の列名と順序に一致しない場合（見出し行がない場合を含む）は ValueError を送出する。"
+  },
+  {
+   "id": "R4",
+   "text": "見出し行より後の各行を次の順に調べ、最初に当てはまった理由で、invalid に {\"line\": 行番号, \"reason\": 理由} を加え、records には入れない。行番号は入力の文字列の物理的な行番号（1から数え、読み飛ばした行も数える）。1. column_count: タブで分けた値の数が見出し行と違う。2. duplicate_id: file_id が空、またはそれより前の有効な行の file_id と同じ（無効な行の file_id とは比べない）。3. bad_size: size_mb が正の数でない（数として読めない、0以下、無限大）。4. bad_duration: duration_sec が正の整数でない（数字以外を含む、0）。5. bad_datetime: recorded_at が YYYY-MM-DD HH:MM の形でない、または実在しない日時。6. empty_title: title が空。"
+  },
+  {
+   "id": "R5",
+   "text": "normalize_title(title) は {\"base\": 文字列, \"episode\": 整数または None, \"rerun\": 真偽値} を返す。次の順に処理する。1. Unicode の NFKC 正規化をする（全角の英数字・記号・空白を半角にする）。2. 再放送の印「[再]」「(再)」「【再】」のどれかが含まれていれば rerun を true とし、含まれる印をすべて空白1つに置き換える。なければ rerun は false。3. 話数の印「第N話」「#N」「EpN」「Ep.N」（N は1桁以上の数字。Ep の大文字・小文字は区別しない）のうち、最初に現れた1つの N を episode（整数）とし、その印を空白1つに置き換える。なければ episode は None。4. 「[」と「]」、または「【」と「】」で囲まれた1〜2文字の印（例: [字]、[新]、【終】）をすべて空白1つに置き換える。5. 連続する空白を1つにし、前後の空白を除き、小文字にした（Python の str.lower）ものを base とする。"
+  },
+  {
+   "id": "R6",
+   "text": "find_duplicates(text, config=None) は、load_recordings と同じ入力を読み、有効な録画のうち、normalize_title で正規化した base と episode が一致し（どちらも None の場合も一致とする）、duration_sec の差が tolerance_sec 以下の2件を重複とする。重複の関係でつながる録画（A と B、B と C が重複なら A・B・C）を1つのまとまりにする。config は {\"tolerance_sec\": 整数} の辞書で、None の場合やキーがない場合の tolerance_sec は120。"
+  },
+  {
+   "id": "R7",
+   "text": "find_duplicates の結果は {\"groups\": [...], \"invalid\": [...], \"stats\": {...}}。groups は2件以上の録画を含むまとまりだけで、各要素は {\"group_id\": \"G1\" など, \"file_ids\": [file_id の昇順]}。まとまりは、含む file_id の最小値の昇順に並べ、先頭から G1, G2, … と番号を付ける。file_id の比較は文字列の比較とする。invalid は load_recordings の invalid と同じ。"
+  },
+  {
+   "id": "R8",
+   "text": "stats は {\"records\": 有効な録画の数, \"invalid\": 無効な行の数, \"groups\": まとまりの数, \"duplicate_files\": 各まとまりの録画の数から1を引いた値の合計}。"
+  },
+  {
+   "id": "R9",
+   "text": "render_list(result) は find_duplicates の結果から文章を作る。1行目は「重複のまとまり: N件」（N はまとまりの数）、続いて各まとまりを「G1: F001, F004」（group_id、コロンと空白、file_ids を「, 」でつないだもの）の形で1行ずつ、groups の順に書く。各行は \\n で終わる（まとまりがなければ1行目だけ）。"
+  },
+  {
+   "id": "R10",
+   "text": "deliverable/tests/ に pytest の試験を書く。試験は公開関数だけを使い（from dupfinder import ...）、R2〜R9 の主な振る舞いと境界を確かめる。試験は5件以上とする。"
+  },
+  {
+   "id": "R11",
+   "text": "deliverable/docs/design.md に、全体の構成、モジュールごとの責任、公開関数ごとの入力と出力、データの流れを書く。4つの公開関数の名前と、無効な行の6つの理由のコードをすべて記載する。"
+  }
+ ],
+ "data": [
+  {
+   "id": "D1",
+   "name": "入力の形式",
+   "file": "format.md"
+  },
+  {
+   "id": "D2",
+   "name": "入力の例",
+   "file": "sample.tsv"
+  }
+ ]
+}

@@ -1,0 +1,58 @@
+[
+ {
+  "id": "M1",
+  "file": "dupfinder/titles.py",
+  "old": "unicodedata.normalize(\"NFKC\", title)",
+  "new": "title",
+  "description": "NFKC 正規化をしない"
+ },
+ {
+  "id": "M2",
+  "file": "dupfinder/grouping.py",
+  "old": "<= tolerance",
+  "new": "< tolerance",
+  "description": "長さの差が許容差と等しいときを重複にしない"
+ },
+ {
+  "id": "M3",
+  "file": "dupfinder/loader.py",
+  "old": "if row[\"file_id\"] == \"\" or row[\"file_id\"] in seen:",
+  "new": "if row[\"file_id\"] in seen:",
+  "description": "空の file_id を許す"
+ },
+ {
+  "id": "M4",
+  "file": "dupfinder/grouping.py",
+  "old": "key=lambda ids: ids[0])",
+  "new": "key=lambda ids: (-len(ids), ids[0]))",
+  "description": "まとまりを大きさの順に並べる"
+ },
+ {
+  "id": "M5",
+  "file": "dupfinder/grouping.py",
+  "old": "sum(len(g[\"file_ids\"]) - 1 for g in groups)",
+  "new": "sum(len(g[\"file_ids\"]) for g in groups)",
+  "description": "duplicate_files から1を引かない"
+ },
+ {
+  "id": "M6",
+  "file": "dupfinder/titles.py",
+  "old": "[Ee][Pp]",
+  "new": "Ep",
+  "description": "Ep の大文字・小文字を区別する"
+ },
+ {
+  "id": "M7",
+  "file": "dupfinder/loader.py",
+  "old": "0 < value < float(\"inf\")",
+  "new": "0 <= value < float(\"inf\")",
+  "description": "size_mb の0を許す"
+ },
+ {
+  "id": "M8",
+  "file": "dupfinder/titles.py",
+  "old": "{1,2}\\]|【[^【】]{1,2}】",
+  "new": "{1,3}\\]|【[^【】]{1,3}】",
+  "description": "3文字の印も取り除く"
+ }
+]

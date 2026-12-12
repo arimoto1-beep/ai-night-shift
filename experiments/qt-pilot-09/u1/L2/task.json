@@ -1,0 +1,87 @@
+{
+ "id": "U1-L2",
+ "purpose": "テレビ録画ファイルの一覧から、同じ番組を重複して録画したファイルの候補を見つけるツールを、設計・実装・試験まで含めて作る。",
+ "output_spec": "成果物は /work/deliverable/ の下に、次の配置で作る。\n- dupfinder/ : Python のパッケージ。__init__.py から公開関数を import できること。パッケージの中のモジュールの分け方は自由。\n- tests/ : pytest の試験（ファイル名は test_*.py）。\n- docs/design.md : 設計の説明書（全体の説明）。部品ごとの説明を docs/ の下の別のファイルに分けてもよい（その場合は design.md から参照する）。\nPython 3.12 の標準ライブラリだけを使う。これら以外のファイルは作らない。",
+ "requirements": [
+  {
+   "id": "R1",
+   "text": "パッケージ dupfinder を作り、from dupfinder import load_recordings, normalize_title, find_duplicates, validate_config, render_summary で5つの公開関数を使えるようにする。Python 3.12 の標準ライブラリだけを使う。"
+  },
+  {
+   "id": "R2",
+   "text": "load_recordings(text) は、入力の形式（D1）の文字列を読み、{\"records\": [...], \"invalid\": [...]} を返す。records は有効な行を入力の順に並べたもので、各要素は {\"file_id\": 文字列, \"file_name\": 文字列, \"size_mb\": float, \"duration_sec\": int, \"recorded_at\": 文字列（入力のまま）, \"channel\": 文字列, \"title\": 文字列, \"fingerprint\": 文字列のリスト（区間の値を入力の順に小文字にしたもの。空なら空のリスト）, \"protected\": 真偽値（\"1\" なら true）}。文字列の値は前後の空白を除いたもの。"
+  },
+  {
+   "id": "R3",
+   "text": "空白だけの行と、空白を除いた先頭が「#」の行は読み飛ばす（見出し行の前でも後でも）。読み飛ばさない最初の行を見出し行とし、タブで分けて前後の空白を除いた列名が D1 の列名と順序に一致しない場合（見出し行がない場合を含む）は ValueError を送出する。"
+  },
+  {
+   "id": "R4",
+   "text": "見出し行より後の各行を次の順に調べ、最初に当てはまった理由で、invalid に {\"line\": 行番号, \"reason\": 理由} を加え、records には入れない。行番号は入力の文字列の物理的な行番号（1から数え、読み飛ばした行も数える）。1. column_count: タブで分けた値の数が見出し行と違う。2. duplicate_id: file_id が空、またはそれより前の有効な行の file_id と同じ（無効な行の file_id とは比べない）。3. bad_size: size_mb が正の数でない（数として読めない、0以下、無限大）。4. bad_duration: duration_sec が正の整数でない（数字以外を含む、0）。5. bad_datetime: recorded_at が YYYY-MM-DD HH:MM の形でない、または実在しない日時。6. empty_title: title が空。7. bad_fingerprint: fingerprint が空でなく、「:」で分けた値のどれかが4桁の16進数でない。8. bad_protected: protected が空・\"0\"・\"1\" のどれでもない。"
+  },
+  {
+   "id": "R5",
+   "text": "normalize_title(title) は {\"base\": 文字列, \"episode\": 整数または None, \"rerun\": 真偽値} を返す。次の順に処理する。1. Unicode の NFKC 正規化をする（全角の英数字・記号・空白を半角にする）。2. 再放送の印「[再]」「(再)」「【再】」のどれかが含まれていれば rerun を true とし、含まれる印をすべて空白1つに置き換える。なければ rerun は false。3. 話数の印「第N話」「#N」「EpN」「Ep.N」（N は1桁以上の数字。Ep の大文字・小文字は区別しない）のうち、最初に現れた1つの N を episode（整数）とし、その印を空白1つに置き換える。なければ episode は None。4. 「[」と「]」、または「【」と「】」で囲まれた1〜2文字の印（例: [字]、[新]、【終】）をすべて空白1つに置き換える。5. 連続する空白を1つにし、前後の空白を除き、小文字にした（Python の str.lower）ものを base とする。"
+  },
+  {
+   "id": "R6",
+   "text": "番組名による重複: find_duplicates(text, config=None) は、load_recordings と同じ入力を読み、有効な録画のうち、normalize_title で正規化した base と episode が一致し（どちらも None の場合も一致とする）、duration_sec の差が tolerance_sec 以下の2件を「番組名による重複」とする。"
+  },
+  {
+   "id": "R7",
+   "text": "指紋による重複: 2件の録画の fingerprint をそれぞれ値の集合とし、どちらの集合も要素が min_segments 個以上あり、共通の要素の数を小さいほうの集合の要素の数で割った値が fingerprint_threshold 以上なら「指紋による重複」とする（番組名によらない）。"
+  },
+  {
+   "id": "R8",
+   "text": "推移的な統合: 番組名による重複と指紋による重複のどちらかでつながる録画を1つのまとまりにする（A と B が番組名で、B と C が指紋で重複なら A・B・C は1つのまとまり）。各まとまりの reasons は、まとまりの中の録画の組で成り立った重複の種類を \"title\"、\"fingerprint\" の順に、成り立ったものだけ並べたリスト。"
+  },
+  {
+   "id": "R9",
+   "text": "残すファイルの選択: 各まとまりの中で、次の順に比べて最も優先される録画を「最良」とする。(1) channel が config の prefer_channels の中で前にあるもの（prefer_channels にないものは、あるものより後で、互いに同順位）(2) duration_sec が大きい (3) size_mb が大きい (4) 再放送でない（normalize_title の rerun が false）(5) recorded_at が早い (6) file_id が小さい（文字列の比較）。"
+  },
+  {
+   "id": "R10",
+   "text": "保護: 各まとまりの keep は、最良の録画と、protected が true の録画すべての file_id（昇順）。delete は、まとまりの録画のうち keep にないものの file_id（昇順）。保護された録画も、まとまりの判定には含める。"
+  },
+  {
+   "id": "R11",
+   "text": "find_duplicates の結果は {\"groups\": [...], \"invalid\": [...], \"stats\": {...}}。groups は2件以上の録画を含むまとまりだけで、各要素は {\"group_id\": \"G1\" など, \"file_ids\": [file_id の昇順], \"reasons\": [...], \"keep\": [...], \"delete\": [...]}。まとまりは、含む file_id の最小値の昇順に並べ、先頭から G1, G2, … と番号を付ける。file_id の比較は文字列の比較とする。invalid は load_recordings の invalid と同じ。"
+  },
+  {
+   "id": "R12",
+   "text": "stats は {\"records\": 有効な録画の数, \"invalid\": 無効な行の数, \"groups\": まとまりの数, \"duplicate_files\": 各まとまりの録画の数から1を引いた値の合計, \"delete_files\": delete に入った録画の数の合計, \"delete_mb\": delete に入った録画の size_mb の合計を Python の round(合計, 1) で丸めた値}。"
+  },
+  {
+   "id": "R13",
+   "text": "render_summary(result) は find_duplicates の結果から文章の要約を作る。1行目「重複のまとまり: N件」、2行目「削除候補: D件（M MB）」（D は stats の delete_files、M は stats の delete_mb を小数1桁で書いたもの。例: 1234.0）、3行目「無効な行: K件」、続いて各まとまりを「G1: 残す F001 / 削除 F004, F009（理由: title, fingerprint）」の形で1行ずつ、groups の順に書く。keep・delete・reasons はそれぞれ「, 」でつなぎ、delete が空なら「削除 なし」とする。かっこは全角の「（」「）」。各行は \\n で終わる。要約の値は result の値と一致させる。"
+  },
+  {
+   "id": "R14",
+   "text": "validate_config(config) は設定の誤りのコードのリストを返す（誤りがなければ空のリスト）。config が辞書でなければ [\"config:not_dict\"]。辞書なら、キーを config の順に調べ、条件を満たさないキーごとに \"<キー>:invalid\" を、知らないキーには \"unknown_key:<キー>\" を加える。条件: tolerance_sec は0以上の整数（bool は不可）。fingerprint_threshold は0より大きく1以下の数（int か float。bool は不可）。min_segments は1以上の整数（bool は不可）。prefer_channels は、空白だけでない文字列のリストで、重複がない。"
+  },
+  {
+   "id": "R15",
+   "text": "find_duplicates の config は None または辞書。validate_config の結果が空でなければ、そのコードを「, 」でつないだ文字列を内容とする ValueError を送出する。指定のないキーは既定値 tolerance_sec=120、fingerprint_threshold=0.6、min_segments=3、prefer_channels=[] を使う。"
+  },
+  {
+   "id": "R16",
+   "text": "deliverable/tests/ に pytest の試験を書く。試験は公開関数だけを使い（from dupfinder import ...）、R2〜R15 の主な振る舞いと境界を確かめる。試験は5件以上とする。"
+  },
+  {
+   "id": "R17",
+   "text": "deliverable/docs/design.md に、全体の構成、モジュールごとの責任、公開関数ごとの入力と出力、データの流れを書く。5つの公開関数の名前、無効な行の8つの理由のコード、config の4つのキーをすべて記載する。"
+  }
+ ],
+ "data": [
+  {
+   "id": "D1",
+   "name": "入力の形式",
+   "file": "format.md"
+  },
+  {
+   "id": "D2",
+   "name": "入力の例",
+   "file": "sample.tsv"
+  }
+ ]
+}

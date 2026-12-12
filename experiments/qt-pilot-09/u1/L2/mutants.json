@@ -1,0 +1,72 @@
+[
+ {
+  "id": "M1",
+  "file": "dupfinder/titles.py",
+  "old": "unicodedata.normalize(\"NFKC\", title)",
+  "new": "title",
+  "description": "NFKC 正規化をしない"
+ },
+ {
+  "id": "M2",
+  "file": "dupfinder/grouping.py",
+  "old": "<= tolerance)",
+  "new": "< tolerance)",
+  "description": "長さの差が許容差と等しいときを重複にしない"
+ },
+ {
+  "id": "M3",
+  "file": "dupfinder/grouping.py",
+  "old": "min(len(sa), len(sb))",
+  "new": "max(len(sa), len(sb))",
+  "description": "重なりの割合を大きいほうの集合で割る"
+ },
+ {
+  "id": "M4",
+  "file": "dupfinder/grouping.py",
+  "old": " | {records[i][\"file_id\"] for i in members if records[i][\"protected\"]})",
+  "new": ")",
+  "description": "保護された録画を keep に入れない"
+ },
+ {
+  "id": "M5",
+  "file": "dupfinder/grouping.py",
+  "old": "title[\"rerun\"], record[\"recorded_at\"]",
+  "new": "not title[\"rerun\"], record[\"recorded_at\"]",
+  "description": "再放送を優先する"
+ },
+ {
+  "id": "M6",
+  "file": "dupfinder/grouping.py",
+  "old": "KINDS = (\"title\", \"fingerprint\")",
+  "new": "KINDS = (\"fingerprint\", \"title\")",
+  "description": "reasons の順を逆にする"
+ },
+ {
+  "id": "M7",
+  "file": "dupfinder/grouping.py",
+  "old": "round(sum(size[x] for g in groups for x in g[\"delete\"]), 1)",
+  "new": "sum(size[x] for g in groups for x in g[\"delete\"])",
+  "description": "delete_mb を丸めない"
+ },
+ {
+  "id": "M8",
+  "file": "dupfinder/config.py",
+  "old": "return isinstance(value, int) and not isinstance(value, bool)",
+  "new": "return isinstance(value, int)",
+  "description": "bool を整数として受け付ける"
+ },
+ {
+  "id": "M9",
+  "file": "dupfinder/report.py",
+  "old": "else \"なし\"",
+  "new": "else \"-\"",
+  "description": "削除が空のときの表記を変える"
+ },
+ {
+  "id": "M10",
+  "file": "dupfinder/loader.py",
+  "old": "row[\"protected\"] == \"1\"",
+  "new": "row[\"protected\"] != \"0\"",
+  "description": "空の protected を保護とする"
+ }
+]

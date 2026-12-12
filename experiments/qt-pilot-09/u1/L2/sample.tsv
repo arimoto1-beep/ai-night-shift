@@ -1,0 +1,9 @@
+# 入力の例（説明のためのもの。全件を網羅しない）
+file_id	file_name	size_mb	duration_sec	recorded_at	channel	title	fingerprint	protected
+F001	drama_ep3.ts	1820.5	2700	2026-01-05 21:00	BS1	ドラマ 第3話	a1f3:09c2:77de:5b10	
+F002	drama_ep3_re.ts	1790	2690	2026-01-12 15:00	BS1	[再]ドラマ　第３話	a1f3:09c2:77de:5b10	0
+F003	news.ts	600	1800	2026-01-05 19:00	NHK	ニュース[字]		
+F004	drama_ep3_hd.ts	2400	2705	2026-01-19 21:00	BSP	ドラマ傑作選	A1F3:09C2:77DE:0000	1
+F005	bad.ts	abc	1800	2026-01-05 19:00	NHK	ニュース		
+F006	movie.ts	4000	7200	2026-01-06 21:00	CINEMA	映画　夜の街		
+F007	movie2.ts	3990	7260	2026-01-20 21:00	CINEMA	映画 夜の街【終】		2

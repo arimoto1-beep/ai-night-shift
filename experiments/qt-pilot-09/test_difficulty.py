@@ -67,3 +67,19 @@ def test_cells_have_distinct_domains():
         for lv in ("M1", "M2", "M3"):
             domains = [t["domain"] for t in index if t["family"] == fam and t["level"] == lv]
             assert len(domains) == 5 and len(set(domains)) == 5
+
+
+def test_triage_accepts_duplicate_of_combined_report():
+    """Bd の報告（Ba と Bd の両方が原因）が先にあるとき、Ba の報告をその重複とする分類も正解（2026-12-12 の欠陥の修正）。"""
+    key = s12.answer("S2-M3-C1")
+    items = [{"id": k, "class": v["class"], "duplicate_of": v["duplicate_of"], "cause": v["cause"]} for k, v in key.items()]
+    ba = next(k for k, v in key.items() if v.get("bug") == "Ba" and v["class"] == "bug")
+    bd = next(k for k, v in key.items() if v.get("bug") == "Bd")
+    alt = [dict(x, **({"class": "duplicate", "duplicate_of": bd, "cause": None} if x["id"] == ba else {})) for x in items]
+    files = {"docs/triage.json": json.dumps({"reports": alt})}
+    assert s12.triage_check("S2-M3-C1", files)["all_correct"]
+    other = next(k for k in key if k not in (ba, bd))
+    wrong = [dict(x, **({"class": "duplicate", "duplicate_of": other} if x["id"] == ba else {})) for x in items]
+    assert not s12.triage_check("S2-M3-C1", {"docs/triage.json": json.dumps({"reports": wrong})})["all_correct"]
+    bd_dup = [dict(x, **({"class": "duplicate", "duplicate_of": ba} if x["id"] == bd else {})) for x in items]
+    assert not s12.triage_check("S2-M3-C1", {"docs/triage.json": json.dumps({"reports": bd_dup})})["all_correct"]

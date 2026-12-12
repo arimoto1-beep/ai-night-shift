@@ -2,30 +2,60 @@
  "I1": {
   "class": "input_error",
   "cause": null,
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "input_error",
+    null
+   ]
+  ]
  },
  "I2": {
   "class": "bug",
   "cause": "latefee/billing.py",
   "bug": "Bc",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I3": {
   "class": "bug",
   "cause": "latefee/report.py",
   "bug": "Bf",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I4": {
   "class": "bug",
   "cause": "latefee/loader.py",
   "bug": "Bb",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I5": {
   "class": "duplicate",
   "cause": null,
   "bug": "Bb",
-  "duplicate_of": "I4"
+  "duplicate_of": "I4",
+  "accept": [
+   [
+    "duplicate",
+    "I4"
+   ]
+  ]
  }
 }

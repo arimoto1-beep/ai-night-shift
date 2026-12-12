@@ -3,17 +3,35 @@
   "class": "bug",
   "cause": "gearfee/report.py",
   "bug": "Bf",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I2": {
   "class": "spec",
   "cause": null,
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "spec",
+    null
+   ]
+  ]
  },
  "I3": {
   "class": "bug",
   "cause": "gearfee/billing.py",
   "bug": "Bc",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  }
 }

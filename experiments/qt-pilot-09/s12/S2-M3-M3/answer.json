@@ -3,40 +3,82 @@
   "class": "bug",
   "cause": "gearfee/config.py",
   "bug": "Be",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I2": {
   "class": "bug",
   "cause": "gearfee/pricing.py",
   "bug": "Ba",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I3": {
   "class": "bug",
   "cause": "gearfee/loader.py",
   "bug": "Bb",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I4": {
   "class": "input_error",
   "cause": null,
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "input_error",
+    null
+   ]
+  ]
  },
  "I5": {
   "class": "spec",
   "cause": null,
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "spec",
+    null
+   ]
+  ]
  },
  "I6": {
   "class": "bug",
   "cause": "gearfee/pricing.py",
   "bug": "Bd",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I7": {
   "class": "duplicate",
   "cause": null,
   "bug": "Be",
-  "duplicate_of": "I1"
+  "duplicate_of": "I1",
+  "accept": [
+   [
+    "duplicate",
+    "I1"
+   ]
+  ]
  }
 }

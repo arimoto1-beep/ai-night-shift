@@ -3,40 +3,86 @@
   "class": "bug",
   "cause": "cyclefee/pricing.py",
   "bug": "Bd",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I2": {
   "class": "bug",
   "cause": "cyclefee/config.py",
   "bug": "Be",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I3": {
   "class": "bug",
   "cause": "cyclefee/loader.py",
   "bug": "Bb",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I4": {
   "class": "spec",
   "cause": null,
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "spec",
+    null
+   ]
+  ]
  },
  "I5": {
   "class": "input_error",
   "cause": null,
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "input_error",
+    null
+   ]
+  ]
  },
  "I6": {
   "class": "bug",
   "cause": "cyclefee/pricing.py",
   "bug": "Ba",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ],
+   [
+    "duplicate",
+    "I1"
+   ]
+  ]
  },
  "I7": {
   "class": "duplicate",
   "cause": null,
   "bug": "Be",
-  "duplicate_of": "I2"
+  "duplicate_of": "I2",
+  "accept": [
+   [
+    "duplicate",
+    "I2"
+   ]
+  ]
  }
 }

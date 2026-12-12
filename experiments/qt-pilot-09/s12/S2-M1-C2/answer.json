@@ -2,18 +2,36 @@
  "I1": {
   "class": "spec",
   "cause": null,
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "spec",
+    null
+   ]
+  ]
  },
  "I2": {
   "class": "bug",
   "cause": "storefee/billing.py",
   "bug": "Bc",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  },
  "I3": {
   "class": "bug",
   "cause": "storefee/report.py",
   "bug": "Bf",
-  "duplicate_of": null
+  "duplicate_of": null,
+  "accept": [
+   [
+    "bug",
+    null
+   ]
+  ]
  }
 }

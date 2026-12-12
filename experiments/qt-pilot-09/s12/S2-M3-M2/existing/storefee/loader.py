@@ -67,7 +67,8 @@ def load_records(text):
         seen.add(row["lot_id"])
         record = {"lot_id": row["lot_id"], "client": row["client"], "shelf": row["shelf"], "date": row["date"],
                   "pallet_days": int(row["pallet_days"])}
-        record["tier"] = row.get(TIER_COLUMN) or "standard"
+        if TIER_COLUMN in row:
+            record["tier"] = row[TIER_COLUMN] or "standard"
         records.append(record)
     if header is None:
         raise ValueError("header is missing")

@@ -236,7 +236,8 @@ def load_records(text):
         record = {"__ID__": row["__ID__"], "__CUST__": row["__CUST__"], "__CAT__": row["__CAT__"], "date": row["date"],
                   "__UNITS__": int(row["__UNITS__"])}
 #<F2>
-        record["tier"] = row.get(TIER_COLUMN) or "standard"
+        if TIER_COLUMN in row:
+            record["tier"] = row[TIER_COLUMN] or "standard"
 #</F2>
         records.append(record)
     if header is None:
@@ -1084,6 +1085,11 @@ def s2_reports(d, inst, data, ref_files, bug_files, kinds):
             a["duplicate_of"] = next(r for r, b in answer.items() if b["class"] == "bug" and b.get("bug") == a["bug"])
         else:
             a["duplicate_of"] = None
+        a["accept"] = [[a["class"], a["duplicate_of"]]]
+    # Bd の報告の例は Ba と Bd の両方が原因（修正どうしが影響する組）。Bd の報告が Ba の報告より先にあるときは、
+    # Ba の報告を「先に出た報告と同じ原因」（Bd の報告の重複）とする分類も、定義に合うので正解とする（2026-12-12 の欠陥の修正）
+    if "Ba" in bug_of and "Bd" in bug_of and int(bug_of["Bd"][1:]) < int(bug_of["Ba"][1:]):
+        answer[bug_of["Ba"]]["accept"].append(["duplicate", bug_of["Bd"]])
     md = "\n".join([f"# {pkg} への報告", "", "利用者から届いた報告です。報告の id は届いた順です。", ""] + reports)
     return md, answer
 

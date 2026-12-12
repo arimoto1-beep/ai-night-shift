@@ -196,7 +196,11 @@ def execute(mode, out=None):
                             "model": run.MODEL, "effort": run.EFFORT, "tools": run.EXPECTED_TOOLS,
                             "billing": "usage_credits_not_allowed"})
     if mode == "live":
-        progress["revision"], progress["pinned_sha256"] = locked_revision()
+        revision, pinned = locked_revision()
+        if progress.get("revision") and progress["revision"] != revision:  # 題材の欠陥を直した後の続き（記録を残す）
+            progress.setdefault("revision_history", []).append(
+                {"revision": progress["revision"], "pinned_sha256": progress.get("pinned_sha256"), "until_jst": run.now()})
+        progress["revision"], progress["pinned_sha256"] = revision, pinned
         progress["environment"] = run.preflight_static()
     fm.dump(out / "progress.json", progress)
     done = {r["run_id"] for r in progress["runs"]}
@@ -306,6 +310,23 @@ def summarize(out):
     return summary
 
 
+def regrade(out, run_ids):
+    """成果物を、直した題材（参照解・正解）で採点し直す。前の採点は grade-v1.json に残す（AF の出力は変えない）。"""
+    out = Path(out)
+    for run_id in run_ids:
+        run_dir = out / run_id
+        tid = run_id.rsplit("-AF-", 1)[0]
+        old = run_dir / "grade.json"
+        if old.exists() and not (run_dir / "grade-v1.json").exists():
+            old.replace(run_dir / "grade-v1.json")
+        files, irregular = fm.Work(run_dir).deliverable()
+        grade = s12.grade(tid, files, sandbox.run_pytest)
+        grade["irregular_files"] = irregular
+        grade["regraded_jst"] = run.now()
+        fm.dump(run_dir / "grade.json", grade)
+        print(run_id, "regraded", grade["all_correct"], grade["requirement_rate"], flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -319,6 +340,9 @@ def main():
     live.add_argument("--out", required=True)
     s = sub.add_parser("summarize")
     s.add_argument("folder")
+    g = sub.add_parser("regrade")
+    g.add_argument("folder")
+    g.add_argument("runs", nargs="+")
     args = parser.parse_args()
     if args.mode == "dry-run":
         summarize(execute("dry", args.out))
@@ -335,6 +359,8 @@ def main():
         if not pre or not pre.get("ok"):
             sys.exit("事前確認が合格していません（difficulty.py preflight）。")
         summarize(execute("live", args.out))
+    elif args.mode == "regrade":
+        regrade(args.folder, args.runs)
     else:
         summarize(args.folder)
 

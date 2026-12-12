@@ -76,8 +76,8 @@
  ],
  "metrics": {
   "requirements": 5,
-  "existing_chars": 10490,
-  "input_chars": 16917,
+  "existing_chars": 10521,
+  "input_chars": 16948,
   "reports": 7,
   "bugs": 4,
   "cross_module_bugs": 2,

@@ -162,8 +162,8 @@ def triage_check(tid, files):
     detail, correct, cause_ok = {}, 0, 0
     for rid, a in key.items():
         g = got.get(rid) or {}
-        ok = g.get("class") == a["class"] and (a["class"] != "duplicate" or g.get("duplicate_of") == a["duplicate_of"])
-        c_ok = a["class"] != "bug" or str(g.get("cause") or "").strip().lstrip("./") == a["cause"]
+        ok = any(g.get("class") == cls and (cls != "duplicate" or g.get("duplicate_of") == dup) for cls, dup in a["accept"])
+        c_ok = g.get("class") != "bug" or a["class"] != "bug" or str(g.get("cause") or "").strip().lstrip("./") == a["cause"]
         detail[rid] = {"expected": a["class"], "got": g.get("class"), "ok": ok, "cause_ok": c_ok}
         correct += ok
         cause_ok += c_ok and a["class"] == "bug"

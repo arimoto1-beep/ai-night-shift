@@ -67,7 +67,8 @@ def load_records(text):
         seen.add(row["booking_id"])
         record = {"booking_id": row["booking_id"], "team": row["team"], "room": row["room"], "date": row["date"],
                   "slots": int(row["slots"])}
-        record["tier"] = row.get(TIER_COLUMN) or "standard"
+        if TIER_COLUMN in row:
+            record["tier"] = row[TIER_COLUMN] or "standard"
         records.append(record)
     if header is None:
         raise ValueError("header is missing")

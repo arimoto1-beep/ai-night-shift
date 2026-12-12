@@ -1,0 +1,9 @@
+[
+ {
+  "id": "X1",
+  "file": "latefee/config.py",
+  "old": "\"free_units\": 0,",
+  "new": "\"free_units\": 1,",
+  "description": "free_units の既定値を1にする"
+ }
+]

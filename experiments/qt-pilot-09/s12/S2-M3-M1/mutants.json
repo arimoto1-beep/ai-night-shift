@@ -1,0 +1,34 @@
+[
+ {
+  "id": "M1",
+  "file": "cyclefee/loader.py",
+  "old": "        reason = _check(row, seen)\n        if reason:",
+  "new": "        reason = _check(row, seen)\n        seen.add(row[\"ride_id\"])\n        if reason:",
+  "description": "無効な行の ID も、重複の判定に使っている",
+  "bug": "Bb"
+ },
+ {
+  "id": "M2",
+  "file": "cyclefee/config.py",
+  "old": "    if key == \"round_to\":\n        return _int(value, 1)",
+  "new": "    if key == \"round_to\":\n        return _int(value, 0)",
+  "description": "round_to の検査で 0 を受け付けている（bill が 0 で割る）",
+  "bug": "Be"
+ },
+ {
+  "id": "M3",
+  "file": "cyclefee/pricing.py",
+  "old": "    units = max(0, units - s[\"free_units\"])\n    amount = s[\"rates\"][record[\"bike\"]] * units\n    if s[\"cap\"] is not None:\n        amount = min(amount, s[\"cap\"])\n",
+  "new": "    amount = s[\"rates\"][record[\"bike\"]] * units\n    if s[\"cap\"] is not None:\n        amount = min(amount, s[\"cap\"])\n    amount = max(0, amount - s[\"rates\"][record[\"bike\"]] * s[\"free_units\"])\n",
+  "description": "上限（cap）を、無料分（free_units）を引く前の料金に当てはめている",
+  "bug": "Ba"
+ },
+ {
+  "id": "M4",
+  "file": "cyclefee/pricing.py",
+  "old": "amount = amount * (100 - percent) // 100",
+  "new": "amount = round(amount * (100 - percent) / 100)",
+  "description": "会員区分の割引の端数を、切り捨てではなく四捨五入している",
+  "bug": "Bd"
+ }
+]

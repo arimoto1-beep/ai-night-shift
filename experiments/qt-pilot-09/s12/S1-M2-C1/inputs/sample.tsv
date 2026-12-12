@@ -1,0 +1,12 @@
+# 会議室の利用料の利用記録
+
+booking_id	team	room	date	slots
+B1254	T35	small	2026-05-08	5
+B1257	T12	large	2026-04-25	7
+   
+B1263	T49	hall	2026-07-24	2
+B1264	T35	hall	2026-07-08	3
+B1273	T12	medium	2026-07-24	9
+B1277	T49	medium	2026-10-21	4
+B1285	T35	small	2026-06-11	3
+B1289	T12	small	2026-07-19	3

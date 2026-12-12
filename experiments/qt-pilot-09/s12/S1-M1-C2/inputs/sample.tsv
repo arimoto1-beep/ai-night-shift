@@ -1,0 +1,12 @@
+# 駐車場の利用料の利用記録
+
+ticket_id	account	zone	date	hours
+P4054	A96	basement	2025-05-28	1
+P4057	A52	east	2025-11-17	6
+   
+P4059	A63	basement	2025-08-25	7
+P4065	A96	roof	2025-06-12	5
+P4068	A52	west	2025-03-11	9
+P4070	A63	west	2025-05-01	7
+P4078	A96	basement	2025-07-15	6
+P4081	A52	roof	2025-06-19	8

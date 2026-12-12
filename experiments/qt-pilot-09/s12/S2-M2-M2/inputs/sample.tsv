@@ -1,0 +1,12 @@
+# 会議室の利用料の利用記録
+
+booking_id	team	room	date	slots	tier
+B2085	T41	medium	2025-10-26	8	partner
+B2086	T45	small	2025-02-04	7	member
+   
+B2093	T13	hall	2025-08-23	4	
+B2096	T41	medium	2025-03-05	7	member
+B2100	T45	small	2025-05-28	6	partner
+B2106	T13	medium	2025-02-22	5	partner
+B2111	T41	small	2025-09-23	6	member
+B2113	T45	small	2025-01-26	3	partner

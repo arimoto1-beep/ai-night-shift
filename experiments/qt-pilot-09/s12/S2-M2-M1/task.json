@@ -1,0 +1,88 @@
+{
+ "id": "S2-M2-M1",
+ "family": "S2",
+ "level": "M2",
+ "set": "M",
+ "domain": "parking",
+ "seed": "qt-p09-s12/S2/M2/2",
+ "package": "parkfee",
+ "purpose": "駐車場の利用料を計算する既存のパッケージ parkfee への利用者の報告を調べ、報告を分類し、本当の不具合を直す。仕様どおりの振る舞いは変えない。",
+ "output_spec": "成果物は、/work/deliverable/ にある既存のパッケージを直接変更して作る（最初から parkfee/、tests/test_existing.py、docs/design.md がある）。配置: parkfee/ : Python のパッケージ（モジュールの分け方は今のまま）。tests/ : pytest の試験（ファイル名は test_*.py。既存の tests/test_existing.py は変えない）。docs/ : 説明書（docs/design.md、報告の分類 docs/triage.json）。Python 3.12 の標準ライブラリだけを使う。これら以外のファイルは作らない。",
+ "requirements": [
+  {
+   "id": "R1",
+   "key": "triage",
+   "text": "/work/request/inputs/reports.md の報告ごとに、分類を docs/triage.json に書く。形式は {\"reports\": [{\"id\": \"I1\", \"class\": \"bug\", \"duplicate_of\": null, \"cause\": \"parkfee/loader.py\", \"note\": \"一文\"}]}。class は次のどれか1つ。bug: 振る舞いが仕様（D1）と違い、パッケージを直す必要がある。duplicate: 先に出た報告と同じ原因（duplicate_of に、先に出た報告の id を書く）。spec: 振る舞いは仕様どおりで、報告者の期待が仕様と違う。input_error: 報告者の入力が入力の形式（仕様の2〜3節）に合っておらず、パッケージは仕様どおりに扱っている。cause は bug のとき原因のモジュールのファイル（成果物のフォルダからの相対パス）、それ以外は null。すべての報告を、報告の id の順に書く。"
+  },
+  {
+   "id": "R2",
+   "key": "fix",
+   "text": "bug と duplicate に分類した報告の原因を直し、パッケージの振る舞いを仕様（D1）に合わせる。症状が現れたモジュールではなく、原因のモジュールを直す。"
+  },
+  {
+   "id": "R3",
+   "key": "keep",
+   "text": "spec と input_error に分類した報告に関係する振る舞いと、報告と関係のない振る舞いは変えない（仕様どおりの振る舞いを保つ）。"
+  },
+  {
+   "id": "R4",
+   "key": "tests",
+   "text": "直した不具合ごとに、試験を tests/ に加える（ファイル名は test_*.py。既存の tests/test_existing.py とは別のファイル）。試験は公開関数だけを使い（from parkfee import ...）、直す前のパッケージでは失敗し、直した後は通るものにする。"
+  },
+  {
+   "id": "R5",
+   "key": "existing",
+   "text": "既存の試験 tests/test_existing.py は変えずに通す。"
+  }
+ ],
+ "data": [
+  {
+   "id": "D1",
+   "name": "仕様",
+   "file": "spec.md"
+  },
+  {
+   "id": "D2",
+   "name": "入力の例",
+   "file": "sample.tsv"
+  },
+  {
+   "id": "D3",
+   "name": "利用者の報告",
+   "file": "reports.md"
+  }
+ ],
+ "layout": [
+  "parkfee/",
+  "tests/",
+  "docs/"
+ ],
+ "features": [
+  "F1",
+  "F2",
+  "F3",
+  "F4",
+  "F5",
+  "F6"
+ ],
+ "reports": [
+  "Bc",
+  "Bf",
+  "Bb",
+  "Db",
+  "In1"
+ ],
+ "metrics": {
+  "requirements": 5,
+  "existing_chars": 10452,
+  "input_chars": 16714,
+  "reports": 5,
+  "bugs": 3,
+  "cross_module_bugs": 1,
+  "interacting_fix_pairs": 0,
+  "duplicates": 1,
+  "spec": 0,
+  "input_errors": 1,
+  "branching_decisions": 5
+ }
+}

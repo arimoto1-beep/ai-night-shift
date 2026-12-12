@@ -1,0 +1,12 @@
+# 図書館の延滞料の利用記録
+
+loan_id	member	media	date	days
+L1799	M52	cd	2025-04-26	6
+L1807	M29	magazine	2025-05-16	4
+   
+L1808	M97	magazine	2025-05-05	3
+L1811	M52	book	2025-04-16	8
+L1819	M29	book	2025-03-05	7
+L1821	M97	book	2025-11-22	5
+L1823	M52	magazine	2025-02-20	5
+L1824	M29	dvd	2025-05-08	6

@@ -1,0 +1,12 @@
+# 図書館の延滞料の利用記録
+
+loan_id	member	media	date	days	tier
+L2180	M32	book	2026-02-21	4	gold
+L2181	M21	dvd	2026-04-23	9	
+   
+L2183	M59	cd	2026-11-12	2	
+L2189	M32	cd	2026-07-17	1	gold
+L2194	M21	book	2026-05-11	7	gold
+L2197	M59	dvd	2026-06-24	1	
+L2202	M32	book	2026-03-20	3	
+L2203	M21	magazine	2026-03-14	2	gold

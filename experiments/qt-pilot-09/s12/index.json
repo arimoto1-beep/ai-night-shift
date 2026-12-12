@@ -1,0 +1,557 @@
+[
+ {
+  "id": "S1-M1-C1",
+  "family": "S1",
+  "level": "M1",
+  "set": "C",
+  "domain": "library",
+  "metrics": {
+   "requirements": 6,
+   "existing_chars": 7855,
+   "input_chars": 10928,
+   "features": 2,
+   "interactions": 1,
+   "modules_changed": 2,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M1-C2",
+  "family": "S1",
+  "level": "M1",
+  "set": "C",
+  "domain": "parking",
+  "metrics": {
+   "requirements": 6,
+   "existing_chars": 7918,
+   "input_chars": 11016,
+   "features": 2,
+   "interactions": 1,
+   "modules_changed": 2,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M1-M1",
+  "family": "S1",
+  "level": "M1",
+  "set": "M",
+  "domain": "room",
+  "metrics": {
+   "requirements": 6,
+   "existing_chars": 7903,
+   "input_chars": 10985,
+   "features": 2,
+   "interactions": 1,
+   "modules_changed": 2,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M1-M2",
+  "family": "S1",
+  "level": "M1",
+  "set": "M",
+  "domain": "cycle",
+  "metrics": {
+   "requirements": 6,
+   "existing_chars": 7916,
+   "input_chars": 11002,
+   "features": 2,
+   "interactions": 1,
+   "modules_changed": 2,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M1-M3",
+  "family": "S1",
+  "level": "M1",
+  "set": "M",
+  "domain": "storage",
+  "metrics": {
+   "requirements": 6,
+   "existing_chars": 7927,
+   "input_chars": 11035,
+   "features": 2,
+   "interactions": 1,
+   "modules_changed": 2,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M2-C1",
+  "family": "S1",
+  "level": "M2",
+  "set": "C",
+  "domain": "room",
+  "metrics": {
+   "requirements": 10,
+   "existing_chars": 7905,
+   "input_chars": 11972,
+   "features": 4,
+   "interactions": 3,
+   "modules_changed": 5,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M2-C2",
+  "family": "S1",
+  "level": "M2",
+  "set": "C",
+  "domain": "cycle",
+  "metrics": {
+   "requirements": 10,
+   "existing_chars": 7919,
+   "input_chars": 11990,
+   "features": 4,
+   "interactions": 3,
+   "modules_changed": 5,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M2-M1",
+  "family": "S1",
+  "level": "M2",
+  "set": "M",
+  "domain": "storage",
+  "metrics": {
+   "requirements": 10,
+   "existing_chars": 7933,
+   "input_chars": 12028,
+   "features": 4,
+   "interactions": 3,
+   "modules_changed": 5,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M2-M2",
+  "family": "S1",
+  "level": "M2",
+  "set": "M",
+  "domain": "gear",
+  "metrics": {
+   "requirements": 10,
+   "existing_chars": 7920,
+   "input_chars": 11986,
+   "features": 4,
+   "interactions": 3,
+   "modules_changed": 5,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M2-M3",
+  "family": "S1",
+  "level": "M2",
+  "set": "M",
+  "domain": "library",
+  "metrics": {
+   "requirements": 10,
+   "existing_chars": 7867,
+   "input_chars": 11920,
+   "features": 4,
+   "interactions": 3,
+   "modules_changed": 5,
+   "consistency_pairs": 1,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M3-C1",
+  "family": "S1",
+  "level": "M3",
+  "set": "C",
+  "domain": "storage",
+  "metrics": {
+   "requirements": 13,
+   "existing_chars": 7935,
+   "input_chars": 12617,
+   "features": 6,
+   "interactions": 5,
+   "modules_changed": 5,
+   "consistency_pairs": 2,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M3-C2",
+  "family": "S1",
+  "level": "M3",
+  "set": "C",
+  "domain": "gear",
+  "metrics": {
+   "requirements": 13,
+   "existing_chars": 7923,
+   "input_chars": 12575,
+   "features": 6,
+   "interactions": 5,
+   "modules_changed": 5,
+   "consistency_pairs": 2,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M3-M1",
+  "family": "S1",
+  "level": "M3",
+  "set": "M",
+  "domain": "library",
+  "metrics": {
+   "requirements": 13,
+   "existing_chars": 7860,
+   "input_chars": 12497,
+   "features": 6,
+   "interactions": 5,
+   "modules_changed": 5,
+   "consistency_pairs": 2,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M3-M2",
+  "family": "S1",
+  "level": "M3",
+  "set": "M",
+  "domain": "parking",
+  "metrics": {
+   "requirements": 13,
+   "existing_chars": 7924,
+   "input_chars": 12591,
+   "features": 6,
+   "interactions": 5,
+   "modules_changed": 5,
+   "consistency_pairs": 2,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S1-M3-M3",
+  "family": "S1",
+  "level": "M3",
+  "set": "M",
+  "domain": "room",
+  "metrics": {
+   "requirements": 13,
+   "existing_chars": 7906,
+   "input_chars": 12560,
+   "features": 6,
+   "interactions": 5,
+   "modules_changed": 5,
+   "consistency_pairs": 2,
+   "branching_decisions": 0
+  }
+ },
+ {
+  "id": "S2-M1-C1",
+  "family": "S2",
+  "level": "M1",
+  "set": "C",
+  "domain": "cycle",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10405,
+   "input_chars": 15772,
+   "reports": 3,
+   "bugs": 2,
+   "cross_module_bugs": 0,
+   "interacting_fix_pairs": 0,
+   "duplicates": 0,
+   "spec": 1,
+   "input_errors": 0,
+   "branching_decisions": 3
+  }
+ },
+ {
+  "id": "S2-M1-C2",
+  "family": "S2",
+  "level": "M1",
+  "set": "C",
+  "domain": "storage",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10415,
+   "input_chars": 15985,
+   "reports": 3,
+   "bugs": 2,
+   "cross_module_bugs": 0,
+   "interacting_fix_pairs": 0,
+   "duplicates": 0,
+   "spec": 1,
+   "input_errors": 0,
+   "branching_decisions": 3
+  }
+ },
+ {
+  "id": "S2-M1-M1",
+  "family": "S2",
+  "level": "M1",
+  "set": "M",
+  "domain": "gear",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10416,
+   "input_chars": 15874,
+   "reports": 3,
+   "bugs": 2,
+   "cross_module_bugs": 0,
+   "interacting_fix_pairs": 0,
+   "duplicates": 0,
+   "spec": 1,
+   "input_errors": 0,
+   "branching_decisions": 3
+  }
+ },
+ {
+  "id": "S2-M1-M2",
+  "family": "S2",
+  "level": "M1",
+  "set": "M",
+  "domain": "library",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10342,
+   "input_chars": 15671,
+   "reports": 3,
+   "bugs": 2,
+   "cross_module_bugs": 0,
+   "interacting_fix_pairs": 0,
+   "duplicates": 0,
+   "spec": 1,
+   "input_errors": 0,
+   "branching_decisions": 3
+  }
+ },
+ {
+  "id": "S2-M1-M3",
+  "family": "S2",
+  "level": "M1",
+  "set": "M",
+  "domain": "parking",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10414,
+   "input_chars": 15791,
+   "reports": 3,
+   "bugs": 2,
+   "cross_module_bugs": 0,
+   "interacting_fix_pairs": 0,
+   "duplicates": 0,
+   "spec": 1,
+   "input_errors": 0,
+   "branching_decisions": 3
+  }
+ },
+ {
+  "id": "S2-M2-C1",
+  "family": "S2",
+  "level": "M2",
+  "set": "C",
+  "domain": "gear",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10451,
+   "input_chars": 16887,
+   "reports": 5,
+   "bugs": 3,
+   "cross_module_bugs": 1,
+   "interacting_fix_pairs": 0,
+   "duplicates": 1,
+   "spec": 0,
+   "input_errors": 1,
+   "branching_decisions": 5
+  }
+ },
+ {
+  "id": "S2-M2-C2",
+  "family": "S2",
+  "level": "M2",
+  "set": "C",
+  "domain": "library",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10370,
+   "input_chars": 16570,
+   "reports": 5,
+   "bugs": 3,
+   "cross_module_bugs": 1,
+   "interacting_fix_pairs": 0,
+   "duplicates": 1,
+   "spec": 0,
+   "input_errors": 1,
+   "branching_decisions": 5
+  }
+ },
+ {
+  "id": "S2-M2-M1",
+  "family": "S2",
+  "level": "M2",
+  "set": "M",
+  "domain": "parking",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10452,
+   "input_chars": 16714,
+   "reports": 5,
+   "bugs": 3,
+   "cross_module_bugs": 1,
+   "interacting_fix_pairs": 0,
+   "duplicates": 1,
+   "spec": 0,
+   "input_errors": 1,
+   "branching_decisions": 5
+  }
+ },
+ {
+  "id": "S2-M2-M2",
+  "family": "S2",
+  "level": "M2",
+  "set": "M",
+  "domain": "room",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10437,
+   "input_chars": 16783,
+   "reports": 5,
+   "bugs": 3,
+   "cross_module_bugs": 1,
+   "interacting_fix_pairs": 0,
+   "duplicates": 1,
+   "spec": 0,
+   "input_errors": 1,
+   "branching_decisions": 5
+  }
+ },
+ {
+  "id": "S2-M2-M3",
+  "family": "S2",
+  "level": "M2",
+  "set": "M",
+  "domain": "cycle",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10440,
+   "input_chars": 16786,
+   "reports": 5,
+   "bugs": 3,
+   "cross_module_bugs": 1,
+   "interacting_fix_pairs": 0,
+   "duplicates": 1,
+   "spec": 0,
+   "input_errors": 1,
+   "branching_decisions": 5
+  }
+ },
+ {
+  "id": "S2-M3-C1",
+  "family": "S2",
+  "level": "M3",
+  "set": "C",
+  "domain": "parking",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10493,
+   "input_chars": 16901,
+   "reports": 7,
+   "bugs": 4,
+   "cross_module_bugs": 2,
+   "interacting_fix_pairs": 1,
+   "duplicates": 1,
+   "spec": 1,
+   "input_errors": 1,
+   "branching_decisions": 7
+  }
+ },
+ {
+  "id": "S2-M3-C2",
+  "family": "S2",
+  "level": "M3",
+  "set": "C",
+  "domain": "room",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10477,
+   "input_chars": 16867,
+   "reports": 7,
+   "bugs": 4,
+   "cross_module_bugs": 2,
+   "interacting_fix_pairs": 1,
+   "duplicates": 1,
+   "spec": 1,
+   "input_errors": 1,
+   "branching_decisions": 7
+  }
+ },
+ {
+  "id": "S2-M3-M1",
+  "family": "S2",
+  "level": "M3",
+  "set": "M",
+  "domain": "cycle",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10482,
+   "input_chars": 16881,
+   "reports": 7,
+   "bugs": 4,
+   "cross_module_bugs": 2,
+   "interacting_fix_pairs": 1,
+   "duplicates": 1,
+   "spec": 1,
+   "input_errors": 1,
+   "branching_decisions": 7
+  }
+ },
+ {
+  "id": "S2-M3-M2",
+  "family": "S2",
+  "level": "M3",
+  "set": "M",
+  "domain": "storage",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10490,
+   "input_chars": 16917,
+   "reports": 7,
+   "bugs": 4,
+   "cross_module_bugs": 2,
+   "interacting_fix_pairs": 1,
+   "duplicates": 1,
+   "spec": 1,
+   "input_errors": 1,
+   "branching_decisions": 7
+  }
+ },
+ {
+  "id": "S2-M3-M3",
+  "family": "S2",
+  "level": "M3",
+  "set": "M",
+  "domain": "gear",
+  "metrics": {
+   "requirements": 5,
+   "existing_chars": 10492,
+   "input_chars": 16858,
+   "reports": 7,
+   "bugs": 4,
+   "cross_module_bugs": 2,
+   "interacting_fix_pairs": 1,
+   "duplicates": 1,
+   "spec": 1,
+   "input_errors": 1,
+   "branching_decisions": 7
+  }
+ }
+]

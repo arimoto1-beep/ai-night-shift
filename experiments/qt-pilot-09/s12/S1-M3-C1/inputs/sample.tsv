@@ -1,0 +1,12 @@
+# 倉庫の保管料の利用記録
+
+lot_id	client	shelf	date	pallet_days
+S2150	C38	frozen	2026-10-02	6
+S2157	C92	frozen	2026-01-12	2
+   
+S2161	C50	dry	2026-06-26	7
+S2163	C38	cold	2026-05-27	3
+S2164	C92	dry	2026-09-21	1
+S2170	C50	frozen	2026-01-11	8
+S2173	C38	cold	2026-06-05	2
+S2174	C92	bulk	2026-08-05	8

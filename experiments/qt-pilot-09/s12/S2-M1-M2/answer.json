@@ -1,0 +1,19 @@
+{
+ "I1": {
+  "class": "bug",
+  "cause": "latefee/billing.py",
+  "bug": "Bc",
+  "duplicate_of": null
+ },
+ "I2": {
+  "class": "bug",
+  "cause": "latefee/report.py",
+  "bug": "Bf",
+  "duplicate_of": null
+ },
+ "I3": {
+  "class": "spec",
+  "cause": null,
+  "duplicate_of": null
+ }
+}

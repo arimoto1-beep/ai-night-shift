@@ -1,0 +1,12 @@
+# 図書館の延滞料の利用記録
+
+loan_id	member	media	date	days
+L3997	M53	dvd	2026-11-06	2
+L4001	M11	magazine	2026-04-09	6
+   
+L4008	M38	dvd	2026-01-18	6
+L4012	M53	cd	2026-07-02	4
+L4020	M11	dvd	2026-07-07	1
+L4023	M38	magazine	2026-10-23	3
+L4029	M53	magazine	2026-11-08	6
+L4035	M11	dvd	2026-09-01	8

@@ -1,0 +1,12 @@
+# 倉庫の保管料の利用記録
+
+lot_id	client	shelf	date	pallet_days	tier
+S2628	C22	bulk	2026-11-16	7	
+S2635	C30	dry	2026-09-04	8	
+   
+S2639	C45	bulk	2026-03-25	7	anchor
+S2645	C22	dry	2026-06-07	2	contract
+S2653	C30	cold	2026-06-11	6	contract
+S2662	C45	dry	2026-01-21	1	anchor
+S2665	C22	cold	2026-02-18	5	
+S2670	C30	dry	2026-10-09	8	anchor

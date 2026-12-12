@@ -1,0 +1,31 @@
+{
+ "I1": {
+  "class": "bug",
+  "cause": "cyclefee/loader.py",
+  "bug": "Bb",
+  "duplicate_of": null
+ },
+ "I2": {
+  "class": "bug",
+  "cause": "cyclefee/report.py",
+  "bug": "Bf",
+  "duplicate_of": null
+ },
+ "I3": {
+  "class": "duplicate",
+  "cause": null,
+  "bug": "Bb",
+  "duplicate_of": "I1"
+ },
+ "I4": {
+  "class": "bug",
+  "cause": "cyclefee/billing.py",
+  "bug": "Bc",
+  "duplicate_of": null
+ },
+ "I5": {
+  "class": "input_error",
+  "cause": null,
+  "duplicate_of": null
+ }
+}

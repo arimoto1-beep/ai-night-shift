@@ -1,0 +1,12 @@
+# 自転車の貸し出し料の利用記録
+
+ride_id	rider	bike	date	blocks	tier
+R3813	U83	cargo	2026-02-06	7	platinum
+R3819	U97	city	2026-04-17	8	platinum
+   
+R3820	U30	electric	2026-06-05	2	
+R3823	U83	kids	2026-07-21	3	
+R3829	U97	electric	2026-08-19	4	
+R3837	U30	cargo	2026-05-19	3	
+R3844	U83	city	2026-02-01	2	
+R3852	U97	kids	2026-02-20	3	

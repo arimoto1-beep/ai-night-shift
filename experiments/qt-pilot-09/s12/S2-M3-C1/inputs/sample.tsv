@@ -1,0 +1,12 @@
+# 駐車場の利用料の利用記録
+
+ticket_id	account	zone	date	hours	tier
+P1830	A97	west	2026-10-18	4	premium
+P1839	A67	roof	2026-10-25	4	plus
+   
+P1845	A51	basement	2026-04-26	6	plus
+P1854	A97	east	2026-05-22	9	premium
+P1862	A67	roof	2026-07-05	6	premium
+P1863	A51	roof	2026-09-09	1	premium
+P1870	A97	roof	2026-09-01	9	premium
+P1875	A67	east	2026-08-16	7	

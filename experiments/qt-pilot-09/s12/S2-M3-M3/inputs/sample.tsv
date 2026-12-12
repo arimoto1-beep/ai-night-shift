@@ -1,0 +1,12 @@
+# 撮影機材の貸し出し料の利用記録
+
+rental_id	studio	gear	date	days	tier
+G3861	S31	light	2025-07-07	1	
+G3865	S46	stand	2025-02-28	1	vip
+   
+G3872	S84	audio	2025-06-28	7	vip
+G3881	S31	camera	2025-10-15	9	
+G3888	S46	stand	2025-01-03	1	regular
+G3892	S84	stand	2025-10-07	6	
+G3893	S31	camera	2025-03-01	9	
+G3900	S46	light	2025-05-26	3	regular

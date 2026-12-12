@@ -1,0 +1,18 @@
+[
+ {
+  "id": "M1",
+  "file": "gearfee/billing.py",
+  "old": "record[\"date\"][:7])",
+  "new": "record[\"date\"][:4])",
+  "description": "数量割引の件数を、月ではなく年ごとに数えている",
+  "bug": "Bc"
+ },
+ {
+  "id": "M2",
+  "file": "gearfee/report.py",
+  "old": "数量割引の対象: {stats['volume_lines']}件",
+  "new": "数量割引の対象: {stats['records']}件",
+  "description": "数量割引の行に、対象の件数ではなく記録の件数を書いている",
+  "bug": "Bf"
+ }
+]

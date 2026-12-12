@@ -1,0 +1,12 @@
+# 撮影機材の貸し出し料の利用記録
+
+rental_id	studio	gear	date	days	tier
+G1998	S27	audio	2026-08-03	3	vip
+G2000	S88	camera	2026-04-14	1	
+   
+G2006	S63	light	2026-04-16	8	vip
+G2013	S27	audio	2026-06-03	4	vip
+G2018	S88	stand	2026-09-12	2	regular
+G2025	S63	camera	2026-03-14	7	
+G2030	S27	audio	2026-10-11	2	regular
+G2034	S88	light	2026-10-12	1	vip

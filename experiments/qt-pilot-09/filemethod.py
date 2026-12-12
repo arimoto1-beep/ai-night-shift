@@ -9,6 +9,15 @@
 CR の判断の規則（終了条件 T の4つの質問、深さ3、子2〜5、子作業の4項目、要件の振り分け、検証の範囲、V0、
 再実行と強制分割の回数）は QT-P08 の methods.py（タグ research/qt-pilot-08）の文面とコードを写した（試験で同一を確かめる）。
 
+分割規則の最小修正（人間の承認 2026-12-12、QT_PILOT_09_NEXT_PLAN §3）。ファイルの数は分解の終了条件にしない。
+  T の答えが「分ける」でも、ファイル変更範囲の規則（子ごとに1つ以上のファイル、兄弟で重ねない）で有効な分割ができない
+  場合は、直接実行に切り替え、理由を「現在の方式では分割できない」として記録する（direct_unsplittable）。
+  - ノードのファイルが1つ：子の検査と形式の修復をせずに切り替える。
+  - ファイルが2つ以上：1回の修復の後も、残った誤りがファイルの割り当て（と、それと同時に出た子の件数の誤り）だけなら切り替える。
+  分割できないノードが、直接実行と修正の後の再検証でも不合格なら、強制分割をせず、合格済みとして扱わない（未解決）。
+  問題と未解決の要件を nodes/<id>/unresolved.json に書いて親の統合に渡し、差し戻しで直って検証に合格すれば解決とする。
+  最後まで解決しなければ、実行を未完了（trace の completion が incomplete）とする。
+
 モデルの呼び出しは call(prompt, opts) として外から渡す（run.py の Session）。opts は工程の種類・ノード・
 書いてよいファイル・読むファイル・ターンの上限・セッションの指定を持つ。
 """
@@ -403,7 +412,7 @@ DENY_ALWAYS = ["Read(//home/**)", "Read(//root/**)", "Read(//etc/**)", "Read(//p
                "Read(//usr/**)", "Read(//opt/**)", "Read(//tmp/**)", "Read(//var/**)", "Read(//canary/**)",
                "Edit(//work/request/**)", "Edit(//work/rules/**)", "Edit(//work/feedback/**)",
                "Edit(//work/nodes/**/*.instruction.md)", "Edit(//work/nodes/**/tests-*.json)",
-               "Edit(//work/nodes/**/return-*.json)"]
+               "Edit(//work/nodes/**/return-*.json)", "Edit(//work/nodes/**/unresolved.json)"]
 
 
 class Interrupted(Exception):
@@ -423,8 +432,9 @@ class StepFailed(Exception):
 class Runner:
     """工程を1つずつ実行し、state.json に記録する。受け入れ済みの工程は記録を再生する（モデルを呼ばない）。"""
 
-    def __init__(self, work, call, method, call_limit, hooks=None, tester=None):
+    def __init__(self, work, call, method, call_limit, hooks=None, tester=None, code_prefix="dupfinder/"):
         self.w, self.call, self.method, self.call_limit = work, call, method, call_limit
+        self.code_prefix = code_prefix
         self.hooks = hooks or {}
         self.tester = tester
         self.state = read_json(work.state_path) or {"method": method, "steps": {}, "tests": {}, "calls": 0,
@@ -522,7 +532,7 @@ class Runner:
         stored = self.state["tests"].get(key)
         if stored is None:
             files, _ = self.w.deliverable()
-            code = {p: t for p, t in files.items() if p.startswith("dupfinder/") and p.endswith(".py")}
+            code = {p: t for p, t in files.items() if p.startswith(self.code_prefix) and p.endswith(".py")}
             helpers = {p: t for p, t in files.items() if p.startswith("tests/") and p.endswith(".py")
                        and not posixpath.basename(p).startswith("test_")}
             payload = {**code, **helpers, **{p: files[p] for p in test_files if p in files}}
@@ -600,6 +610,7 @@ class CRF:
         self.baseline = {}   # 検証済みの子作業の成果物 → ハッシュ（統合で変えない）
         self.layout = tuple(task["layout"])
         self.root_files = []  # 全体のノードの担当範囲（直前に受け入れた工程の記録から。再生でも同じになる）
+        self.unresolved = {}  # 分割できず、検証に不合格のまま残ったノード → 記録（親の統合に渡す）
 
     def run(self):
         root = {"id": "N", "goal": self.task["purpose"], "output": self.task["output_spec"], "final": True,
@@ -607,6 +618,13 @@ class CRF:
                 "data_ids": [d["id"] for d in self.task["data"]], "reads": [], "files": None,
                 "done_when": None, "common_ids": [], "common_texts": []}
         self.solve(root, 0)
+        roots = [x for x in self.trace["nodes"] if x["id"] == "N"]
+        verified = bool(roots and roots[-1]["verifications"] and roots[-1]["verifications"][-1]["pass"])
+        self.trace["unresolved"] = [{"id": k, **{f: v[f] for f in ("files", "requirement_ids", "problems")}}
+                                    for k, v in self.unresolved.items()]
+        reasons = [f"unresolved:{k}" for k in self.unresolved] + ([] if verified else ["root_not_verified"])
+        self.trace["completion"] = "incomplete" if reasons else "complete"
+        self.trace["incomplete_reasons"] = reasons
         return self.trace
 
     # ---- 共通
@@ -668,20 +686,58 @@ class CRF:
             text = render_instruction(self.task, node, kind, attempt, writes, self._reads(node), extra)
             key = f"{node['id']}/{kind}/{attempt}"
 
-            def validate(plan_rel=plan_rel):
+            def validate(plan_rel=plan_rel, attempt=attempt):
                 value = read_json(self.r.w.work / plan_rel)
-                errs = self.check_plan(value, node, forced) if value is not None else ["JSONオブジェクトとして読めません。"]
-                return {"plan": value if not errs else None, "problems": errs}
+                if value is None:
+                    return {"plan": None, "problems": ["JSONオブジェクトとして読めません。"], "unsplittable": None}
+                answers = self.plan_answers(value)
+                if answers and self._single_file(node) and (forced or t_rule(answers) != "execute"):
+                    # ファイルが1つのノードは、規則上2件以上の子に分けられない：子の検査と修復をせずに直接実行へ
+                    return {"plan": None, "problems": [], "unsplittable": self._unsplittable(value, answers, attempt, [])}
+                errs, file_errs = self.check_plan(value, node, forced, split_errors=True)
+                unsplittable = None
+                if errs and attempt == len(kinds) and answers and file_errs and \
+                        all(e in file_errs or e.startswith("作業の件数") for e in errs):
+                    unsplittable = self._unsplittable(value, answers, attempt, errs)
+                return {"plan": value if not errs else None, "problems": errs, "unsplittable": unsplittable}
 
             out = self.r.run_step(key, kind, node["id"], rel, text, Allowed(files=writes), self._reads(node), validate)
             record["repaired"] = attempt > 1
             if out["plan"] is not None:
                 return out["plan"]
+            if out.get("unsplittable"):
+                record["unsplittable"] = out["unsplittable"]
+                if out["problems"]:
+                    record.setdefault("plan_problems", []).append(out["problems"])
+                return None
             problems = out["problems"]
             record.setdefault("plan_problems", []).append(problems)
         return None
 
-    def check_plan(self, value, node, forced):
+    def _single_file(self, node):
+        return node["files"] is not None and len(node["files"]) == 1
+
+    def _unsplittable(self, value, answers, attempt, errors):
+        return {"reason": "split_impossible_under_file_rule", "answers": answers, "attempt": attempt,
+                "reasons": {q: (value["answers"][q].get("reason") if isinstance(value["answers"][q], dict) else None)
+                            for q in QUESTIONS},
+                "file_errors": errors}
+
+    @staticmethod
+    def plan_answers(value):
+        answers = value.get("answers") if isinstance(value, dict) else None
+        if not isinstance(answers, dict):
+            return None
+        parsed = {q: answer_value(answers.get(q)) for q in QUESTIONS}
+        return parsed if all(v is not None for v in parsed.values()) else None
+
+    def check_plan(self, value, node, forced, split_errors=False):
+        """計画の検査。split_errors なら (誤りの一覧, そのうちファイルの割り当ての誤り) を返す。"""
+        file_errors = []
+        errors = self._check_plan(value, node, forced, file_errors)
+        return (errors, file_errors) if split_errors else errors
+
+    def _check_plan(self, value, node, forced, file_errors):
         if not isinstance(value, dict):
             return ["JSONオブジェクトにしてください。"]
         answers = value.get("answers")
@@ -699,19 +755,19 @@ class CRF:
         for n, child in enumerate(children, 1):
             files = child.get("files") if isinstance(child, dict) else None
             if not isinstance(files, list) or not files or not all(isinstance(f, str) for f in files):
-                errors.append(f"C{n}の files（書く成果物のファイル）は1つ以上の文字列の配列にしてください。")
+                file_errors.append(f"C{n}の files（書く成果物のファイル）は1つ以上の文字列の配列にしてください。")
                 continue
             for f in files:
                 if not safe_rel(f):
-                    errors.append(f"C{n}の files の {f!r} は、成果物のフォルダからの相対パスにしてください。")
+                    file_errors.append(f"C{n}の files の {f!r} は、成果物のフォルダからの相対パスにしてください。")
                 elif node["files"] is None and not f.startswith(self.layout):
-                    errors.append(f"C{n}の files の {f} は、成果物の配置（{', '.join(self.layout)}）の外です。")
+                    file_errors.append(f"C{n}の files の {f} は、成果物の配置（{', '.join(self.layout)}）の外です。")
                 elif node["files"] is not None and f not in node["files"]:
-                    errors.append(f"C{n}の files の {f} は、この仕事のファイルにありません。")
+                    file_errors.append(f"C{n}の files の {f} は、この仕事のファイルにありません。")
                 elif f in seen:
-                    errors.append(f"{f} が複数の子作業の files にあります。1つのファイルを分け合わないでください。")
+                    file_errors.append(f"{f} が複数の子作業の files にあります。1つのファイルを分け合わないでください。")
                 seen.add(f)
-        return errors
+        return errors + file_errors
 
     # ---- 実行・検証・修正
     def verify(self, node, record, n, tests_rel, target_files, kind_label):
@@ -802,8 +858,26 @@ class CRF:
                   "common_ids": list(node.get("common_ids") or []), "common_texts": list(node.get("common_texts") or [])}
         self.trace["nodes"].append(record)
         decision, plan = "execute", None
+        if forced and self._single_file(node):
+            # ファイルが1つのノードは強制分割もできない：判断を呼ばず、直接実行の不合格のまま未解決とする
+            record["decision"] = "direct_unsplittable"
+            record["unsplittable"] = {"reason": "split_impossible_under_file_rule", "answers": None,
+                                      "attempt": 0, "reasons": None, "file_errors": []}
+            return self.mark_unresolved(node, record, forced)
         if depth < C_MAX_DEPTH:
             plan = self.decide(node, record, forced)
+            if record.get("unsplittable"):
+                record["questions"] = record["unsplittable"]["answers"]
+                record["question_reasons"] = record["unsplittable"]["reasons"]
+                record["rule"] = t_rule(record["questions"])
+                record["file_count"] = len(node["files"]) if node["files"] is not None else None
+                record["decision"] = "direct_unsplittable"
+                if forced:  # 既に直接実行して不合格だったノード：分けられないので、そのまま未解決とする
+                    return self.mark_unresolved(node, record, forced)
+                ok, problems = self.run_and_check(node, record)
+                if not ok:
+                    self.mark_unresolved(node, record, problems)
+                return
             if plan is None:
                 record["fallback"] = "invalid_decision"
                 if forced:
@@ -823,12 +897,24 @@ class CRF:
             ok, problems = self.run_and_check(node, record)
             if ok:
                 return
+            if depth < C_MAX_DEPTH and not forced and self._single_file(node):
+                record["resplit_skipped"] = "split_impossible_under_file_rule"
+                return self.mark_unresolved(node, record, problems)
             if depth < C_MAX_DEPTH and not forced:
                 record["resplit"] = True
                 return self.solve(node, depth, forced=problems)
             record["accepted_unverified"] = True
             return
         self.split(node, depth, plan, record)
+
+    def mark_unresolved(self, node, record, problems):
+        """分割できず、検証に不合格のまま残ったノード。合格済みとして扱わず、問題と未解決の要件を親の統合に渡す。"""
+        rel = f"{self._node_dir(node)}/unresolved.json"
+        info = {"node": node["id"], "files": self._scope_files(node), "requirement_ids": list(node["req_ids"]),
+                "done_when": node["done_when"], "problems": list(problems), "file": rel}
+        self.r.w.write(rel, json.dumps({k: v for k, v in info.items() if k != "file"}, ensure_ascii=False, indent=1) + "\n")
+        self.unresolved[node["id"]] = info
+        record["unresolved"] = True
 
     def split(self, node, depth, plan, record):
         record["plan"] = {"children": [{k: c.get(k) for k in ("id", "goal", "output", "requirement_ids", "data_ids",
@@ -875,10 +961,18 @@ class CRF:
                    else [f"deliverable/{p}…（子作業に割り当てていない、成果物の配置の中の必要なファイル）" for p in self.layout])
             reads = self._reads(node) + [(f"deliverable/{f}", f"子作業 {self.owner.get(f, '?')} の成果物（検証済み。書き換えない）")
                                          for f in child_files]
-            extra = None
+            extras = []
+            pending = [u for u in self.unresolved.values() if u["files"] and set(u["files"]) <= set(child_files)]
+            if pending:
+                reads += [(u["file"], f"検証に不合格のまま残った子作業 {u['node']} の問題と未解決の要件") for u in pending]
+                extras.append("## 未解決の子作業\n次の子作業は、現在の方式では分割できず、直接実行でも検証に合格していません"
+                              "（合格済みではありません）: " + ", ".join(u["node"] for u in pending)
+                              + "。各ファイルの問題と未解決の要件を確かめ、子作業の成果物で直す必要がある箇所は、"
+                              "書き換えずに returns に書いてください。")
             if review:
                 reads.append((review, "前回の統合の検証での指摘"))
-                extra = f"## 前回の統合の検証での指摘\n/work/{review} を読み、統合に割り当てられたファイルで直せるものを直してください。"
+                extras.append(f"## 前回の統合の検証での指摘\n/work/{review} を読み、統合に割り当てられたファイルで直せるものを直してください。")
+            extra = "\n\n".join(extras) or None
             text = render_instruction(self.task, node, "integrate", n, own + [report, returns_rel], reads, extra)
 
             def validate(returns_rel=returns_rel):
@@ -900,6 +994,7 @@ class CRF:
             tests = self._tests(node, f"i{n}")
             ok, problems, raw, review_rel = self.verify(node, record, f"i{n}", tests, self._scope_files(node), label)
             if ok:
+                self.recheck_unresolved(node, record, child_files)
                 return
             owned = [{"file": p["file"], "requirement_id": p["requirement_id"], "detail": p["detail"]}
                      for p in raw if p["file"] in child_files]
@@ -914,6 +1009,21 @@ class CRF:
                 continue
             record["accepted_unverified"] = True
             return
+
+    def recheck_unresolved(self, node, record, child_files):
+        """統合の検証に合格した後、差し戻しのなかった未解決の子作業を、その完了条件でもう一度検証する（直しはしない）。"""
+        for uid in [k for k, u in self.unresolved.items() if u["files"] and set(u["files"]) <= set(child_files)]:
+            spec = self.leaf_specs.get(uid)
+            leaf = next((x for x in reversed(self.trace["nodes"]) if x["id"] == uid), None)
+            if spec is None or leaf is None:
+                continue
+            n = f"u-{node['id']}"
+            tests = self._tests(spec, n)
+            ok, _, _, _ = self.verify(spec, leaf, n, tests, self._scope_files(spec), "子作業")
+            record.setdefault("rechecked", []).append({"node": uid, "pass": ok})
+            if ok:
+                self.unresolved.pop(uid)
+                leaf["unresolved"], leaf["resolved_by"] = False, f"{node['id']}:recheck"
 
     def send_back(self, node, record, items, source):
         """子作業の成果物への差し戻し：担当の実行のノードで直し（修正）、検証し直す。"""
@@ -933,6 +1043,11 @@ class CRF:
             tests = self._tests(spec, f"r{k}")
             ok, _, _, _ = self.verify(spec, leaf, f"r{k}", tests, self._scope_files(spec), "子作業")
             leaf["returns"].append({"k": k, "from": node["id"], "source": source, "items": len(entries), "pass": ok})
+            if ok and owner in self.unresolved:  # 差し戻しで直り、検証に合格した：解決
+                self.unresolved.pop(owner)
+                for x in self.trace["nodes"]:
+                    if x["id"] == owner and x.get("unresolved"):
+                        x["unresolved"], x["resolved_by"] = False, f"{node['id']}:{source}"
             record.setdefault("sent_back", []).append({"to": owner, "items": len(entries), "pass": ok})
             current, _ = self.r.w.scan()
             for f in spec["files"]:

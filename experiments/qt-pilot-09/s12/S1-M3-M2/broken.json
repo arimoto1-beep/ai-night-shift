@@ -1,0 +1,16 @@
+[
+ {
+  "id": "X1",
+  "file": "parkfee/config.py",
+  "old": "\"free_units\": 0,",
+  "new": "\"free_units\": 1,",
+  "description": "free_units の既定値を1にする"
+ },
+ {
+  "id": "X2",
+  "file": "parkfee/loader.py",
+  "old": "if names != COLUMNS and names != COLUMNS + [TIER_COLUMN]:",
+  "new": "if names != COLUMNS + [TIER_COLUMN]:",
+  "description": "5列の見出し行を受け付けない"
+ }
+]

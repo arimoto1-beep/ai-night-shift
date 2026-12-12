@@ -1,0 +1,30 @@
+[
+ {
+  "id": "M1",
+  "file": "parkfee/pricing.py",
+  "old": "units - s[\"free_units\"]",
+  "new": "units - s[\"free_units\"] + 1",
+  "description": "無料分を1つ少なく引く"
+ },
+ {
+  "id": "M2",
+  "file": "parkfee/config.py",
+  "old": "    if key == \"free_units\":\n        return _int(value, 0)",
+  "new": "    if key == \"free_units\":\n        return _int(value, -100)",
+  "description": "free_units の負の値を受け付ける"
+ },
+ {
+  "id": "M3",
+  "file": "parkfee/pricing.py",
+  "old": "amount = min(amount, s[\"cap\"])",
+  "new": "amount = min(amount, s[\"cap\"] + 1)",
+  "description": "上限を1円多くする"
+ },
+ {
+  "id": "M4",
+  "file": "parkfee/pricing.py",
+  "old": "    units = max(0, units - s[\"free_units\"])\n    amount = s[\"rates\"][record[\"zone\"]] * units\n    if s[\"cap\"] is not None:\n        amount = min(amount, s[\"cap\"])\n",
+  "new": "    amount = s[\"rates\"][record[\"zone\"]] * units\n    if s[\"cap\"] is not None:\n        amount = min(amount, s[\"cap\"])\n    amount = max(0, amount - s[\"rates\"][record[\"zone\"]] * s[\"free_units\"])\n",
+  "description": "上限（cap）を、無料分（free_units）を引く前の料金に当てはめている"
+ }
+]

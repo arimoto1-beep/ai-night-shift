@@ -1,0 +1,12 @@
+# 撮影機材の貸し出し料の利用記録
+
+rental_id	studio	gear	date	days
+G2887	S45	stand	2026-03-01	3
+G2893	S59	light	2026-09-09	9
+   
+G2895	S51	light	2026-07-09	7
+G2902	S45	light	2026-07-01	5
+G2908	S59	audio	2026-10-02	1
+G2915	S51	light	2026-11-05	9
+G2921	S45	audio	2026-05-07	4
+G2926	S59	light	2026-04-10	3

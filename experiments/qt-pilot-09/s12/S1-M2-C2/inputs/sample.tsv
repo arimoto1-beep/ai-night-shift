@@ -1,0 +1,12 @@
+# 自転車の貸し出し料の利用記録
+
+ride_id	rider	bike	date	blocks
+R2337	U30	city	2025-08-27	5
+R2345	U17	kids	2025-11-14	3
+   
+R2350	U85	city	2025-02-01	7
+R2359	U30	city	2025-05-17	4
+R2365	U17	kids	2025-08-12	9
+R2367	U85	kids	2025-01-25	9
+R2368	U30	city	2025-05-09	8
+R2373	U17	electric	2025-03-08	3

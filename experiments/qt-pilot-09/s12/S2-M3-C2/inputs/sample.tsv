@@ -1,0 +1,12 @@
+# 会議室の利用料の利用記録
+
+booking_id	team	room	date	slots	tier
+B2943	T53	medium	2026-05-26	8	partner
+B2944	T79	large	2026-02-27	7	member
+   
+B2953	T83	hall	2026-08-20	9	
+B2962	T53	medium	2026-07-07	8	partner
+B2970	T79	hall	2026-02-04	8	partner
+B2972	T83	medium	2026-09-21	2	
+B2981	T53	hall	2026-07-27	1	member
+B2982	T79	medium	2026-01-06	3	member

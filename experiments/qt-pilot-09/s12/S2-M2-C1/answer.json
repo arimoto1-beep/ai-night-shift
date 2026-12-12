@@ -1,0 +1,31 @@
+{
+ "I1": {
+  "class": "bug",
+  "cause": "gearfee/loader.py",
+  "bug": "Bb",
+  "duplicate_of": null
+ },
+ "I2": {
+  "class": "input_error",
+  "cause": null,
+  "duplicate_of": null
+ },
+ "I3": {
+  "class": "bug",
+  "cause": "gearfee/billing.py",
+  "bug": "Bc",
+  "duplicate_of": null
+ },
+ "I4": {
+  "class": "duplicate",
+  "cause": null,
+  "bug": "Bb",
+  "duplicate_of": "I1"
+ },
+ "I5": {
+  "class": "bug",
+  "cause": "gearfee/report.py",
+  "bug": "Bf",
+  "duplicate_of": null
+ }
+}

@@ -1,0 +1,27 @@
+# roomfee の設計
+
+会議室の利用料を計算するパッケージ。仕様の詳細は仕様書のとおり。
+
+## モジュール
+
+| モジュール | 責任 |
+| --- | --- |
+| `roomfee/__init__.py` | 公開関数の入口 |
+| `roomfee/config.py` | 料金表（CATEGORIES）、設定の既定値（DEFAULTS）、validate_config、settings |
+| `roomfee/loader.py` | load_records（見出し行と無効な行の検査） |
+| `roomfee/pricing.py` | compute_fee（記録1件の料金） |
+| `roomfee/billing.py` | bill（行・顧客・統計の集計） |
+| `roomfee/report.py` | render_invoice（請求書の文章） |
+
+## データの流れ
+
+入力の文字列 → load_records → records → compute_fee（1件ずつ） → bill（lines・customers・stats） → render_invoice。
+設定は settings で検査し、既定値を補ってから使う。
+
+## 設定のキー
+
+- `rates`（既定値 `{}`）
+
+## 無効な行の理由
+
+column_count, duplicate_id, empty_customer, bad_category, bad_date, bad_units

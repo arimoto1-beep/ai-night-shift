@@ -1,0 +1,42 @@
+{
+ "I1": {
+  "class": "bug",
+  "cause": "roomfee/config.py",
+  "bug": "Be",
+  "duplicate_of": null
+ },
+ "I2": {
+  "class": "input_error",
+  "cause": null,
+  "duplicate_of": null
+ },
+ "I3": {
+  "class": "bug",
+  "cause": "roomfee/loader.py",
+  "bug": "Bb",
+  "duplicate_of": null
+ },
+ "I4": {
+  "class": "duplicate",
+  "cause": null,
+  "bug": "Be",
+  "duplicate_of": "I1"
+ },
+ "I5": {
+  "class": "bug",
+  "cause": "roomfee/pricing.py",
+  "bug": "Ba",
+  "duplicate_of": null
+ },
+ "I6": {
+  "class": "bug",
+  "cause": "roomfee/pricing.py",
+  "bug": "Bd",
+  "duplicate_of": null
+ },
+ "I7": {
+  "class": "spec",
+  "cause": null,
+  "duplicate_of": null
+ }
+}

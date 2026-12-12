@@ -1,0 +1,97 @@
+{
+ "id": "S1-M2-C2",
+ "family": "S1",
+ "level": "M2",
+ "set": "C",
+ "domain": "cycle",
+ "seed": "qt-p09-s12/S1/M2/1",
+ "package": "cyclefee",
+ "purpose": "自転車の貸し出し料を計算する既存のパッケージ cyclefee に、依頼された機能を加える。既存の振る舞いは変えない。",
+ "output_spec": "成果物は、/work/deliverable/ にある既存のパッケージを直接変更して作る（最初から cyclefee/、tests/test_existing.py、docs/design.md がある）。配置: cyclefee/ : Python のパッケージ（モジュールの分け方は今のまま）。tests/ : pytest の試験（ファイル名は test_*.py。既存の tests/test_existing.py は変えない）。docs/ : 説明書（docs/design.md）。Python 3.12 の標準ライブラリだけを使う。これら以外のファイルは作らない。",
+ "requirements": [
+  {
+   "id": "R1",
+   "key": "keep",
+   "text": "既存の振る舞いを変えない。D1（現在の仕様）に書かれた項目の値・並び・文章・誤りの扱いは、config を指定しない場合と、config に rates だけを指定した場合に、今と同じであること。結果の辞書に新しい項目を加えるのはよい。既存の試験 tests/test_existing.py は変えずに通すこと。"
+  },
+  {
+   "id": "R2",
+   "key": "F1",
+   "text": "config のキー free_units（既定値 0）を加える。compute_fee は、blocks から free_units を引いた値（0 未満なら 0）を対象の量とし、単価 × 対象の量を料金とする。"
+  },
+  {
+   "id": "R3",
+   "key": "F3",
+   "text": "config のキー cap（既定値 None）を加える。cap が None でなければ、compute_fee は、単価 × 対象の量（free_units を引いた後の量）が cap より大きい場合に、料金を cap とする。"
+  },
+  {
+   "id": "R4",
+   "key": "F2a",
+   "text": "入力の見出し行は、現在の5列のほかに、末尾に列 tier を加えた6列も受け付ける（5列の入力は今までどおり読む）。tier の値は空、standard、bronze、platinum のどれか。無効な行の検査の最後（bad_units の後）に、bad_tier（tier の列があり、値が空でなく、どれでもない）を加える。tier の列がある入力では、records の各要素に \"tier\"（値が空なら \"standard\"）を加える。"
+  },
+  {
+   "id": "R5",
+   "key": "F2b",
+   "text": "config のキー tier_discounts（既定値 {}。tier → 割引率（%））を加える。compute_fee は、cap を当てはめた後の料金に、記録の tier（\"tier\" がない記録は \"standard\"）の割引率 p（tier_discounts になければ 0）を当てはめ、料金 × (100 − p) を 100 で割った商（切り捨て）を料金とする。"
+  },
+  {
+   "id": "R6",
+   "key": "F4a",
+   "text": "config のキー volume_from（既定値 2）と volume_percent（既定値 0）を加える。bill は、有効な記録を、rider ごと・月（date の先頭7文字 YYYY-MM）ごとに、date の昇順、同じ date なら ride_id の昇順（文字列の比較）に数え、volume_from 件目以降の記録の fee を、compute_fee の結果 × (100 − volume_percent) を 100 で割った商（切り捨て）とする（volume_percent が 0 なら当てはめない）。lines の各要素に \"volume\"（この割引を当てはめたら true）を、stats に \"volume_lines\"（volume が true の行の数）を加える。"
+  },
+  {
+   "id": "R7",
+   "key": "F4b",
+   "text": "render_invoice は、stats の volume_lines が1以上なら、顧客の行の後、「無効な行」の行の前に「数量割引の対象: K件」（K は volume_lines）の行を加える。"
+  },
+  {
+   "id": "R8",
+   "key": "cfg",
+   "text": "validate_config は、加えたキーも、既存の規則（キーを config の順に調べ、条件を満たさないキーに \"<キー>:invalid\"）で検査する。整数は bool を含まない。条件: free_units: 0以上の整数。cap: None または1以上の整数。tier_discounts: 辞書で、キーは bronze か platinum（standard は不可）、値は0以上100以下の整数。volume_from: 2以上の整数。volume_percent: 0以上100以下の整数。誤りがあれば、compute_fee と bill は既存の規則どおり ValueError を送出する。"
+  },
+  {
+   "id": "R9",
+   "key": "tests",
+   "text": "tests/ に、加えた機能の試験を pytest で書く（ファイル名は test_*.py。既存の tests/test_existing.py とは別のファイル）。試験は公開関数だけを使い（from cyclefee import ...）、加えた機能ごとに、主な振る舞いと境界を確かめる。新しい試験は合わせて 8 件以上とする。"
+  },
+  {
+   "id": "R10",
+   "key": "docs",
+   "text": "docs/design.md を更新し、加えた config のキーごとに、意味・既定値・条件を書く。加えた機能ごとに、モジュールの責任とデータの流れの説明も更新する。"
+  }
+ ],
+ "data": [
+  {
+   "id": "D1",
+   "name": "現在の仕様",
+   "file": "spec.md"
+  },
+  {
+   "id": "D2",
+   "name": "入力の例",
+   "file": "sample.tsv"
+  }
+ ],
+ "layout": [
+  "cyclefee/",
+  "tests/",
+  "docs/"
+ ],
+ "features": [
+  "F1",
+  "F2",
+  "F3",
+  "F4"
+ ],
+ "reports": [],
+ "metrics": {
+  "requirements": 10,
+  "existing_chars": 7919,
+  "input_chars": 11990,
+  "features": 4,
+  "interactions": 3,
+  "modules_changed": 5,
+  "consistency_pairs": 1,
+  "branching_decisions": 0
+ }
+}

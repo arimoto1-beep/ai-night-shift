@@ -1,0 +1,12 @@
+# 駐車場の利用料の利用記録
+
+ticket_id	account	zone	date	hours	tier
+P2201	A66	basement	2025-01-07	1	plus
+P2204	A26	west	2025-08-11	3	plus
+   
+P2208	A83	west	2025-10-22	8	
+P2213	A66	basement	2025-09-19	3	plus
+P2222	A26	basement	2025-07-12	8	
+P2225	A83	east	2025-10-27	6	
+P2231	A66	roof	2025-07-04	4	plus
+P2235	A26	west	2025-02-26	6	premium

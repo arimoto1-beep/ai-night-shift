@@ -1,0 +1,12 @@
+# 自転車の貸し出し料の利用記録
+
+ride_id	rider	bike	date	blocks	tier
+R4130	U75	city	2025-05-20	3	bronze
+R4139	U23	city	2025-03-09	2	platinum
+   
+R4144	U86	cargo	2025-01-23	5	
+R4153	U75	city	2025-03-18	9	
+R4161	U23	city	2025-07-13	6	bronze
+R4164	U86	cargo	2025-05-20	2	bronze
+R4170	U75	electric	2025-02-27	7	platinum
+R4179	U23	cargo	2025-11-11	4	

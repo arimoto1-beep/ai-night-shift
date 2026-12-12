@@ -1,0 +1,86 @@
+[
+ {
+  "id": "M1",
+  "file": "storefee/pricing.py",
+  "old": "units - s[\"free_units\"]",
+  "new": "units - s[\"free_units\"] + 1",
+  "description": "無料分を1つ少なく引く"
+ },
+ {
+  "id": "M2",
+  "file": "storefee/config.py",
+  "old": "    if key == \"free_units\":\n        return _int(value, 0)",
+  "new": "    if key == \"free_units\":\n        return _int(value, -100)",
+  "description": "free_units の負の値を受け付ける"
+ },
+ {
+  "id": "M3",
+  "file": "storefee/pricing.py",
+  "old": "amount = min(amount, s[\"cap\"])",
+  "new": "amount = min(amount, s[\"cap\"] + 1)",
+  "description": "上限を1円多くする"
+ },
+ {
+  "id": "M4",
+  "file": "storefee/pricing.py",
+  "old": "    units = max(0, units - s[\"free_units\"])\n    amount = s[\"rates\"][record[\"shelf\"]] * units\n    if s[\"cap\"] is not None:\n        amount = min(amount, s[\"cap\"])\n",
+  "new": "    amount = s[\"rates\"][record[\"shelf\"]] * units\n    if s[\"cap\"] is not None:\n        amount = min(amount, s[\"cap\"])\n    amount = max(0, amount - s[\"rates\"][record[\"shelf\"]] * s[\"free_units\"])\n",
+  "description": "上限（cap）を、無料分（free_units）を引く前の料金に当てはめている"
+ },
+ {
+  "id": "M5",
+  "file": "storefee/loader.py",
+  "old": "and row[TIER_COLUMN] not in TIERS",
+  "new": "and row[TIER_COLUMN] not in TIERS[1:]",
+  "description": "standard を bad_tier にする"
+ },
+ {
+  "id": "M6",
+  "file": "storefee/pricing.py",
+  "old": "amount = amount * (100 - percent) // 100",
+  "new": "amount = round(amount * (100 - percent) / 100)",
+  "description": "会員区分の割引の端数を、切り捨てではなく四捨五入している"
+ },
+ {
+  "id": "M7",
+  "file": "storefee/billing.py",
+  "old": "record[\"date\"][:7])",
+  "new": "record[\"date\"][:4])",
+  "description": "数量割引の件数を、月ではなく年ごとに数えている"
+ },
+ {
+  "id": "M8",
+  "file": "storefee/billing.py",
+  "old": "counts[key] >= s[\"volume_from\"]",
+  "new": "counts[key] > s[\"volume_from\"]",
+  "description": "volume_from 件目を割引しない"
+ },
+ {
+  "id": "M9",
+  "file": "storefee/report.py",
+  "old": "数量割引の対象: {stats['volume_lines']}件",
+  "new": "数量割引の対象: {stats['records']}件",
+  "description": "数量割引の行に、対象の件数ではなく記録の件数を書いている"
+ },
+ {
+  "id": "M10",
+  "file": "storefee/billing.py",
+  "old": "fee = fee // s[\"round_to\"] * s[\"round_to\"]",
+  "new": "fee = -(-fee // s[\"round_to\"]) * s[\"round_to\"]",
+  "description": "端数を切り上げる"
+ },
+ {
+  "id": "M11",
+  "file": "storefee/billing.py",
+  "old": "entry[\"total\"] = subtotal + entry[\"adjustment\"]",
+  "new": "entry[\"total\"] = subtotal",
+  "description": "調整を合計に含めない"
+ },
+ {
+  "id": "M12",
+  "file": "storefee/report.py",
+  "old": "if entry[\"adjustment\"] > 0:",
+  "new": "if entry[\"adjustment\"] > 1:",
+  "description": "調整が1円のときに書かない"
+ }
+]

@@ -1,0 +1,12 @@
+# 図書館の延滞料の利用記録
+
+loan_id	member	media	date	days
+L2746	M84	dvd	2025-09-19	3
+L2751	M79	magazine	2025-02-13	7
+   
+L2753	M60	cd	2025-09-23	6
+L2757	M84	magazine	2025-03-18	5
+L2759	M79	magazine	2025-02-06	7
+L2762	M60	book	2025-11-06	3
+L2771	M84	cd	2025-02-02	2
+L2774	M79	book	2025-10-07	5

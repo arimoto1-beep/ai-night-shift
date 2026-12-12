@@ -1,0 +1,26 @@
+[
+ {
+  "id": "M1",
+  "file": "parkfee/billing.py",
+  "old": "record[\"date\"][:7])",
+  "new": "record[\"date\"][:4])",
+  "description": "数量割引の件数を、月ではなく年ごとに数えている",
+  "bug": "Bc"
+ },
+ {
+  "id": "M2",
+  "file": "parkfee/report.py",
+  "old": "数量割引の対象: {stats['volume_lines']}件",
+  "new": "数量割引の対象: {stats['records']}件",
+  "description": "数量割引の行に、対象の件数ではなく記録の件数を書いている",
+  "bug": "Bf"
+ },
+ {
+  "id": "M3",
+  "file": "parkfee/loader.py",
+  "old": "        reason = _check(row, seen)\n        if reason:",
+  "new": "        reason = _check(row, seen)\n        seen.add(row[\"ticket_id\"])\n        if reason:",
+  "description": "無効な行の ID も、重複の判定に使っている",
+  "bug": "Bb"
+ }
+]

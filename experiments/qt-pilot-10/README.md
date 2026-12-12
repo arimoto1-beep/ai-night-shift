@@ -22,7 +22,8 @@ python -B k1.py                                   # 題材の自己検査。k1/c
 python -B -m pytest test_p10.py --basetemp <一時フォルダ>
 python -B run.py dry-run --out <フォルダ>          # モデルを呼ばない模擬の実行
 python -B run.py preflight --approved --out <フォルダ>
-python -B run.py live --approved --out <同じフォルダ>
+python -B run.py live --approved --out <同じフォルダ>      # 止まっても、同じフォルダで起動し直すと続きから進む
+python -B run.py traversal-check --approved --out <同じフォルダ>  # .. を含むパスでの外への到達の確認（1回の呼び出し）
 python -B run.py summarize <同じフォルダ>
 python -B run.py regrade <同じフォルダ> K1-AF ...  # 指定した実行の採点だけやり直す
 ```

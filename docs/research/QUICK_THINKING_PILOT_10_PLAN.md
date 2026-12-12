@@ -1,6 +1,6 @@
 # クイック思考研究　QT-P10 計画案　実用規模の開発で工程を動的に生成できるか
 
-**状態：人間が条件付きで承認した（2026-12-12、§13）。** 段階0・段階1・集計まで、承認の範囲内で自律的に進める。
+**状態：人間が条件付きで承認し（2026-12-12、§13）、段階0・段階1・集計を終えた。** 結果は [QT-P10 結果](QUICK_THINKING_PILOT_10_RESULTS.md)。
 
 作成 2026-12-12（JST）。前提は [研究方針の変更](../DECISIONS.md#practical-scale) と [QT-P09 の難易度確認の結果](QUICK_THINKING_PILOT_09_DIFFICULTY_RESULTS.md)（§10）、処理方式は [ファイル方式の検討](QUICK_THINKING_FILE_BASED_METHOD.md) と [QT-P09 計画書](QUICK_THINKING_PILOT_09_PLAN.md)。
 

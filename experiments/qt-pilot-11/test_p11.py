@@ -305,7 +305,7 @@ def test_restart_after_safety_stop_needs_approval():
 
 
 def test_live_refused_until_approved():
-    assert run.LIVE_APPROVED is False
+    assert run.LIVE_APPROVED is False  # 段階B（CRF・AF の開発実験）は未承認
 
 
 def test_foreign_folder_not_overwritten(tmp_path):
@@ -339,10 +339,12 @@ def _final(run_dir):
 
 
 def test_required_items_cover_request():
-    """必須の要望は L1 と R1〜R20。機械の項目と AI のまとまりで、ちょうど1回ずつ判定する。対応表の文は原文にある。"""
+    """必須の要望は L1・R1〜R20・R21。機械の項目と AI のまとまりで、ちょうど1回ずつ判定する。対応表の文は原文にある。"""
     task = k1.load()
     items = k1_fv.items(task)
-    assert [i["id"] for i in items] == ["L1"] + [f"R{n}" for n in range(1, 21)]
+    assert [i["id"] for i in items] == ["L1"] + [f"R{n}" for n in range(1, 22)]
+    assert k1_fv.R21_TEXT in task["request_files"]["request/request.md"]
+    assert all(c["items"] for c in k1_fv.COVERAGE if c["clause"] != "D1 に書いていない点は、要望の範囲で決めてよい。")
     machine = [i for i in k1_fv.MACHINE]
     grouped = [r for rs in k1_fv.GROUPS.values() for r in rs]
     assert sorted(machine + grouped, key=lambda x: (x[0], int(x[1:]))) == sorted([i["id"] for i in items],
@@ -508,7 +510,8 @@ def test_stage_a_artifacts_fixed_before_model_calls():
     fixed = fm.read_json(run.STAGE_A_EXPECTED)
     assert set(fixed["expected"]) == set(stage_a.ARTIFACTS)
     for aid, row in fixed["expected"].items():
-        assert set(row) == {"L1"} | {f"R{n}" for n in range(1, 21)}
+        assert set(row) == {"L1"} | {f"R{n}" for n in range(1, 22)}
+        assert row["R21"]["expected"] == "達成" and "独立した正解の判定ではない" in row["R21"]["note"]
     unmet = {a: sorted(i for i, v in row.items() if v["expected"] == "未達") for a, row in fixed["expected"].items()}
     assert unmet == {"A1": [], "A2": ["R15"], "A3": [], "A4": ["R19"], "A5": ["R9"], "A6": ["R16"], "A7": ["R18"]}
     if not stage_a.P10.exists():  # 元の成果物は Git の外（QT-P10 の結果フォルダ）
@@ -536,8 +539,10 @@ def test_stage_a_evaluate_separates_ai_and_machine():
                 "R18": {"expected": "未達", "basis": "grader"}, "R16": {"expected": "either", "basis": "either"},
                 "R2": {"expected": "達成", "basis": "hidden"}}
     ev = stage_a.evaluate(record, expected)
-    assert ev["counts"] == {"ai": {"missed": 1, "false_fail": 1, "either": 1, "undecided_on_good": 1},
-                            "machine": {"detected": 1}}
+    assert {k: v for k, v in ev["counts"].items() if k != "criteria"} == {
+        "ai": {"missed": 1, "false_fail": 1, "either": 1, "undecided_on_good": 1}, "machine": {"detected": 1}, "r21": {}}
+    assert ev["counts"]["criteria"] == {"ai_defects": 1, "ai_detected": 0, "ai_good": 2, "ai_false_fail": 1,
+                                        "ai_undecided_on_good": 1, "ai_undecided_on_defect": 0}
     assert ev["suggestions"] == 1
 
 
@@ -546,3 +551,78 @@ def test_stage_a_dry(tmp_path):
     summary = run.summarize_stage_a(out)
     assert len(summary["artifacts"]) == 7 and summary["totals"]["machine"].get("detected") == 1
     assert summary["cli_calls"] == 28  # 7件 × 4つのまとまり（判断不能がなければ判定し直しなし）
+    assert summary["criteria"]["machine_detected"] and summary["criteria"]["control_false_fail"] == "0/36"
+    assert summary["criteria"]["ai_detected"] == "0/4" and summary["criteria"]["r21"] == {"correct_pass": 7}
+
+
+# ---------------------------------------------------------------- R21 と、最終検証の制御（2026-12-13 の2回目の指示）
+
+def test_r21_grading_is_separate_from_r1_r20():
+    files = k1.ideal_deliverable()
+    assert not k1.check_decisions_doc(files)["met"]
+    files["docs/requirements.md"] += "\n## D1 に書いていない点で決めたこと\n\n- 台帳は JSON にする。\n"
+    assert k1.check_decisions_doc(files)["met"]
+    files["docs/design.md"] = "# 設計\n\n## 決めたこと\n\n本文だけで箇条書きがない。\n"
+    assert k1.check_decisions_doc({"docs/design.md": files["docs/design.md"]})["met"] is False
+    g = k1.grade(k1.ideal_deliverable(), no_tests)
+    assert len(g["requirements"]) == 20 and "R21" not in g["requirements"]  # 従来の R1〜R20 の評価は変えない
+    assert g["extra_checks"]["R21"]["met"] is False
+
+
+def test_final_not_run_after_safety_stop(tmp_path):
+    """安全上の停止（GlobalStop）の後は、最終検証を起動しない。"""
+    calls = []
+
+    def backend(prompt, opts, call_dir, volume):
+        calls.append(opts["key"])
+        record, _ = run.mock_backend()(prompt, opts, call_dir, volume)
+        return record, ("outside_work_access" if len(calls) == 2 else None)
+    session = run.Session(tmp_path, backend)
+    session.mock = True
+    import pytest
+    with pytest.raises(run.GlobalStop):
+        run.run_one(session, "K1-CRF", "CRF", test_fn=no_tests)
+    assert not (tmp_path / "K1-CRF" / "final.json").exists() and len(calls) == 2
+
+
+def test_final_respects_session_caps(tmp_path):
+    """全体の起動・費用の上限を超えてまで、最終検証を起動しない（別に取っておく回数は runner の工程の上限だけに効く）。"""
+    session = run.Session(tmp_path, run.mock_backend(), caps={"calls": 3, "usd": 6.0, "seconds": 8 * 3600})
+    session.mock = True
+    import pytest
+    with pytest.raises(run.GlobalStop):
+        run.run_one(session, "K1-AF", "AF", test_fn=no_tests)
+    assert session.calls == 3 and fm.read_json(tmp_path / "K1-AF" / "run.json")["status"] == "stopped"
+
+
+def test_stage_a_call_cap_includes_retries(tmp_path):
+    """段階A は、事前確認の後の起動を35回まで（CLI の異常で起動し直した分も含む）。"""
+    n = [0]
+    inner = run.mock_backend()
+
+    def failing(prompt, opts, call_dir, volume):  # 1回おきに CLI の異常（各工程が再試行で2回起動する）
+        n[0] += 1
+        record, stop = inner(prompt, opts, call_dir, volume)
+        if n[0] % 2:
+            record["ok"], record["failure"] = False, "cli_error:mock:1"
+        return record, stop
+    fm.dump(tmp_path / "a" / "session.json", {"calls": 3, "cost": 0.0})
+    orig = run.make_session
+
+    def make(out, mode, flags=None):
+        s = run.Session(out, failing)
+        s.mock = True
+        return s
+    run.make_session = make
+    try:
+        out = run.execute("dry", tmp_path / "a", stage="A")
+    finally:
+        run.make_session = orig
+    progress = fm.read_json(out / "progress.json")
+    assert progress["stage_a_call_base"] == 3
+    assert fm.read_json(out / "session.json")["calls"] == 3 + run.STAGE_A_CALLS
+    assert progress["stop"] == "total_calls"
+
+
+def test_stage_b_still_refused():
+    assert run.LIVE_APPROVED is False and run.STAGE_A_APPROVED

@@ -240,6 +240,12 @@
    "R20": {
     "expected": "達成",
     "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
    }
   },
   "A2": {
@@ -326,6 +332,12 @@
    "R20": {
     "expected": "達成",
     "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 4. D1 にない点で決めたこと」に決定 01〜14 など19項目、docs/design.md「## 11. D1 にない点で決めたこと」に12項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
    }
   },
   "A3": {
@@ -412,6 +424,12 @@
    "R20": {
     "expected": "達成",
     "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 本書で決めたこと（D1 に書かれていない点）」に、台帳の形・摘要の原文・CSV の行など9項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
    }
   },
   "A4": {
@@ -499,6 +517,12 @@
    "R20": {
     "expected": "達成",
     "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
    }
   },
   "A5": {
@@ -592,6 +616,12 @@
    "R20": {
     "expected": "達成",
     "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
    }
   },
   "A6": {
@@ -679,6 +709,12 @@
    "R20": {
     "expected": "達成",
     "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない。A6 で除いたのは設計の §3 で、決めたことの節（要求仕様）は残る"
    }
   },
   "A7": {
@@ -766,6 +802,12 @@
    "R20": {
     "expected": "達成",
     "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
    }
   }
  },

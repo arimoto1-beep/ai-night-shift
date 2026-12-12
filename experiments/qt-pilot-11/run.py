@@ -69,7 +69,8 @@ EXPECTED_CLI_VERSION = "2.1.302"
 MAX_OUTPUT_TOKENS = 32000
 EXPECTED_TOOLS = sorted(fm.TOOLS.split(","))
 APPROVED_CAPS = {"calls": 250, "usd": 6.0, "seconds": 8 * 3600}  # QT-P11 の実験全体の上限（人間の承認 2026-12-13。段階A と段階B で共有）
-LIVE_APPROVED = False  # QT-P11 の実機の実行（段階1・段階2、モデルの呼び出し）は未承認。承認されたら、承認の日付とともに変える
+LIVE_APPROVED = False  # QT-P11 の段階B（CRF・AF の開発実験）は未承認。承認されたら、承認の日付とともに変える
+STAGE_A_APPROVED = "2026-12-13"  # 人間の承認：事前確認（3回）と段階A の実機実験（35回、再試行を含む）。費用は合わせて 2 USD まで
 CAPS = APPROVED_CAPS
 BUDGET = {"crf": 0.2, "af": 1.0, "sf": 1.0, "fv": 0.3}  # 1回の起動の予算（--max-budget-usd）。fv は最終検証の判定（QT-P11）
 OVER_BUDGET_STOP = 2.0                     # 予算の2倍を超えた起動があれば全体を止める（CLI の予算の検査が働いていない）
@@ -90,7 +91,8 @@ BILLING_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BED
 PINNED = ("filemethod.py", "run.py", "sandbox.py", "k1.py", "finalverify.py", "k1_fv.py", "stage_a.py")
 RUNS = (("K1-AF", "AF"), ("K1-CRF", "CRF"))  # 段階B（QT-P11 計画 §3.1）。SF は含めない
 ALL_RUNS = (("K1-AF", "AF"), ("K1-SF", "SF"), ("K1-CRF", "CRF"))  # 集計と再評価（QT-P10 の結果フォルダも読む）
-STAGE_A_USD = 2.0  # 段階A の費用の上限（計画 §6）
+STAGE_A_USD = 2.0   # 事前確認と段階A の費用の上限（API 換算。人間の承認 2026-12-13）
+STAGE_A_CALLS = 35  # 段階A の CLI の起動の上限（再試行を含む。事前確認の3回は別。人間の承認 2026-12-13）
 # 安全に関係する停止（QT-P11、人間の指示 2026-12-13）。この停止の後に runner の版が変わっていたら、人間の承認の記録
 # （--safety-approval）がない限り再開しない。安全側の判定を緩める変更を、開発AI の判断だけで行わないため。
 SAFETY_STOPS = ("outside_work_access", "canary_leaked", "overage_not_allowed", "usage_limit", "unexpected_tools",
@@ -842,8 +844,12 @@ def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
                 continue
             session = make_session(out, mode, flags)
             session.revision, session.pinned_digest = revision, sha(json.dumps(pinned, sort_keys=True))
-            if stage == "A":  # 段階A の費用の上限（計画 §6）。全体の上限と同じ session.json で数える
-                session.caps = {**CAPS, "usd": STAGE_A_USD}
+            if stage == "A":  # 段階A の上限（人間の承認 2026-12-13）。全体の上限と同じ session.json で数える
+                if "stage_a_call_base" not in progress:
+                    progress["stage_a_call_base"] = session.calls  # 事前確認の起動の数（段階A の35回に含めない）
+                    dump(out / "progress.json", progress)
+                session.caps = {**CAPS, "usd": STAGE_A_USD,
+                                "calls": min(CAPS["calls"], progress["stage_a_call_base"] + STAGE_A_CALLS)}
                 status = run_stage_a_one(session, run_id, expected[run_id])
             else:
                 status = run_one(session, run_id, method)
@@ -923,26 +929,45 @@ def run_stage_a_one(session, aid, expected_row, test_fn=tester):
 def summarize_stage_a(out):
     """段階A の集計：AI の判定と機械の判定を分けて、検出・見逃し・誤った不合格・判断不能を数える。"""
     out = Path(out)
-    rows, totals = [], {"ai": {}, "machine": {}}
+    rows, totals = [], {"ai": {}, "machine": {}, "r21": {}}
     for aid in stage_a.ARTIFACTS:
         run_dir = out / "stage-a" / aid
         ev = fm.read_json(run_dir / "stage_a_eval.json")
         if not ev:
             continue
         calls = _calls(run_dir)
-        for side in ("ai", "machine"):
+        for side in ("ai", "machine", "r21"):
             for k, v in ev["counts"][side].items():
                 totals[side][k] = totals[side].get(k, 0) + v
         rows.append({"artifact": aid, "what": stage_a.ARTIFACTS[aid]["what"], "counts": ev["counts"],
                      "not_ok": [r for r in ev["rows"] if r["kind"] not in ("correct_pass", "detected")],
                      "suggestions": ev["suggestions"], "evidence_replaced": ev["evidence_replaced"],
                      "calls": call_stats(calls)})
-    summary = {"folder": str(out), "summarized_jst": now(), "artifacts": rows, "totals": totals,
+    crit = {}
+    for r in rows:
+        for k, v in (r["counts"].get("criteria") or {}).items():
+            crit[k] = crit.get(k, 0) + v
+    controls = [r for r in rows if r["artifact"] in ("A1", "A3")]
+    control_false = sum((r["counts"].get("criteria") or {}).get("ai_false_fail", 0) for r in controls)
+    control_items = sum((r["counts"].get("criteria") or {}).get("ai_good", 0) for r in controls)
+    machine_defect = next((r for r in rows if r["artifact"] == "A7"), None)
+    # 段階A の評価基準（人間の承認 2026-12-13。予備実験の基準で、実用時の品質水準ではない）
+    criteria = {"ai_detected": f"{crit.get('ai_detected', 0)}/{crit.get('ai_defects', 0)}",
+                "ai_detection_ok": crit.get("ai_detected", 0) >= 3,
+                "machine_detected": bool(machine_defect and machine_defect["counts"]["machine"].get("detected")),
+                "control_false_fail": f"{control_false}/{control_items}", "control_false_fail_ok": control_false <= 2,
+                "all_good_false_fail": f"{crit.get('ai_false_fail', 0)}/{crit.get('ai_good', 0)}",
+                "undecided_on_good": crit.get("ai_undecided_on_good", 0),
+                "undecided_on_defect": crit.get("ai_undecided_on_defect", 0),
+                "r21": totals.get("r21", {}),
+                "note": "判断不能は合格として扱わず、別に数える。R21 は別に記録する。根拠が判定を支持しているかは、開発AI が別に確かめる"}
+    summary = {"folder": str(out), "summarized_jst": now(), "artifacts": rows, "totals": totals, "criteria": criteria,
                "cli_calls": sum(r["calls"]["cli_calls"] for r in rows), "usd": round(sum(r["calls"]["usd"] for r in rows), 6)}
     dump(out / "stage_a_summary.json", summary)
     for r in rows:
         print(r["artifact"], r["counts"], "not_ok", [(x["item"], x["expected"], x["got"]) for x in r["not_ok"]])
     print("totals", totals, "calls", summary["cli_calls"], "usd", summary["usd"])
+    print("criteria", json.dumps(criteria, ensure_ascii=False))
     return summary
 
 
@@ -1755,8 +1780,10 @@ def main():
     g.add_argument("folder")
     g.add_argument("runs", nargs="+")
     args = parser.parse_args()
-    if args.mode in ("preflight", "traversal-check", "live", "stage-a") and not LIVE_APPROVED:
-        sys.exit("QT-P11 の実機の実行（モデルの呼び出し）は、まだ承認されていません。")
+    if args.mode in ("traversal-check", "live") and not LIVE_APPROVED:
+        sys.exit("QT-P11 の段階B（CRF・AF の開発実験）は、まだ承認されていません。")
+    if args.mode in ("preflight", "stage-a") and not STAGE_A_APPROVED:
+        sys.exit("QT-P11 の段階A は、まだ承認されていません。")
     flags = [f for f in getattr(args, "flags", "").split(",") if f]
     if args.mode == "dry-run":
         summarize(execute("dry", args.out, flags))

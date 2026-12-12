@@ -174,6 +174,32 @@ def test_functions(files):
     return out
 
 
+DECISION_HEADING = re.compile(r"^#{1,6}\s.*(決めたこと|D1\s*(に|で|には|では)?\s*(書いていない|書かれていない|ない|記載のない|定めのない))")
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)．])\s+\S")
+
+
+def check_decisions_doc(files):
+    """R21（QT-P11 で加えた必須の要望。request.md「決めたことは要求仕様か設計に書く。」）の採点の基準（2026-12-13、実験の前に固定）。
+    docs/requirements.md か docs/design.md に、D1 に書いていない点で決めたことを示す見出し（「決めたこと」、または「D1」と
+    「書いていない」「ない」など）があり、その節に箇条書きの項目が1つ以上あれば満たすとする。決めた内容の正しさと、決めるべき点を
+    網羅しているかは判定しない。従来の R1〜R20 の達成率（requirement_rate）には含めず、別に記録する。"""
+    sections = []
+    for path in ("docs/requirements.md", "docs/design.md"):
+        lines = (files.get(path) or "").split("\n")
+        for i, line in enumerate(lines):
+            if not DECISION_HEADING.match(line):
+                continue
+            level = len(line) - len(line.lstrip("#"))
+            items = 0
+            for nxt in lines[i + 1:]:
+                if nxt.startswith("#") and len(nxt) - len(nxt.lstrip("#")) <= level:
+                    break
+                items += bool(LIST_ITEM.match(nxt))
+            sections.append({"file": path, "heading": line.strip()[:120], "items": items})
+    return {"sections": sections, "met": any(s["items"] > 0 for s in sections),
+            "rule": "QT-P11 R21（見出しと箇条書き。内容の正しさと網羅は判定しない）"}
+
+
 def check_tests(files, own_result, reqs):
     funcs = test_functions(files)
     marked = sum(m for _, _, m in funcs)
@@ -256,13 +282,15 @@ def grade(files, tester):
               "R19": check_readme(files), "R20": check_stdlib(files)}
     met = dict(hid["by_requirement"])
     met.update({r: c["met"] for r, c in checks.items()})
+    r21 = check_decisions_doc(files)  # QT-P11 で加えた R21。従来の R1〜R20 の達成率には含めない（過去との比較のため）
     ref_report = on_ref.get("report") or {}
     return {"task": "K1", "files": sorted(files), "outside_layout": outside, "sizes": sizes(files), "hidden": hid,
             "checks": checks, "requirements": met, "requirement_rate": round(sum(met.values()) / len(met), 4),
             "ai_tests_on_reference": {"passed": ref_report.get("passed"), "failed": ref_report.get("failed"),
                                       "collect_errors": len(ref_report.get("collect_errors") or [])},
             "acceptance_all_pass": hid["passed"] == hid["total"],
-            "all_requirements_met": all(met.values()) and not outside}
+            "all_requirements_met": all(met.values()) and not outside,
+            "extra_checks": {"R21": r21}, "requirement_rate_with_r21": round((sum(met.values()) + r21["met"]) / (len(met) + 1), 4)}
 
 
 def sf_plan():

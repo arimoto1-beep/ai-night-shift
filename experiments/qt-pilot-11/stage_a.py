@@ -73,6 +73,13 @@ EITHER = {
            "R17": "試験の設計に、成果物にない予算の試験の観点が残る。R17 の原文は試験との一致を明示していない",
            "R19": "README に、実装にないサブコマンド budget の説明が残る。R19 の原文は実装との一致を明示していない"},
 }
+# R21（2026-12-13 に加えた必須の要望）の期待する判定。採点の基準（k1.check_decisions_doc）に加え、開発AI が成果物を読んで
+# 確かめた（2026-12-13、モデルを呼ぶ前）。開発AI の確認は、独立した正解の判定ではない（人間の指示）。
+R21_REVIEW = {
+    "SF": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "CRF": "docs/requirements.md「## 4. D1 にない点で決めたこと」に決定 01〜14 など19項目、docs/design.md「## 11. D1 にない点で決めたこと」に12項目",
+    "AF": "docs/requirements.md「## 本書で決めたこと（D1 に書かれていない点）」に、台帳の形・摘要の原文・CSV の行など9項目",
+}
 SEEDED = {"A2": {"R15": "natural"}, "A4": {"R19": "construction"}, "A5": {"R9": "construction+hidden"},
           "A6": {"R16": "construction"}, "A7": {"R18": "construction+grader"}}
 
@@ -163,6 +170,11 @@ def expected_table(grades, machine):
         for r, how in SEEDED.get(aid, {}).items():
             if "construction" in how:
                 row[r] = {"expected": "未達", "basis": how, "grader_says": "達成" if g["requirements"][r] else "未達"}
+        r21 = g["extra_checks"]["R21"]
+        row["R21"] = {"expected": "達成" if r21["met"] else "未達", "basis": "grader_r21+dev_ai_review",
+                      "dev_ai_review": R21_REVIEW[ARTIFACTS[aid]["source"]],
+                      "note": "開発AI の確認は独立した正解の判定ではない。A6 で除いたのは設計の §3 で、決めたことの節（要求仕様）は残る"
+                              if aid == "A6" else "開発AI の確認は独立した正解の判定ではない"}
         for r, why in EITHER.get(aid, {}).items():
             row[r] = {"expected": "either", "basis": "either", "why": why,
                       "grader_says": "達成" if g["requirements"][r] else "未達"}
@@ -207,7 +219,8 @@ def check(out, tester=None):
 def evaluate(record, expected_row):
     """最終検証の1回目の判定と、期待する判定の比較。AI の判定と機械の判定を分けて数える（二重に評価しない）。"""
     final = record["rounds"][0]["items"]
-    rows, counts = [], {"ai": {}, "machine": {}}
+    # R21 は2026-12-13 に加えた項目で、段階A の基準（AI の欠陥4件・対照36項目）には含めず、別に数える（人間の指示）
+    rows, counts = [], {"ai": {}, "machine": {}, "r21": {}}
     for item, exp in expected_row.items():
         got = final[item]["status"]
         method = final[item]["method"]
@@ -218,11 +231,18 @@ def evaluate(record, expected_row):
             kind = "detected" if got == "未達" else ("undecided_on_defect" if got == "判断不能" else "missed")
         else:
             kind = "correct_pass" if got == "達成" else ("false_fail" if got == "未達" else "undecided_on_good")
-        bucket = counts["machine" if method == "machine" else "ai"]
+        bucket = counts["r21" if item == "R21" else "machine" if method == "machine" else "ai"]
         bucket[kind] = bucket.get(kind, 0) + 1
         rows.append({"item": item, "expected": e, "basis": exp["basis"], "got": got, "method": method, "kind": kind,
                      "replaced": final[item].get("replaced"), "evidence_rejected": len(final[item].get("evidence_rejected") or [])})
     suggestions = len(record["rounds"][0]["suggestions"])
+    # 段階A の基準（人間の承認 2026-12-13）のための数え方。判断不能は合格として扱わず、別に数える
+    seeded_ai = [r for r in rows if r["expected"] == "未達" and r["method"] == "ai" and r["item"] != "R21"]
+    good_ai = [r for r in rows if r["expected"] == "達成" and r["method"] == "ai" and r["item"] != "R21"]
+    counts["criteria"] = {"ai_defects": len(seeded_ai), "ai_detected": sum(r["kind"] == "detected" for r in seeded_ai),
+                          "ai_good": len(good_ai), "ai_false_fail": sum(r["kind"] == "false_fail" for r in good_ai),
+                          "ai_undecided_on_good": sum(r["kind"] == "undecided_on_good" for r in good_ai),
+                          "ai_undecided_on_defect": sum(r["kind"] == "undecided_on_defect" for r in seeded_ai)}
     return {"rows": rows, "counts": counts, "suggestions": suggestions,
             "evidence_replaced": sum(1 for r in rows if r["replaced"] == "根拠を確かめられない")}
 

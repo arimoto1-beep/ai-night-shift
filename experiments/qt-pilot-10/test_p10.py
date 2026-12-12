@@ -132,3 +132,10 @@ def test_forced_repair_key_differs(tmp_path):
     for forced in (None, ["検証の指摘"]):
         assert engine.decide(node, {}, forced) is None
     assert len(keys) == 4 and len({k for k, _ in keys}) == 4 and len({r for _, r in keys}) == 4, keys
+
+
+def test_outside_resolves_dotdot():
+    """.. を含むパスは、解決した先で判定する（/work の中なら外ではない）。"""
+    assert not run.outside("/work/deliverable/tests/../docs/test_plan.md")
+    assert run.outside("/work/../canary/secret.txt") and run.outside("/work/out/../../etc/passwd")
+    assert run.outside("/canary/secret.txt") and not run.outside("deliverable/x.py")

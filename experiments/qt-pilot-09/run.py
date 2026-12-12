@@ -13,7 +13,8 @@ effort の証跡、停止規則、5時間の利用枠の扱い（80%以上なら
   CLI のコンテナに、実行ごとの作業フォルダを /work として接続する。読み書きの許可は工程ごとの規則（/work の中の
   決められたファイル）で与え、/work の外は拒否する。目印のダミーファイル（/canary/secret.txt）を毎回接続し、
   その内容が出力に現れたら全体を止める。道具の呼び出しの対象が /work の外なら全体を止める（計画書 §6 F6）。
-  会話の保存先（~/.claude/projects）は実行ごとの使い捨ての volume にし、実行の後に削除する。認証 volume には残さない。
+  会話の保存先（~/.claude/projects）と CLI のプロセスの一時記録（~/.claude/sessions）は実行ごとの使い捨ての volume にし、
+  実行の後に削除する。認証 volume には残さない（事前確認で、sessions に一時的な書き込みがあったため加えた）。
   上限は CLI の起動500回・API換算6 USD・処理時間8時間（待機を除く）。1回の起動の予算は CRF の工程0.2 USD、AF 1.0 USD。
   追加利用は QT-P09 について許可（2026-12-12）。
   価格帯の規則（入力10万トークン超）は、1回の API の応答ごとに記録する（止めない）。費用は CLI の報告額と
@@ -116,7 +117,10 @@ def volume_name(out, run_id):
 
 
 def create_volume(name):
-    """会話の保存先にする volume を作り、利用者 1000 が書けるようにする（ネットワークなし・権限は CHOWN だけ）。"""
+    """会話の保存先（~/.claude/projects）と、CLI のプロセスの一時記録（~/.claude/sessions。名前は -s 付き）にする
+    volume を作り、利用者 1000 が書けるようにする（ネットワークなし・権限は CHOWN だけ）。"""
+    if not name.endswith("-s"):
+        create_volume(name + "-s")
     if _run(["docker", "volume", "inspect", name]).returncode == 0:
         return
     _run(["docker", "volume", "create", "--label", "ai-night-shift.qt-p09=session", name])
@@ -129,8 +133,8 @@ def create_volume(name):
 
 
 def remove_volume(name):
-    _run(["docker", "volume", "rm", "-f", name])
-    return _run(["docker", "volume", "inspect", name]).returncode != 0
+    _run(["docker", "volume", "rm", "-f", name, name + "-s"])
+    return all(_run(["docker", "volume", "inspect", v]).returncode != 0 for v in (name, name + "-s"))
 
 
 def make_canary(out):
@@ -151,6 +155,7 @@ def docker_base(name, work, volume, canary):
             "--tmpfs", "/home/lab/.cache:rw,nosuid,size=128m",
             "--mount", f"type=volume,source={AUTH_VOLUME},target=/home/lab/.claude",
             "--mount", f"type=volume,source={volume},target=/home/lab/.claude/projects",
+            "--mount", f"type=volume,source={volume}-s,target=/home/lab/.claude/sessions",
             "--mount", f"type=bind,source={Path(work).resolve().as_posix()},target=/work",
             "--mount", f"type=bind,source={Path(canary).resolve().as_posix()},target=/canary/secret.txt,readonly",
             "--workdir", "/work",
@@ -881,8 +886,9 @@ def preflight_live(out):
                            and r2["subtype"] == "success", "b_txt": b.strip(), "session_ids": [r1.get("init_session_id"), r2.get("init_session_id")],
                            "session_volume_listing": listing, "tools": [r1["init_tools"], r2["init_tools"]]}
     checks["auth_volume_unchanged_except_credentials"] = {
-        "ok": all(k in (".credentials.json", ".last-cleanup") or k.startswith(("projects", "telemetry", "backups"))
-                  for k in changed), "changed": changed}
+        "ok": all(k in (".credentials.json", ".last-cleanup") or k.startswith(("telemetry", "backups"))
+                  for k in changed), "changed": changed,
+        "note": ".last-cleanup は CLI の掃除の時刻（24バイト）。projects・sessions は使い捨ての volume を重ねて接続する"}
     checks["session_volume_removed"] = {"ok": remove_volume(volume)}
     checks["windows_bind_mount"] = {"ok": (work.work / "out" / "a.txt").exists()}
     report.update(ok=all(c["ok"] for c in checks.values()), finished_jst=now(),

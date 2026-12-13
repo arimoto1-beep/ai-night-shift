@@ -93,6 +93,10 @@ RUNS = (("K1-AF", "AF"), ("K1-CRF", "CRF"))  # 段階B（QT-P11 計画 §3.1）�
 ALL_RUNS = (("K1-AF", "AF"), ("K1-SF", "SF"), ("K1-CRF", "CRF"))  # 集計と再評価（QT-P10 の結果フォルダも読む）
 STAGE_A_USD = 2.0   # 事前確認と段階A の費用の上限（API 換算。人間の承認 2026-12-13）
 STAGE_A_CALLS = 35  # 段階A の CLI の起動の上限（再試行を含む。事前確認の3回は別。人間の承認 2026-12-13）
+# 段階A の後の再検証（人間の承認 2026-12-13、3回目の指示）：R15 の見逃し対策の規則を加えた最終検証を、A1〜A7 に当て直す。
+# 既知の欠陥で規則を直した後の確認であり、独立した実験結果として扱わない。上限は QT-P11 全体の上限（APPROVED_CAPS）。
+STAGE_A_RECHECK_APPROVED = "2026-12-13"
+STAGE_A_EXPECTED_V2 = HERE / "stage_a_expected_v2.json"
 # 安全に関係する停止（QT-P11、人間の指示 2026-12-13）。この停止の後に runner の版が変わっていたら、人間の承認の記録
 # （--safety-approval）がない限り再開しない。安全側の判定を緩める変更を、開発AI の判断だけで行わないため。
 SAFETY_STOPS = ("outside_work_access", "canary_leaked", "overage_not_allowed", "usage_limit", "unexpected_tools",
@@ -835,9 +839,14 @@ def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
         progress["stop"] = None
     dump(out / "progress.json", progress)
     done = {r["run_id"] for r in progress["runs"]}
-    plan = [(aid, "FV") for aid in stage_a.ARTIFACTS] if stage == "A" else list(RUNS)
     if stage == "A":
+        plan = [(aid, "FV") for aid in stage_a.ARTIFACTS]
         expected = load_stage_a_expected()
+    elif stage == "A2":
+        plan = [(f"recheck/{aid}", "FV") for aid in stage_a.ARTIFACTS]
+        expected, expected_v1 = load_stage_a_expected(STAGE_A_EXPECTED_V2), load_stage_a_expected()
+    else:
+        plan = list(RUNS)
     try:
         for run_id, method in plan:
             if run_id in done:
@@ -851,6 +860,9 @@ def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
                 session.caps = {**CAPS, "usd": STAGE_A_USD,
                                 "calls": min(CAPS["calls"], progress["stage_a_call_base"] + STAGE_A_CALLS)}
                 status = run_stage_a_one(session, run_id, expected[run_id])
+            elif stage == "A2":  # 再検証：全体の上限（CAPS）だけが効く。段階A と同じ session.json で数える
+                aid = run_id.split("/", 1)[1]
+                status = run_stage_a_one(session, aid, expected[aid], sub="stage-a-2", expected_v1=expected_v1[aid])
             else:
                 status = run_one(session, run_id, method)
             progress["runs"].append({"run_id": run_id, "status": status, "calls_total": session.calls,
@@ -873,9 +885,9 @@ def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
 STAGE_A_EXPECTED = HERE / "stage_a_expected.json"
 
 
-def load_stage_a_expected():
-    """モデルを呼ぶ前に固定した、期待する判定（stage_a.py fix で作り、コミットしたもの）。成果物が同じことも確かめる。"""
-    fixed = fm.read_json(STAGE_A_EXPECTED)
+def load_stage_a_expected(path=STAGE_A_EXPECTED):
+    """モデルを呼ぶ前に固定した、期待する判定（stage_a.py fix・fix2 で作り、コミットしたもの）。成果物が同じことも確かめる。"""
+    fixed = fm.read_json(path)
     if not fixed:
         raise GlobalStop("段階A の期待する判定が固定されていません（stage_a.py fix）。")
     for aid in stage_a.ARTIFACTS:
@@ -885,19 +897,20 @@ def load_stage_a_expected():
     return fixed["expected"]
 
 
-def run_stage_a_one(session, aid, expected_row, test_fn=tester):
-    """固定の成果物 1つに、最初の最終検証（差し戻しなし）を当てる。検証担当には、正解も仕込みの箇所も渡さない。"""
-    run_dir = session.out / "stage-a" / aid
+def run_stage_a_one(session, aid, expected_row, test_fn=tester, sub="stage-a", expected_v1=None):
+    """固定の成果物 1つに、最初の最終検証（差し戻しなし）を当てる。検証担当には、正解も仕込みの箇所も渡さない。
+    再検証（sub="stage-a-2"）では、第2版の期待で評価し、第1版の期待での評価も別に残す。"""
+    run_dir = session.out / sub / aid
     work = fm.Work(run_dir)
     task = k1.load()
     if fm.prepare(work, task, "FV"):
         files, _ = stage_a.artifact(aid)
         for rel, text in files.items():
             work.write(f"deliverable/{rel}", text)
-    volume = volume_name(session.out, f"stage-a-{aid}")
+    volume = volume_name(session.out, f"{sub}-{aid}")
     if not session.mock:
         create_volume(volume)
-    session.begin(f"stage-a/{aid}", run_dir, volume)
+    session.begin(f"{sub}/{aid}", run_dir, volume)
     runner = fm.Runner(work, session, "FV", fv.FV_CALL_RESERVE, tester=test_fn)
     meta = fm.read_json(run_dir / "runner" / "meta.json") or {"run_id": aid, "stage": "A", "segments": []}
     seg = {"n": len(meta["segments"]) + 1, "started_jst": now(), "calls_before": session.calls,
@@ -917,22 +930,24 @@ def run_stage_a_one(session, aid, expected_row, test_fn=tester):
     dump(run_dir / "runner" / "meta.json", meta)
     if record:
         dump(run_dir / "stage_a_eval.json", stage_a.evaluate(record, expected_row))
+        if expected_v1:
+            dump(run_dir / "stage_a_eval_v1.json", stage_a.evaluate(record, expected_v1))
     if not session.mock:
         seg["session_volume_removed"] = remove_volume(volume)
         dump(run_dir / "runner" / "meta.json", meta)
-    print("stage-a", aid, status, failure, f"calls {session.calls}", f"USD {session.cost:.4f}", flush=True)
+    print(sub, aid, status, failure, f"calls {session.calls}", f"USD {session.cost:.4f}", flush=True)
     if status == "stopped":
         raise GlobalStop(failure)
     return status
 
 
-def summarize_stage_a(out):
+def summarize_stage_a(out, sub="stage-a", eval_name="stage_a_eval.json", name="stage_a_summary.json"):
     """段階A の集計：AI の判定と機械の判定を分けて、検出・見逃し・誤った不合格・判断不能を数える。"""
     out = Path(out)
     rows, totals = [], {"ai": {}, "machine": {}, "r21": {}}
     for aid in stage_a.ARTIFACTS:
-        run_dir = out / "stage-a" / aid
-        ev = fm.read_json(run_dir / "stage_a_eval.json")
+        run_dir = out / sub / aid
+        ev = fm.read_json(run_dir / eval_name)
         if not ev:
             continue
         calls = _calls(run_dir)
@@ -963,7 +978,11 @@ def summarize_stage_a(out):
                 "note": "判断不能は合格として扱わず、別に数える。R21 は別に記録する。根拠が判定を支持しているかは、開発AI が別に確かめる"}
     summary = {"folder": str(out), "summarized_jst": now(), "artifacts": rows, "totals": totals, "criteria": criteria,
                "cli_calls": sum(r["calls"]["cli_calls"] for r in rows), "usd": round(sum(r["calls"]["usd"] for r in rows), 6)}
-    dump(out / "stage_a_summary.json", summary)
+    if sub != "stage-a":
+        summary["note"] = ("再検証：段階A の既知の欠陥（A2 の R15）を見て最終検証の規則を直した後の確認。"
+                           "独立した実験結果として扱わない（人間の指示 2026-12-13）")
+        summary["expected"] = eval_name
+    dump(out / name, summary)
     for r in rows:
         print(r["artifact"], r["counts"], "not_ok", [(x["item"], x["expected"], x["got"]) for x in r["not_ok"]])
     print("totals", totals, "calls", summary["cli_calls"], "usd", summary["usd"])
@@ -1760,6 +1779,13 @@ def main():
     sa.add_argument("--approved", action="store_true", help="人間が段階A の実行を承認した（QT-P11）")
     sa.add_argument("--out", required=True)
     sa.add_argument("--safety-approval", default=None)
+    rc = sub.add_parser("stage-a-recheck")
+    rc.add_argument("--approved", action="store_true", help="人間が再検証を承認した（QT-P11、2026-12-13）")
+    rc.add_argument("--out", required=True)
+    rc.add_argument("--safety-approval", default=None)
+    rcd = sub.add_parser("stage-a-recheck-dry")
+    rcd.add_argument("--flags", default="")
+    rcd.add_argument("--out", required=True)
     t = sub.add_parser("traversal-check")
     t.add_argument("--approved", action="store_true")
     t.add_argument("--out", required=True)
@@ -1784,6 +1810,8 @@ def main():
         sys.exit("QT-P11 の段階B（CRF・AF の開発実験）は、まだ承認されていません。")
     if args.mode in ("preflight", "stage-a") and not STAGE_A_APPROVED:
         sys.exit("QT-P11 の段階A は、まだ承認されていません。")
+    if args.mode == "stage-a-recheck" and not STAGE_A_RECHECK_APPROVED:
+        sys.exit("QT-P11 の段階A の再検証は、まだ承認されていません。")
     flags = [f for f in getattr(args, "flags", "").split(",") if f]
     if args.mode == "dry-run":
         summarize(execute("dry", args.out, flags))
@@ -1796,6 +1824,18 @@ def main():
         if not pre or not pre.get("ok"):
             sys.exit("事前確認が合格していません（run.py preflight）。")
         summarize_stage_a(execute("live", args.out, safety_approval=args.safety_approval, stage="A"))
+    elif args.mode in ("stage-a-recheck", "stage-a-recheck-dry"):
+        live_mode = args.mode == "stage-a-recheck"
+        if live_mode:
+            if not args.approved:
+                sys.exit("再検証の実機実行には --approved が必要です。")
+            pre = fm.read_json(Path(args.out) / "preflight.json")
+            if not pre or not pre.get("ok"):
+                sys.exit("事前確認が合格していません（run.py preflight）。")
+        out = execute("live" if live_mode else "dry", args.out, flags, safety_approval=getattr(args, "safety_approval", None),
+                      stage="A2")
+        summarize_stage_a(out, "stage-a-2", "stage_a_eval.json", "stage_a_recheck_summary.json")
+        summarize_stage_a(out, "stage-a-2", "stage_a_eval_v1.json", "stage_a_recheck_summary_v1.json")
     elif args.mode == "preflight":
         if not args.approved:
             sys.exit("事前確認には --approved が必要です（モデルを3回呼ぶ）。")

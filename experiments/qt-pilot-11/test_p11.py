@@ -626,3 +626,46 @@ def test_stage_a_call_cap_includes_retries(tmp_path):
 
 def test_stage_b_still_refused():
     assert run.LIVE_APPROVED is False and run.STAGE_A_APPROVED
+
+
+# ---------------------------------------------------------------- 段階A の後の修正（2026-12-13 の3回目の指示）
+
+def test_fv_rules_scope_declaration_does_not_reduce_requirements():
+    """R15 の見逃し対策：成果物の範囲の宣言は、原文の要求を減らさない（人間の承認 2026-12-13）。"""
+    import finalverify as fv
+    for words in ("自己申告だけを根拠", "責任範囲と、仕事全体の要求の範囲を区別", "他の成果物で実現されている可能性",
+                  "具体的な根拠"):
+        assert words in fv.RULES
+    for leak in ("R15", "範囲ではない", "A2"):  # 既知の欠陥の答えを規則に書かない
+        assert leak not in fv.RULES
+
+
+def test_hidden_v2_adds_r4_and_keeps_v1_view():
+    text, mapping = k1.hidden()
+    _, v1 = k1.hidden_v1()
+    assert sum(map(len, v1.values())) == 108 and sum(map(len, mapping.values())) == 109
+    assert "test_regex_halfwidth_kana_description" in mapping["R4"] and "def test_regex_halfwidth_kana_description" in text
+    assert json.loads(text.split("REQUIREMENTS = ", 1)[1]) == mapping
+    assert [v["id"] for v in k1.VARIANTS] == ["V1"]  # 正規表現を正規化する別解（check で全件合格を確かめる）
+
+
+def test_stage_a_expected_v2_only_changes_known_items():
+    a = json.loads((Path(run.HERE) / "stage_a_expected.json").read_text(encoding="utf-8"))
+    b = json.loads((Path(run.HERE) / "stage_a_expected_v2.json").read_text(encoding="utf-8"))
+    assert a["built"] == b["built"] and b["version"] == 2 and b["hidden_tests"] == 109
+    changed = {(aid, it) for aid in a["expected"] for it in a["expected"][aid]
+               if a["expected"][aid][it]["expected"] != b["expected"][aid][it]["expected"]}
+    assert changed == {("A5", "R14"), ("A6", "R21")}
+
+
+def test_stage_a_recheck_dry_shares_session(tmp_path):
+    out = run.execute("dry", tmp_path / "a", stage="A")
+    run.summarize_stage_a(out)
+    run.execute("dry", out, stage="A2")
+    s2 = run.summarize_stage_a(out, "stage-a-2", "stage_a_eval.json", "stage_a_recheck_summary.json")
+    s1 = run.summarize_stage_a(out, "stage-a-2", "stage_a_eval_v1.json", "stage_a_recheck_summary_v1.json")
+    assert len(s2["artifacts"]) == 7 and "独立した実験結果として扱わない" in s2["note"]
+    assert s2["totals"]["ai"].get("either") == 4 and s2["totals"]["r21"].get("either") == 1
+    assert s1["totals"]["ai"].get("either") == 3 and not s1["totals"]["r21"].get("either")
+    assert fm.read_json(out / "session.json")["calls"] == 56  # 段階A と同じ記録で数える
+    assert fm.read_json(out / "stage_a_summary.json")["cli_calls"] == 28  # 段階A の集計は変わらない

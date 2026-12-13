@@ -70,10 +70,38 @@ def reference():
     return tree(ROOT / "ref")
 
 
-def hidden():
+# QT-P11 で加えた隠しテスト（人間の指示 2026-12-13、R4）。QT-P10 の題材のファイルは変えず、ここで足す。
+# 正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす）。
+# そのため、足す試験は両方の実装で合格する要求の動作だけを確かめる（VARIANTS で確かめる）。
+HIDDEN_EXTRA = '''
+
+def test_regex_halfwidth_kana_description(cli, d):
+    """§4 R4 正規表現の照合も NFKC で正規化した摘要に（銀行の明細の半角カナ）。QT-P11 で追加"""
+    config = '[[rules]]\\ncategory = "店"\\nregex = "^スーパー"\\n'
+    assert _import_with(cli, d, ["2026/10/5,ｽｰﾊﾟｰﾐﾄﾞﾘ,100,,\\n"], config, fmt="A")["ｽｰﾊﾟｰﾐﾄﾞﾘ"] == "店"
+
+'''
+HIDDEN_EXTRA_MAP = {"R4": ["test_regex_halfwidth_kana_description"]}
+# 参照解と同じく正しい、別の実現方法。隠しテストはこれらにも全件合格しなければならない（採点の都合で不正解にしない）。
+VARIANTS = [{"id": "V1", "what": "正規表現の文字列も NFKC で正規化してから照合する（D1 §4 の「設定の文字列」に正規表現を含める読み方）",
+             "file": "kakeibo/ledger.py", "old": 'if "regex" in rule and re.search(rule["regex"], nfkc):',
+             "new": 'if "regex" in rule and re.search(unicodedata.normalize("NFKC", rule["regex"]), nfkc):'}]
+
+
+def hidden_v1():
+    """QT-P10 の隠しテスト（108件）。過去の結果と比べるために残す。"""
     text = read(ROOT / "hidden" / "test_hidden.py")
     mapping = json.loads(text.split("REQUIREMENTS = ", 1)[1])
     return text, mapping
+
+
+def hidden():
+    """QT-P11 の隠しテスト：QT-P10 のものに HIDDEN_EXTRA を足したもの。"""
+    text, mapping = hidden_v1()
+    head, _ = text.split("REQUIREMENTS = ", 1)
+    for r, names in HIDDEN_EXTRA_MAP.items():
+        mapping[r] = mapping[r] + names
+    return head.rstrip("\n") + "\n" + HIDDEN_EXTRA + "\nREQUIREMENTS = " + json.dumps(mapping, ensure_ascii=False, indent=1) + "\n", mapping
 
 
 def broken():
@@ -104,6 +132,16 @@ def run_hidden(pkg, tester):
             "failed_tests": sorted(n for n in names if outcome.get(n) != "passed"),
             "collect_errors": [e["detail"][-300:] for e in report.get("collect_errors") or []],
             "runner_error": None if report else (result.get("error") or ("timeout" if result.get("timed_out") else "no_report")),
+            "by_requirement": {r: all(outcome.get(n) == "passed" for n in ns) for r, ns in mapping.items()},
+            "v1": _hidden_v1_view(outcome)}
+
+
+def _hidden_v1_view(outcome):
+    """同じ実行の結果を、QT-P10 の隠しテスト（108件）だけで数え直したもの（過去との比較用）。"""
+    _, mapping = hidden_v1()
+    names = [n for ns in mapping.values() for n in ns]
+    passed = [n for n in names if outcome.get(n) == "passed"]
+    return {"total": len(names), "passed": len(passed),
             "by_requirement": {r: all(outcome.get(n) == "passed" for n in ns) for r, ns in mapping.items()}}
 
 
@@ -362,11 +400,17 @@ def check(tester):
         res = run_hidden(package(apply_change(ref, change)), tester)
         out["broken"][change["id"]] = {"what": change["what"], "failed": len(res["failed_tests"]),
                                        "requirements_failed": sorted(r for r, ok in res["by_requirement"].items() if not ok)}
+    out["variants"] = {}
+    for v in VARIANTS:
+        res = run_hidden(package(apply_change(ref, v)), tester)
+        out["variants"][v["id"]] = {"what": v["what"], "passed": res["passed"], "total": res["total"],
+                                    "failed": res["failed_tests"]}
     g = grade(ideal_deliverable(), tester)
     out["ideal"] = {"requirement_rate": g["requirement_rate"], "unmet": sorted(r for r, v in g["requirements"].items() if not v)}
     out["metrics"] = {"input_chars": sum(len(t) for t in load()["request_files"].values()),
                       "reference_sizes": sizes(ref), "hidden_tests": base["total"], "requirements": len(requirements())}
     out["ok"] = (base["passed"] == base["total"] and all(b["failed"] > 0 for b in out["broken"].values())
+                 and all(v["passed"] == v["total"] for v in out["variants"].values())
                  and g["requirement_rate"] == 1.0)
     return out
 

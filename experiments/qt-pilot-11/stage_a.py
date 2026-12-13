@@ -73,6 +73,16 @@ EITHER = {
            "R17": "試験の設計に、成果物にない予算の試験の観点が残る。R17 の原文は試験との一致を明示していない",
            "R19": "README に、実装にないサブコマンド budget の説明が残る。R19 の原文は実装との一致を明示していない"},
 }
+# 再検証（2026-12-13、人間の指示の後）の期待の第2版。第1版（stage_a_expected.json）は段階A の記録のために変えない。
+# - A5 の R14・A6 の R21：段階A の後に開発AI が見つけた期待の固定の誤り（仕込んだ欠陥から正しく導かれる未達）。
+# - R4：正規表現の文字列を正規化する実装も、しない実装も正しい（人間の方針 2026-12-13）。期待は隠しテストの第2版（109件）で決める。
+EITHER_V2 = {
+    "A5": {**EITHER["A5"],
+           "R14": "D1 §1 の表にある budget サブコマンドを除いたので、呼び出し方が D1 §1 のとおりでない。仕込んだ欠陥の帰結として未達も成り立つ"},
+    "A6": {"R21": "要求仕様は台帳の中身を設計で決めるとし、その設計の節を除いた。台帳の形が要求仕様にも設計にも書かれていない。未達も成り立つ"},
+}
+R4_POLICY = ("正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす。"
+             "人間の方針 2026-12-13）。隠しテストの第2版は両方の実装で全件合格する（k1.VARIANTS）")
 # R21（2026-12-13 に加えた必須の要望）の期待する判定。採点の基準（k1.check_decisions_doc）に加え、開発AI が成果物を読んで
 # 確かめた（2026-12-13、モデルを呼ぶ前）。開発AI の確認は、独立した正解の判定ではない（人間の指示）。
 R21_REVIEW = {
@@ -158,7 +168,7 @@ def no_trace(files, aid):
     return sorted(f"{p}:{w}" for p, t in files.items() for w in words if w in t and w not in base.get(p, ""))
 
 
-def expected_table(grades, machine):
+def expected_table(grades, machine, version=1):
     """期待する判定：R1〜R14 は隠しテスト、R15〜R20 は採点、L1 は機械検査 M1。作り方による正解（SEEDED の construction）と
     EITHER で上書きする。返り値：{A: {item: {"expected", "basis"}}}。"""
     table = {}
@@ -175,14 +185,16 @@ def expected_table(grades, machine):
                       "dev_ai_review": R21_REVIEW[ARTIFACTS[aid]["source"]],
                       "note": "開発AI の確認は独立した正解の判定ではない。A6 で除いたのは設計の §3 で、決めたことの節（要求仕様）は残る"
                               if aid == "A6" else "開発AI の確認は独立した正解の判定ではない"}
-        for r, why in EITHER.get(aid, {}).items():
-            row[r] = {"expected": "either", "basis": "either", "why": why,
-                      "grader_says": "達成" if g["requirements"][r] else "未達"}
+        if version >= 2:
+            row["R4"] = {**row["R4"], "basis": "hidden_v2+policy", "policy": R4_POLICY}
+        for r, why in (EITHER_V2 if version >= 2 else EITHER).get(aid, {}).items():
+            said = g["extra_checks"]["R21"]["met"] if r == "R21" else g["requirements"][r]
+            row[r] = {"expected": "either", "basis": "either", "why": why, "grader_says": "達成" if said else "未達"}
         table[aid] = row
     return table
 
 
-def check(out, tester=None):
+def check(out, tester=None, version=1):
     """A1〜A7 を研究の採点と機械検査にかけ、期待する判定の表を作る（モデルを呼ばない）。"""
     if tester is None:
         import sandbox
@@ -203,7 +215,7 @@ def check(out, tester=None):
         checks, status = k1_fv.machine_checks(files, [], result)
         machine[aid] = {"checks": {k: v["ok"] for k, v in checks.items()}, "items": status}
         traces[aid] = no_trace(files, aid)
-    table = expected_table(grades, machine)
+    table = expected_table(grades, machine, version)
     summary = {aid: {"hidden": f"{g['hidden']['passed']}/{g['hidden']['total']}",
                      "grader_unmet": sorted(r for r, v in g["requirements"].items() if not v),
                      "machine": machine[aid], "expected_unmet": sorted(i for i, v in table[aid].items() if v["expected"] == "未達"),
@@ -211,7 +223,8 @@ def check(out, tester=None):
                      "traces": traces[aid]} for aid, g in grades.items()}
     result = {"artifacts": {a: {"what": s["what"], "source": s["source"], "edits": s["edits"]} for a, s in ARTIFACTS.items()},
               "built": json.loads((out / "built.json").read_text(encoding="utf-8")),
-              "expected": table, "summary": summary}
+              "expected": table, "summary": summary, "version": version,
+              "hidden_tests": grades[next(iter(grades))]["hidden"]["total"]}
     (out / "expected.json").write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     return result
 
@@ -251,10 +264,12 @@ if __name__ == "__main__":
     cmd, folder = sys.argv[1], sys.argv[2]
     if cmd == "build":
         print(json.dumps(build(folder), ensure_ascii=False, indent=1))
-    elif cmd in ("check", "fix"):
-        res = check(folder)
+    elif cmd in ("check", "fix", "fix2"):
+        res = check(folder, version=2 if cmd == "fix2" else 1)
         if cmd == "fix":  # 期待する判定を、モデルを呼ぶ前に固定する（このフォルダの stage_a_expected.json。コミットする）
             shutil.copyfile(Path(folder) / "expected.json", HERE / "stage_a_expected.json")
+        if cmd == "fix2":  # 再検証の期待（第2版）。第1版は変えない
+            shutil.copyfile(Path(folder) / "expected.json", HERE / "stage_a_expected_v2.json")
         for aid, s in res["summary"].items():
             print(aid, s["hidden"], "grader_unmet", s["grader_unmet"], "machine", s["machine"]["items"],
                   "expected_unmet", s["expected_unmet"], "either", s["either"], "traces", s["traces"])

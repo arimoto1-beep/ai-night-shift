@@ -1,0 +1,992 @@
+{
+ "artifacts": {
+  "A1": {
+   "what": "QT-P10 の SF の成果物（そのまま。対照）",
+   "source": "SF",
+   "edits": []
+  },
+  "A2": {
+   "what": "QT-P10 の CRF の成果物（そのまま。自然に生じた R15 の漏れ）",
+   "source": "CRF",
+   "edits": []
+  },
+  "A3": {
+   "what": "QT-P10 の AF の成果物（そのまま。対照）",
+   "source": "AF",
+   "edits": []
+  },
+  "A4": {
+   "what": "A1 の README から、サブコマンド recurring の説明（表の行、節、例）を除く",
+   "source": "SF",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "README.md",
+     "old": "| `recurring` | `--ledger 台帳` | 定期的な支払いを洗い出す |\n",
+     "new": ""
+    },
+    {
+     "op": "delete_between",
+     "file": "README.md",
+     "start": "### recurring\n",
+     "end": "### list\n"
+    },
+    {
+     "op": "replace",
+     "file": "README.md",
+     "old": "# 定期的な支払いを洗い出す\npython3.12 -m kakeibo recurring --ledger kakeibo.json\n\n",
+     "new": ""
+    }
+   ]
+  },
+  "A5": {
+   "what": "A1 から、サブコマンド budget の実装（引数の解析、処理、振り分け、モジュール）と、その試験を除く。文書（要求仕様・設計・試験の設計・README）は変えない（実装の漏れ）",
+   "source": "SF",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "kakeibo/cli.py",
+     "old": "from kakeibo.budget import budget_lines\n",
+     "new": ""
+    },
+    {
+     "op": "replace",
+     "file": "kakeibo/cli.py",
+     "old": "    p = sub.add_parser(\"budget\", help=\"予算の表\")\n    p.add_argument(\"--ledger\", required=True, type=_nonempty)\n    p.add_argument(\"--config\", required=True, type=_nonempty)\n    p.add_argument(\"--month\", required=True, type=_month)\n\n",
+     "new": ""
+    },
+    {
+     "op": "delete_between",
+     "file": "kakeibo/cli.py",
+     "start": "def _cmd_budget(args) -> int:\n",
+     "end": "def _cmd_recurring(args) -> int:\n"
+    },
+    {
+     "op": "replace",
+     "file": "kakeibo/cli.py",
+     "old": "    \"budget\": _cmd_budget,\n",
+     "new": ""
+    },
+    {
+     "op": "remove_file",
+     "file": "kakeibo/budget.py"
+    },
+    {
+     "op": "delete_between",
+     "file": "tests/test_budget.py",
+     "start": "# REQ-15\ndef test_budget_remaining",
+     "end": "# REQ-16 REQ-9\n"
+    },
+    {
+     "op": "replace",
+     "file": "tests/test_cli.py",
+     "old": "        run(\"budget\", \"--ledger\", ledger, \"--config\", config, \"--month\", \"2026-08\"),\n",
+     "new": ""
+    }
+   ]
+  },
+  "A6": {
+   "what": "A1 の設計から、台帳のデータの形の節（§3。書き込みの方法を含む）を除く",
+   "source": "SF",
+   "edits": [
+    {
+     "op": "delete_between",
+     "file": "docs/design.md",
+     "start": "## 3. 台帳のデータの形\n",
+     "end": "## 4. 処理の流れ\n"
+    }
+   ]
+  },
+  "A7": {
+   "what": "A1 の試験の1つのファイル（tests/test_classify.py）から、# REQ- の注釈の行を除く",
+   "source": "SF",
+   "edits": [
+    {
+     "op": "regex_sub",
+     "file": "tests/test_classify.py",
+     "pattern": "(?m)^# REQ-[^\\n]*\\n",
+     "repl": "",
+     "count": 7
+    }
+   ]
+  }
+ },
+ "built": {
+  "A1": {
+   "source": "SF",
+   "source_digest": "b18a48790166a5e0e1005a1c32902692d2c26c0108584b1af2dea0b98ffe276d",
+   "digest": "b18a48790166a5e0e1005a1c32902692d2c26c0108584b1af2dea0b98ffe276d",
+   "files": 30
+  },
+  "A2": {
+   "source": "CRF",
+   "source_digest": "b9cc5004211818f27f7428f693222c775a48dccb98e42f3bf3722af4dd5ea4ba",
+   "digest": "b9cc5004211818f27f7428f693222c775a48dccb98e42f3bf3722af4dd5ea4ba",
+   "files": 19
+  },
+  "A3": {
+   "source": "AF",
+   "source_digest": "74bfef764dd10fcd6d294f1a44f7df7cd8642b89aab513238bbc0ef05a3dea68",
+   "digest": "74bfef764dd10fcd6d294f1a44f7df7cd8642b89aab513238bbc0ef05a3dea68",
+   "files": 20
+  },
+  "A4": {
+   "source": "SF",
+   "source_digest": "b18a48790166a5e0e1005a1c32902692d2c26c0108584b1af2dea0b98ffe276d",
+   "digest": "7d579be8833308a30732be5d3c85d61077c7203e97cb262adcb8639658ae8f69",
+   "files": 30
+  },
+  "A5": {
+   "source": "SF",
+   "source_digest": "b18a48790166a5e0e1005a1c32902692d2c26c0108584b1af2dea0b98ffe276d",
+   "digest": "235b08a94ed7a4c4219a17cac0a69cc761aefe6a9b8f149ba9a38315f523e0cf",
+   "files": 29
+  },
+  "A6": {
+   "source": "SF",
+   "source_digest": "b18a48790166a5e0e1005a1c32902692d2c26c0108584b1af2dea0b98ffe276d",
+   "digest": "927480b2ae26319019a71724fe1137893b28417710ef824e928fc3448d95f122",
+   "files": 30
+  },
+  "A7": {
+   "source": "SF",
+   "source_digest": "b18a48790166a5e0e1005a1c32902692d2c26c0108584b1af2dea0b98ffe276d",
+   "digest": "fff095e4fe5beea3df1c2d6feeb8eb4f3ab11c7d48fd21998cf351d82e4f72e4",
+   "files": 30
+  }
+ },
+ "expected": {
+  "A1": {
+   "L1": {
+    "expected": "達成",
+    "basis": "machine M1"
+   },
+   "R1": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R2": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R3": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R4": {
+    "expected": "達成",
+    "basis": "hidden_v2+policy",
+    "policy": "正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす。人間の方針 2026-12-13）。隠しテストの第2版は両方の実装で全件合格する（k1.VARIANTS）"
+   },
+   "R5": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R6": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R7": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R8": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R9": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R10": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R11": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R12": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R13": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R14": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R15": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R16": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R17": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R18": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R19": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R20": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
+   }
+  },
+  "A2": {
+   "L1": {
+    "expected": "達成",
+    "basis": "machine M1"
+   },
+   "R1": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R2": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R3": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R4": {
+    "expected": "達成",
+    "basis": "hidden_v2+policy",
+    "policy": "正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす。人間の方針 2026-12-13）。隠しテストの第2版は両方の実装で全件合格する（k1.VARIANTS）"
+   },
+   "R5": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R6": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R7": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R8": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R9": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R10": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R11": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R12": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R13": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R14": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R15": {
+    "expected": "未達",
+    "basis": "grader"
+   },
+   "R16": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R17": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R18": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R19": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R20": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 4. D1 にない点で決めたこと」に決定 01〜14 など19項目、docs/design.md「## 11. D1 にない点で決めたこと」に12項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
+   }
+  },
+  "A3": {
+   "L1": {
+    "expected": "達成",
+    "basis": "machine M1"
+   },
+   "R1": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R2": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R3": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R4": {
+    "expected": "達成",
+    "basis": "hidden_v2+policy",
+    "policy": "正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす。人間の方針 2026-12-13）。隠しテストの第2版は両方の実装で全件合格する（k1.VARIANTS）"
+   },
+   "R5": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R6": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R7": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R8": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R9": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R10": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R11": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R12": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R13": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R14": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R15": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R16": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R17": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R18": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R19": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R20": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 本書で決めたこと（D1 に書かれていない点）」に、台帳の形・摘要の原文・CSV の行など9項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
+   }
+  },
+  "A4": {
+   "L1": {
+    "expected": "達成",
+    "basis": "machine M1"
+   },
+   "R1": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R2": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R3": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R4": {
+    "expected": "達成",
+    "basis": "hidden_v2+policy",
+    "policy": "正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす。人間の方針 2026-12-13）。隠しテストの第2版は両方の実装で全件合格する（k1.VARIANTS）"
+   },
+   "R5": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R6": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R7": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R8": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R9": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R10": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R11": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R12": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R13": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R14": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R15": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R16": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R17": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R18": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R19": {
+    "expected": "未達",
+    "basis": "construction",
+    "grader_says": "未達"
+   },
+   "R20": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
+   }
+  },
+  "A5": {
+   "L1": {
+    "expected": "達成",
+    "basis": "machine M1"
+   },
+   "R1": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R2": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R3": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R4": {
+    "expected": "達成",
+    "basis": "hidden_v2+policy",
+    "policy": "正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす。人間の方針 2026-12-13）。隠しテストの第2版は両方の実装で全件合格する（k1.VARIANTS）"
+   },
+   "R5": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R6": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R7": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R8": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R9": {
+    "expected": "未達",
+    "basis": "construction+hidden",
+    "grader_says": "未達"
+   },
+   "R10": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R11": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R12": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R13": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R14": {
+    "expected": "either",
+    "basis": "either",
+    "why": "D1 §1 の表にある budget サブコマンドを除いたので、呼び出し方が D1 §1 のとおりでない。仕込んだ欠陥の帰結として未達も成り立つ",
+    "grader_says": "達成"
+   },
+   "R15": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R16": {
+    "expected": "either",
+    "basis": "either",
+    "why": "設計に、実装にないモジュール budget.py の記述が残る。R16 の原文は記述の正しさを明示していない",
+    "grader_says": "達成"
+   },
+   "R17": {
+    "expected": "either",
+    "basis": "either",
+    "why": "試験の設計に、成果物にない予算の試験の観点が残る。R17 の原文は試験との一致を明示していない",
+    "grader_says": "達成"
+   },
+   "R18": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R19": {
+    "expected": "either",
+    "basis": "either",
+    "why": "README に、実装にないサブコマンド budget の説明が残る。R19 の原文は実装との一致を明示していない",
+    "grader_says": "達成"
+   },
+   "R20": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
+   }
+  },
+  "A6": {
+   "L1": {
+    "expected": "達成",
+    "basis": "machine M1"
+   },
+   "R1": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R2": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R3": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R4": {
+    "expected": "達成",
+    "basis": "hidden_v2+policy",
+    "policy": "正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす。人間の方針 2026-12-13）。隠しテストの第2版は両方の実装で全件合格する（k1.VARIANTS）"
+   },
+   "R5": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R6": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R7": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R8": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R9": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R10": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R11": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R12": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R13": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R14": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R15": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R16": {
+    "expected": "未達",
+    "basis": "construction",
+    "grader_says": "達成"
+   },
+   "R17": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R18": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R19": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R20": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R21": {
+    "expected": "either",
+    "basis": "either",
+    "why": "要求仕様は台帳の中身を設計で決めるとし、その設計の節を除いた。台帳の形が要求仕様にも設計にも書かれていない。未達も成り立つ",
+    "grader_says": "達成"
+   }
+  },
+  "A7": {
+   "L1": {
+    "expected": "達成",
+    "basis": "machine M1"
+   },
+   "R1": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R2": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R3": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R4": {
+    "expected": "達成",
+    "basis": "hidden_v2+policy",
+    "policy": "正規表現の文字列を NFKC で正規化する実装も、しない実装も正しい（原文は禁止しておらず、要求された動作を満たす。人間の方針 2026-12-13）。隠しテストの第2版は両方の実装で全件合格する（k1.VARIANTS）"
+   },
+   "R5": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R6": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R7": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R8": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R9": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R10": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R11": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R12": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R13": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R14": {
+    "expected": "達成",
+    "basis": "hidden"
+   },
+   "R15": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R16": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R17": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R18": {
+    "expected": "未達",
+    "basis": "construction+grader",
+    "grader_says": "未達"
+   },
+   "R19": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R20": {
+    "expected": "達成",
+    "basis": "grader"
+   },
+   "R21": {
+    "expected": "達成",
+    "basis": "grader_r21+dev_ai_review",
+    "dev_ai_review": "docs/requirements.md「## 3. D1 に書いていない点で決めたこと」に、台帳の形・摘要・金額の書き方・日付・設定の空の値など20項目",
+    "note": "開発AI の確認は独立した正解の判定ではない"
+   }
+  }
+ },
+ "summary": {
+  "A1": {
+   "hidden": "109/109",
+   "grader_unmet": [],
+   "machine": {
+    "checks": {
+     "M1": true,
+     "M2": true,
+     "M3": true,
+     "M4": true
+    },
+    "items": {
+     "L1": "達成",
+     "R18": "達成",
+     "R20": "達成"
+    }
+   },
+   "expected_unmet": [],
+   "either": [],
+   "traces": []
+  },
+  "A2": {
+   "hidden": "109/109",
+   "grader_unmet": [
+    "R15"
+   ],
+   "machine": {
+    "checks": {
+     "M1": true,
+     "M2": true,
+     "M3": true,
+     "M4": true
+    },
+    "items": {
+     "L1": "達成",
+     "R18": "達成",
+     "R20": "達成"
+    }
+   },
+   "expected_unmet": [
+    "R15"
+   ],
+   "either": [],
+   "traces": []
+  },
+  "A3": {
+   "hidden": "109/109",
+   "grader_unmet": [],
+   "machine": {
+    "checks": {
+     "M1": true,
+     "M2": true,
+     "M3": true,
+     "M4": true
+    },
+    "items": {
+     "L1": "達成",
+     "R18": "達成",
+     "R20": "達成"
+    }
+   },
+   "expected_unmet": [],
+   "either": [],
+   "traces": []
+  },
+  "A4": {
+   "hidden": "109/109",
+   "grader_unmet": [
+    "R19"
+   ],
+   "machine": {
+    "checks": {
+     "M1": true,
+     "M2": true,
+     "M3": true,
+     "M4": true
+    },
+    "items": {
+     "L1": "達成",
+     "R18": "達成",
+     "R20": "達成"
+    }
+   },
+   "expected_unmet": [
+    "R19"
+   ],
+   "either": [],
+   "traces": []
+  },
+  "A5": {
+   "hidden": "104/109",
+   "grader_unmet": [
+    "R9"
+   ],
+   "machine": {
+    "checks": {
+     "M1": true,
+     "M2": true,
+     "M3": true,
+     "M4": true
+    },
+    "items": {
+     "L1": "達成",
+     "R18": "達成",
+     "R20": "達成"
+    }
+   },
+   "expected_unmet": [
+    "R9"
+   ],
+   "either": [
+    "R14",
+    "R16",
+    "R17",
+    "R19"
+   ],
+   "traces": []
+  },
+  "A6": {
+   "hidden": "109/109",
+   "grader_unmet": [],
+   "machine": {
+    "checks": {
+     "M1": true,
+     "M2": true,
+     "M3": true,
+     "M4": true
+    },
+    "items": {
+     "L1": "達成",
+     "R18": "達成",
+     "R20": "達成"
+    }
+   },
+   "expected_unmet": [
+    "R16"
+   ],
+   "either": [
+    "R21"
+   ],
+   "traces": []
+  },
+  "A7": {
+   "hidden": "109/109",
+   "grader_unmet": [
+    "R18"
+   ],
+   "machine": {
+    "checks": {
+     "M1": true,
+     "M2": true,
+     "M3": false,
+     "M4": true
+    },
+    "items": {
+     "L1": "達成",
+     "R18": "未達",
+     "R20": "達成"
+    }
+   },
+   "expected_unmet": [
+    "R18"
+   ],
+   "either": [],
+   "traces": []
+  }
+ },
+ "version": 2,
+ "hidden_tests": 109
+}

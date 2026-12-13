@@ -59,10 +59,13 @@ RULES = """# 最終検証の担当の規則
 """
 
 CARRIED_STATUSES = ("解消", "未解消", "判断不能")
-CARRIED_FORMAT = ('{"items":[{"id":"U1","status":"解消","evidence":[{"file":"README.md","quote":"ファイルから写した引用"}],'
+CARRIED_FORMAT = ('{"items":[{"id":"U1-1","status":"解消","evidence":[{"file":"README.md","quote":"ファイルから写した引用"}],'
                   '"reason":"判定の理由"}]}')
+FINDING_ID = re.compile(r"^(U\d+)-(\d+)$")
 CARRIED_RULES = """## 引き継いだ未解決の指摘（工程の検証で不合格のまま残った指摘）
 次の指摘は、仕事の工程の検証で不合格のまま残ったものです。今の成果物で、指摘が解消されたかを1つずつ確かめてください。
+指摘には runner が ID（U1-1、U1-2 のように、未解決の番号と指摘の番号）を付けています。答えは、指摘の ID ごとに1件ずつ書いてください。
+未解決（U1 など）の単位でまとめて答えたり、ID を変えたり、新しい ID を作ったりしないでください。
 - 解消: 指摘された問題が、今の成果物で直っていることを確かめた。直っていることを示す根拠（ファイルと、そのファイルから改変せずに写した引用）を挙げてください。
 - 未解消: 指摘された問題が残っている。
 - 判断不能: 成果物を読んでも、決められない。
@@ -70,34 +73,71 @@ CARRIED_RULES = """## 引き継いだ未解決の指摘（工程の検証で不�
 runner（Python）が引用を確かめます。確かめられない「解消」は「判断不能」に置き換えられ、指摘は未解決のまま残ります。"""
 
 
-def check_carried(value, ids, files):
-    """引き継いだ未解決の指摘の判定の検査。「解消」は、引用を確かめられた根拠があるときだけ認める（人間の指示 2026-12-13、5回目）。"""
-    raw = value.get("items") if isinstance(value, dict) and isinstance(value.get("items"), list) else []
-    seen = {}
-    for it in raw:
-        if isinstance(it, dict) and isinstance(it.get("id"), str):
-            seen.setdefault(it["id"].strip(), []).append(it)
+def check_carried(value, findings, files):
+    """引き継いだ未解決の指摘の判定の検査（人間の指示 2026-12-13、5回目と、QT-P11 の終了の指示）。
+
+    findings は {親の ID（U1）: [指摘の ID（U1-1）, ...]}。ID は runner（Python）が付けて管理する。
+    - 指摘ごとに、答えがちょうど1件あり、状態が3つのどれかで、「解消」なら引用を確かめられた根拠があること。
+      回答漏れ・重複・矛盾（同じ ID に違う状態）・根拠不足は、その指摘を「判断不能」とする。
+    - 不明な ID（作業指示にない ID。親の ID だけの答えを含む）は、親が分かればその親を、分からなければすべての親を解除しない。
+    - 親を「解消」とするのは、親のすべての指摘が、同じ回の判定で根拠付きの「解消」の場合だけ。一部だけ解消した場合は、
+      残る指摘を記録して「未解消」のまま維持する。解除の条件は緩めない。
+    返り値：{"findings": {指摘の ID: 判定}, "parents": {親の ID: 判定}, "anomalies": [...]}。"""
+    raw = value.get("items") if isinstance(value, dict) and isinstance(value.get("items"), list) else None
+    known = {f: u for u, fs in findings.items() for f in fs}
+    seen, anomalies = {}, []
+    if raw is None:
+        anomalies.append({"kind": "形式", "id": None, "detail": "items の一覧がない"})
+    for it in raw or []:
+        if not isinstance(it, dict) or not isinstance(it.get("id"), str):
+            anomalies.append({"kind": "形式", "id": None, "detail": "ID のない答え"})
+            continue
+        fid = it["id"].strip()
+        if fid in known:
+            seen.setdefault(fid, []).append(it)
+            continue
+        m = FINDING_ID.match(fid)
+        parent = m.group(1) if m else (fid if fid in findings else None)
+        anomalies.append({"kind": "不明な ID", "id": fid, "parent": parent if parent in findings else None})
+    blocked_all = any(a["kind"] == "形式" or (a["kind"] == "不明な ID" and not a.get("parent")) for a in anomalies)
+    blocked = {a["parent"] for a in anomalies if a.get("parent")}
     out = {}
-    for uid in ids:
-        entries = seen.get(uid) or []
-        if len(entries) != 1:
-            out[uid] = {"status": "判断不能", "ai_status": None, "evidence": [], "reason": "",
-                        "replaced": "判定がない" if not entries else "判定が複数ある"}
+    for fid, u in known.items():
+        entries = seen.get(fid) or []
+        if not entries:
+            out[fid] = {"status": "判断不能", "ai_status": None, "evidence": [], "reason": "", "replaced": "回答漏れ"}
+            continue
+        if len(entries) > 1:
+            states = {e.get("status") for e in entries}
+            out[fid] = {"status": "判断不能", "ai_status": sorted(str(s) for s in states), "evidence": [], "reason": "",
+                        "replaced": "矛盾（同じ ID に違う状態）" if len(states) > 1 else "重複"}
             continue
         it = entries[0]
         judged, _, _ = check_judgement({"items": [{**it, "status": "達成" if it.get("status") == "解消" else "未達",
                                                    "targets": ["-"], "reason": it.get("reason") or "-"}]},
-                                       [uid], files)
+                                       [fid], files)
         status = it.get("status") if it.get("status") in CARRIED_STATUSES else None
-        entry = {"status": status, "ai_status": it.get("status"), "evidence": judged[uid]["evidence"],
-                 "evidence_rejected": judged[uid].get("evidence_rejected") or [], "reason": str(it.get("reason") or ""),
+        entry = {"status": status, "ai_status": it.get("status"), "evidence": judged[fid]["evidence"],
+                 "evidence_rejected": judged[fid].get("evidence_rejected") or [], "reason": str(it.get("reason") or ""),
                  "replaced": None}
         if status is None:
             entry.update(status="判断不能", replaced="状態が3つのどれでもない")
-        elif status == "解消" and judged[uid]["status"] != "達成":
+        elif status == "解消" and judged[fid]["status"] != "達成":
             entry.update(status="判断不能", replaced="解消の根拠を確かめられない")
-        out[uid] = entry
-    return out
+        out[fid] = entry
+    parents = {}
+    for u, fs in findings.items():
+        open_fs = [f for f in fs if out[f]["status"] != "解消"]
+        why = []
+        if blocked_all:
+            why.append("どの未解決にも当てられない答えがある")
+        if u in blocked:
+            why.append("不明な ID の答えがある")
+        resolved = bool(fs) and not open_fs and not why
+        parents[u] = {"status": "解消" if resolved else (
+            "判断不能" if fs and all(out[f]["status"] == "判断不能" for f in fs) or why else "未解消"),
+            "open_findings": open_fs, "blocked": why}
+    return {"findings": out, "parents": parents, "anomalies": anomalies}
 
 
 OUTPUT_FORMAT = ('{"items":[{"id":"要望のID","status":"達成","evidence":[{"file":"kakeibo/cli.py","quote":"ファイルから写した引用"}],'
@@ -212,9 +252,12 @@ def check_judgement(value, ids, files, checklists=None):
 class FinalVerification:
     """最終検証の制御。method_fixer(round, items, findings_rel) が、方式ごとの差し戻し（直し）を行う（None なら直さない）。"""
 
-    def __init__(self, task, runner, spec, fixer=None, rounds=FV_ROUNDS, label="QT-P11", carried=None):
+    def __init__(self, task, runner, spec, fixer=None, rounds=FV_ROUNDS, label="QT-P11", carried=None, unresolved_source=None):
         self.task, self.r, self.spec, self.fixer, self.rounds, self.label = task, runner, spec, fixer, rounds, label
         # 工程から引き継いだ未解決の指摘（人間の指示 2026-12-13、5回目）。U1, U2, ... の番号を付ける
+        # unresolved_source() は、今の工程の未解決（{ノード: 記録}）を返す。差し戻しの中で新しく生じた未解決や、
+        # 引き継いだノードの新しい指摘を、次の回の判定に加える（QT-P11 の終了の指示、2026-12-13）
+        self.unresolved_source = unresolved_source
         self.carried = {f"U{n}": c for n, c in enumerate(carried or [], 1)}
         self.items = spec.items(task)
         self.by_id = {i["id"]: i for i in self.items}
@@ -224,7 +267,7 @@ class FinalVerification:
                        "machine_items": {i["id"]: i["checks"] for i in self.items if i["method"] == "machine"},
                        "hybrid_items": {i["id"]: i["checks"] for i in self.items if i["method"] == "hybrid"},
                        "checklists": {k: list(v["items"]) for k, v in self.checklists.items()},
-                       "carried": {u: {**c, "status": "未解消", "history": []} for u, c in self.carried.items()},
+                       "carried": {u: self._new_carried(c) for u, c in self.carried.items()},
                        "groups": {g: list(rs) for g, rs in spec.GROUPS.items()}, "keys": []}
 
     # ---- 開始
@@ -354,26 +397,61 @@ class FinalVerification:
             state.setdefault(i, {**prev, "carried_over": True})
         return state, checks, suggestions, format_problems
 
+    @staticmethod
+    def _new_carried(c, round_=0):
+        """親の未解決の記録。指摘ごとに runner が ID（U1-1 など）を付ける。"""
+        return {**c, "status": "未解消", "history": [], "added_round": round_,
+                "findings": [{"text": str(p), "status": "未解消"} for p in c.get("problems") or []] or
+                            [{"text": "（指摘の記録がない未解決。工程の検証に不合格のまま残った）", "status": "未解消"}]}
+
+    def _refresh_carried(self, n):
+        """差し戻しの中で新しく生じた未解決を親として加え、引き継いだノードの新しい指摘を加える（指摘は消さない）。"""
+        if not self.unresolved_source:
+            return
+        rec = self.record["carried"]
+        by_node = {c["node"]: u for u, c in rec.items()}
+        for node, v in sorted((self.unresolved_source() or {}).items()):
+            info = {"node": node, "requirement_ids": list(v.get("requirement_ids") or []), "files": list(v.get("files") or []),
+                    "problems": [str(x) for x in v.get("problems") or []]}
+            u = by_node.get(node)
+            if u is None:
+                u = f"U{len(rec) + 1}"
+                self.carried[u] = info
+                rec[u] = self._new_carried(info, n)
+                continue
+            texts = {f["text"] for f in rec[u]["findings"]}
+            new = [p for p in info["problems"] if p not in texts]
+            if new:
+                rec[u]["findings"] += [{"text": p, "status": "未解消", "added_round": n} for p in new]
+                if rec[u]["status"] == "解消":  # 解消の後に同じノードが不合格になった：未解決に戻す
+                    rec[u]["status"] = "未解消"
+                    rec[u]["reopened_round"] = n
+
     def _judge_carried(self, n):
-        """引き継いだ未解決の指摘のうち、まだ解消していないものを、新しいセッションで1回判定する。"""
+        """解消していない未解決の、すべての指摘を、新しいセッションで1回判定する（毎回すべての指摘を判定し直す）。"""
+        self._refresh_carried(n)
         rec = self.record["carried"]
         open_ids = [u for u, c in rec.items() if c["status"] != "解消"]
         if not open_ids:
             return
+        findings = {u: [f"{u}-{k}" for k in range(1, len(rec[u]["findings"]) + 1)] for u in open_ids}
         base = f"final/carried-{n}"
         out_rel, rel = f"{base}.json", f"{base}.instruction.md"
         files_list = self.r.listing()
         lines = [f"# 作業指示（最終検証、{n}回目、引き継いだ未解決の指摘）", "", CARRIED_RULES, ""]
         for u in open_ids:
-            c = self.carried[u]
+            c = rec[u]
             lines += [f"- {u}（工程 {c['node']}、関係する要望: {', '.join(c.get('requirement_ids') or []) or 'なし'}、"
                       f"ファイル: {', '.join(c.get('files') or []) or 'なし'}）"]
-            lines += [f"  - 指摘: {str(p)[:600]}" for p in c.get("problems") or []]
+            lines += [f"  - {fid}: {str(f['text'])[:600]}" for fid, f in zip(findings[u], c["findings"])]
+        all_ids = [f for u in open_ids for f in findings[u]]
         lines += ["", "## 成果物のファイル（/work/deliverable/ からの相対パス）", ", ".join(files_list) or "（なし）", "",
                   "## 読むファイル", "- /work/request/request.md（依頼の原文）", "- /work/request/requirements.md（要望の原文）",
                   "- 成果物のファイルは、判定に必要なものを読んでください。", "",
                   "## 書き出し先（これ以外のファイルは書かない）", f"- /work/{out_rel}", "",
-                  "## 書き出し方", "次の形式の JSON オブジェクトだけを書いてください。items には、上の指摘のすべてを1回ずつ入れてください。",
+                  "## 書き出し方",
+                  f"次の形式の JSON オブジェクトだけを書いてください。items には、指摘の ID（{', '.join(all_ids)}）の"
+                  f"それぞれを1回ずつ、合わせて {len(all_ids)} 件入れてください。",
                   CARRIED_FORMAT, "", "## 終わり方", "書き出し先のファイルを書き終えたら、短く報告して終えてください。"]
         text = "\n".join(lines) + "\n"
         prompt = (f"{self.label} の最終検証の担当です。次のファイルを読み、その規則と作業指示に従って判定してください。\n"
@@ -382,17 +460,22 @@ class FinalVerification:
 
         def validate():
             files, _ = self.r.w.deliverable()
-            return {"items": check_carried(fm.read_json(self.r.w.work / out_rel), open_ids, files)}
+            return check_carried(fm.read_json(self.r.w.work / out_rel), findings, files)
 
         key = f"FV/judge-{n}/U"
         self.record["keys"].append(key)
         out = self.r.run_step(key, "final_verify", "FV", rel, text, fm.Allowed(files=[out_rel]), reads, validate,
                               turns=FV_TURNS, prompt=prompt, limit_class="fv")
         for u in open_ids:
-            j = out["items"][u]
-            rec[u]["history"].append({"round": n, **{k: j.get(k) for k in ("status", "ai_status", "replaced", "reason")},
-                                      "evidence": j.get("evidence")})
-            rec[u]["status"] = "解消" if j["status"] == "解消" else ("判断不能" if j["status"] == "判断不能" else "未解消")
+            p = out["parents"][u]
+            for fid, f in zip(findings[u], rec[u]["findings"]):
+                f["status"] = out["findings"][fid]["status"]
+            rec[u]["history"].append({"round": n, "status": p["status"], "open_findings": p["open_findings"],
+                                      "blocked": p["blocked"],
+                                      "findings": {fid: {k: out["findings"][fid].get(k) for k in (
+                                          "status", "ai_status", "replaced", "reason", "evidence")} for fid in findings[u]},
+                                      "anomalies": [a for a in out["anomalies"] if a.get("parent") in (u, None)]})
+            rec[u]["status"] = p["status"]
 
     # ---- 全体
     def run(self):

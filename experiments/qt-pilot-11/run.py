@@ -69,8 +69,8 @@ EXPECTED_CLI_VERSION = "2.1.302"
 MAX_OUTPUT_TOKENS = 32000
 EXPECTED_TOOLS = sorted(fm.TOOLS.split(","))
 APPROVED_CAPS = {"calls": 250, "usd": 6.0, "seconds": 8 * 3600}  # QT-P11 の実験全体の上限（人間の承認 2026-12-13。段階A と段階B で共有）
-LIVE_APPROVED = "2026-12-13"  # 段階B（CRF・AF の開発実験）を承認（2026-12-13、5回目の指示。最小限の修正と模擬試験で問題がなければ）
-STAGE_A_APPROVED = "2026-12-13"  # 人間の承認：事前確認（3回）と段階A の実機実験（35回、再試行を含む）。費用は合わせて 2 USD まで
+LIVE_APPROVED = None  # QT-P11 は 2026-12-13 に終了（人間の指示）。新しい実機の実行は、改めて承認されるまで断る。段階B の承認は 2026-12-13（5回目の指示）、実施済み
+STAGE_A_APPROVED = None  # QT-P11 は 2026-12-13 に終了（人間の指示）。新しい実機の実行は、改めて承認されるまで断る。段階A の承認は 2026-12-13（事前確認3回と段階A 35回、2 USD まで）、実施済み
 CAPS = APPROVED_CAPS
 BUDGET = {"crf": 0.2, "af": 1.0, "sf": 1.0, "fv": 0.3}  # 1回の起動の予算（--max-budget-usd）。fv は最終検証の判定（QT-P11）
 OVER_BUDGET_STOP = 2.0                     # 予算の2倍を超えた起動があれば全体を止める（CLI の予算の検査が働いていない）
@@ -95,11 +95,11 @@ STAGE_A_USD = 2.0   # 事前確認と段階A の費用の上限（API 換算。�
 STAGE_A_CALLS = 35  # 段階A の CLI の起動の上限（再試行を含む。事前確認の3回は別。人間の承認 2026-12-13）
 # 段階A の後の再検証（人間の承認 2026-12-13、3回目の指示）：R15 の見逃し対策の規則を加えた最終検証を、A1〜A7 に当て直す。
 # 既知の欠陥で規則を直した後の確認であり、独立した実験結果として扱わない。上限は QT-P11 全体の上限（APPROVED_CAPS）。
-STAGE_A_RECHECK_APPROVED = "2026-12-13"
+STAGE_A_RECHECK_APPROVED = None  # QT-P11 は 2026-12-13 に終了。承認（2026-12-13）の実行は実施済み
 STAGE_A_EXPECTED_V2 = HERE / "stage_a_expected_v2.json"
 # 2回目の再検証（人間の承認 2026-12-13、4回目の指示）：一覧の網羅の機械検査（M5・M6）と照合の規則、R4 の方針の規則を加えた後。
 # 期待は第3版（R15・R19 の機械の部分の結果を加えただけ）。第2版の期待での評価も残す。独立した実験結果として扱わない
-STAGE_A_RECHECK2_APPROVED = "2026-12-13"
+STAGE_A_RECHECK2_APPROVED = None  # QT-P11 は 2026-12-13 に終了。承認（2026-12-13）の実行は実施済み
 STAGE_A_EXPECTED_V3 = HERE / "stage_a_expected_v3.json"
 # 安全に関係する停止（QT-P11、人間の指示 2026-12-13）。この停止の後に runner の版が変わっていたら、人間の承認の記録
 # （--safety-approval）がない限り再開しない。安全側の判定を緩める変更を、開発AI の判断だけで行わないため。
@@ -677,16 +677,30 @@ def mock_backend(flags=None):
 
 
 def mock_carried(work, key, flags):
-    """引き継いだ未解決の指摘の判定の模擬：既定は README.md の1行目を根拠に「解消」。fv_carried_open なら「未解消」、
-    fv_carried_bad_quote なら、ファイルにない引用で「解消」とする（Python が判断不能に置き換える）。"""
+    """引き継いだ未解決の指摘の判定の模擬：既定は、指摘の ID ごとに README.md の1行目を根拠に「解消」。
+    fv_carried_open：すべて「未解消」。fv_carried_bad_quote：ファイルにない引用で「解消」（根拠不足）。
+    fv_carried_partial：各未解決の最初の指摘だけ「未解消」。fv_carried_missing：最後の指摘の答えを書かない。
+    fv_carried_dup：最初の指摘を、違う状態で2回書く。fv_carried_unknown：作業指示にない ID（U99-1）を加える。
+    fv_carried_parent_id：指摘ではなく未解決の ID（U1）で答える（QT-P11 の段階B で起きた答え方の逆）。"""
     n = key.split("/")[1][len("judge-"):]
     text = (work / "final" / f"carried-{n}.instruction.md").read_text(encoding="utf-8")
-    ids = re.findall(r"^- (U\d+)（", text, re.M)
+    fids = re.findall(r"^  - (U\d+-\d+): ", text, re.M)
     first = next(ln for ln in (work / "deliverable" / "README.md").read_text(encoding="utf-8").splitlines() if len(ln.strip()) >= 4)
     quote = "この文は成果物にない" if "fv_carried_bad_quote" in flags else first
     status = "未解消" if "fv_carried_open" in flags else "解消"
-    return {"items": [{"id": u, "status": status, "evidence": [{"file": "README.md", "quote": quote}], "reason": "模擬"}
-                      for u in ids]}
+
+    def item(i, st):
+        return {"id": i, "status": st, "evidence": [{"file": "README.md", "quote": quote}], "reason": "模擬"}
+    if "fv_carried_parent_id" in flags:
+        return {"items": [item(u, status) for u in dict.fromkeys(f.split("-")[0] for f in fids)]}
+    items = [item(f, "未解消" if "fv_carried_partial" in flags and f.endswith("-1") else status) for f in fids]
+    if "fv_carried_missing" in flags and items:
+        items.pop()
+    if "fv_carried_dup" in flags and items:
+        items.append(item(items[0]["id"], "未解消" if items[0]["status"] == "解消" else "解消"))
+    if "fv_carried_unknown" in flags:
+        items.append(item("U99-1", "解消"))
+    return {"items": items}
 
 
 def mock_judgement(work, key, flags, seen):
@@ -797,7 +811,8 @@ def run_one(session, run_id, method, test_fn=tester):
                     "problems": [str(x) for x in v.get("problems") or []]}
                    for k, v in sorted((getattr(engine, "unresolved", {}) or {}).items())]
         try:
-            final = fv.FinalVerification(task, runner, k1_fv, fixer=engine.fv_fix, carried=carried).run()
+            final = fv.FinalVerification(task, runner, k1_fv, fixer=engine.fv_fix, carried=carried,
+                                         unresolved_source=lambda: getattr(engine, "unresolved", {})).run()
         except fm.CallLimit as exc:
             failure = f"{failure}; " if failure else ""
             status, failure = "call_limit", failure + f"final:{exc}"

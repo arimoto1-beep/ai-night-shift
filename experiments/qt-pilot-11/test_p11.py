@@ -306,7 +306,7 @@ def test_restart_after_safety_stop_needs_approval():
 
 def test_live_approved_with_date():
     # 段階B は 2026-12-13（5回目の指示）に承認。承認の日付を記録する
-    assert run.LIVE_APPROVED == "2026-12-13"
+    assert run.LIVE_APPROVED is None  # QT-P11 は 2026-12-13 に終了。新しい実機の実行は改めて承認されるまで断る
 
 
 def test_foreign_folder_not_overwritten(tmp_path):
@@ -629,7 +629,7 @@ def test_stage_a_call_cap_includes_retries(tmp_path):
 
 
 def test_stage_b_approval_recorded():
-    assert run.LIVE_APPROVED == "2026-12-13" and run.STAGE_A_APPROVED
+    assert not (run.LIVE_APPROVED or run.STAGE_A_APPROVED or run.STAGE_A_RECHECK_APPROVED or run.STAGE_A_RECHECK2_APPROVED)
 
 
 # ---------------------------------------------------------------- 段階A の後の修正（2026-12-13 の3回目の指示）
@@ -855,10 +855,11 @@ def test_carried_resolved_only_with_verified_evidence(tmp_path):
     """引用を確かめられた根拠付きの「解消」だけで解除する。引用を確かめられない「解消」は判断不能で、解除しない。"""
     rec, _ = _crf(tmp_path / "ok", {"fail_integ_root"})
     assert rec["resolved_by_fv"] == ["N"] and rec["completion"] == "complete"
-    assert rec["final"]["carried"]["U1"]["status"] == "解消" and rec["final"]["carried"]["U1"]["history"][0]["evidence"]
+    h = rec["final"]["carried"]["U1"]["history"][0]
+    assert rec["final"]["carried"]["U1"]["status"] == "解消" and h["findings"]["U1-1"]["evidence"]
     rec, _ = _crf(tmp_path / "bad", {"fail_integ_root", "fv_carried_bad_quote"})
     h = rec["final"]["carried"]["U1"]["history"][0]
-    assert h["status"] == "判断不能" and h["replaced"] == "解消の根拠を確かめられない"
+    assert h["status"] == "判断不能" and h["findings"]["U1-1"]["replaced"] == "解消の根拠を確かめられない"
     assert rec["resolved_by_fv"] == [] and rec["completion"] == "incomplete"
 
 
@@ -878,6 +879,7 @@ def test_spec_supplement_reaches_every_role(tmp_path):
     task = k1.load()
     assert task["request_files"]["request/supplement.md"] == k1.SUPPLEMENT
     assert "S1" in k1.SUPPLEMENT and "どちらも認めます" in k1.SUPPLEMENT
+    assert "S2" in k1.SUPPLEMENT and "ID が文書に現れるだけでは" in k1.SUPPLEMENT and k1.SUPPLEMENT_IDS == ("S1", "S2")
     assert "supplement" not in task["request_files"]["request/requirements.md"]
     assert ("request/supplement.md" in [r for r, _ in fm.base_reads(task)])
     session = run.Session(tmp_path, run.mock_backend())
@@ -887,3 +889,110 @@ def test_spec_supplement_reaches_every_role(tmp_path):
     assert (work / "request" / "supplement.md").read_text(encoding="utf-8") == k1.SUPPLEMENT
     fv_text = "".join(f.read_text(encoding="utf-8") for f in (work / "final").glob("*.instruction.md"))
     assert "/work/request/supplement.md" in fv_text
+
+
+# ---------------------------------------------------------------- 引き継ぎの指摘単位の判定（QT-P11 の終了の指示 2026-12-13）
+
+def _carried_files():
+    return {"README.md": "# 家計簿\nこの行は根拠になる。\n", "kakeibo/cli.py": "def main():\n    return 0\n"}
+
+
+def _ans(i, st="解消", quote="この行は根拠になる。"):
+    return {"id": i, "status": st, "evidence": [{"file": "README.md", "quote": quote}], "reason": "r"}
+
+
+FINDINGS = {"U1": ["U1-1", "U1-2"], "U2": ["U2-1"]}
+
+
+def test_carried_all_findings_resolved_releases_parent():
+    import finalverify as fv
+    out = fv.check_carried({"items": [_ans("U1-1"), _ans("U1-2"), _ans("U2-1")]}, FINDINGS, _carried_files())
+    assert out["parents"]["U1"]["status"] == "解消" and out["parents"]["U2"]["status"] == "解消"
+    assert out["anomalies"] == []
+
+
+def test_carried_partial_keeps_remaining_findings_open():
+    import finalverify as fv
+    out = fv.check_carried({"items": [_ans("U1-1"), _ans("U1-2", "未解消"), _ans("U2-1")]}, FINDINGS, _carried_files())
+    assert out["parents"]["U1"] == {"status": "未解消", "open_findings": ["U1-2"], "blocked": []}
+    assert out["findings"]["U1-1"]["status"] == "解消" and out["parents"]["U2"]["status"] == "解消"
+
+
+def test_carried_missing_duplicate_conflict_and_weak_evidence_do_not_release():
+    import finalverify as fv
+    files = _carried_files()
+    missing = fv.check_carried({"items": [_ans("U1-1"), _ans("U2-1")]}, FINDINGS, files)
+    assert missing["findings"]["U1-2"]["replaced"] == "回答漏れ" and missing["parents"]["U1"]["status"] == "未解消"
+    dup = fv.check_carried({"items": [_ans("U1-1"), _ans("U1-2"), _ans("U1-2"), _ans("U2-1")]}, FINDINGS, files)
+    assert dup["findings"]["U1-2"]["replaced"] == "重複" and dup["parents"]["U1"]["status"] != "解消"
+    conflict = fv.check_carried({"items": [_ans("U1-1"), _ans("U1-2"), _ans("U1-2", "未解消"), _ans("U2-1")]}, FINDINGS, files)
+    assert conflict["findings"]["U1-2"]["replaced"].startswith("矛盾") and conflict["parents"]["U1"]["status"] != "解消"
+    weak = fv.check_carried({"items": [_ans("U1-1"), _ans("U1-2", quote="ファイルにない文"), _ans("U2-1")]}, FINDINGS, files)
+    assert weak["findings"]["U1-2"]["replaced"] == "解消の根拠を確かめられない" and weak["parents"]["U1"]["status"] != "解消"
+    no_ev = fv.check_carried({"items": [_ans("U1-1"), {"id": "U1-2", "status": "解消", "evidence": [], "reason": "r"},
+                                        _ans("U2-1")]}, FINDINGS, files)
+    assert no_ev["parents"]["U1"]["status"] != "解消"
+    bad_state = fv.check_carried({"items": [_ans("U1-1"), _ans("U1-2", "直った"), _ans("U2-1")]}, FINDINGS, files)
+    assert bad_state["findings"]["U1-2"]["replaced"] == "状態が3つのどれでもない" and bad_state["parents"]["U1"]["status"] != "解消"
+    for out in (missing, dup, conflict, weak, no_ev, bad_state):
+        assert out["parents"]["U2"]["status"] == "解消"  # ほかの親は、それぞれの指摘で決まる
+
+
+def test_carried_unknown_ids_block_release():
+    import finalverify as fv
+    files = _carried_files()
+    ok = [_ans("U1-1"), _ans("U1-2"), _ans("U2-1")]
+    known_parent = fv.check_carried({"items": ok + [_ans("U1-3")]}, FINDINGS, files)
+    assert known_parent["parents"]["U1"]["status"] != "解消" and known_parent["parents"]["U2"]["status"] == "解消"
+    parent_only = fv.check_carried({"items": ok + [_ans("U2")]}, FINDINGS, files)
+    assert parent_only["parents"]["U2"]["status"] != "解消" and parent_only["parents"]["U1"]["status"] == "解消"
+    stray = fv.check_carried({"items": ok + [_ans("X-1")]}, FINDINGS, files)
+    assert all(p["status"] != "解消" for p in stray["parents"].values())
+    for bad in (None, {}, {"items": "x"}, {"items": [1]}):
+        out = fv.check_carried(bad, FINDINGS, files)
+        assert all(p["status"] != "解消" for p in out["parents"].values())
+    # 段階B で起きた答え方の逆（親の ID だけで答える）：指摘の答えがないので解除しない
+    parents_only = fv.check_carried({"items": [_ans("U1"), _ans("U2")]}, FINDINGS, files)
+    assert all(p["status"] != "解消" for p in parents_only["parents"].values())
+
+
+def test_carried_instruction_lists_finding_ids_and_mock_flags(tmp_path):
+    """作業指示は指摘の ID を Python が付けて並べる。模擬の不正な答え・一部の解消では、未解決を解除しない。"""
+    rec, _ = _crf(tmp_path / "ok", {"fail_integ_root"})
+    text = (tmp_path / "ok" / "K1-CRF" / "work" / "final" / "carried-1.instruction.md").read_text(encoding="utf-8")
+    assert "  - U1-1: " in text and "指摘の ID（U1-1" in text
+    assert rec["completion"] == "complete" and rec["resolved_by_fv"] == ["N"]
+    for flag in ("fv_carried_partial", "fv_carried_missing", "fv_carried_dup", "fv_carried_unknown", "fv_carried_parent_id",
+                 "fv_carried_bad_quote", "fv_carried_open"):
+        rec, _ = _crf(tmp_path / flag, {"fail_integ_root", flag})
+        assert rec["resolved_by_fv"] == [] and rec["completion"] == "incomplete", flag
+        assert rec["final"]["carried"]["U1"]["status"] != "解消", flag
+
+
+class _Src:
+    def __init__(self):
+        self.data = {}
+
+    def __call__(self):
+        return self.data
+
+
+def test_carried_refresh_adds_new_unresolved_and_new_findings():
+    """差し戻しの中で新しく生じた未解決は、次の回の判定に親として加える。引き継いだノードの新しい指摘も加え、
+    解消済みの親に新しい指摘が出たら未解決に戻す。"""
+    import finalverify as fv
+    src = _Src()
+    obj = fv.FinalVerification.__new__(fv.FinalVerification)
+    obj.unresolved_source = src
+    obj.carried = {"U1": {"node": "N", "requirement_ids": ["R1"], "files": [], "problems": ["p1"]}}
+    obj.record = {"carried": {"U1": fv.FinalVerification._new_carried(obj.carried["U1"])}}
+    src.data = {"N": {"requirement_ids": ["R1"], "problems": ["p1"]}, "N.C1": {"requirement_ids": ["R15"], "problems": ["q1"]}}
+    obj._refresh_carried(2)
+    rec = obj.record["carried"]
+    assert rec["U2"]["node"] == "N.C1" and rec["U2"]["added_round"] == 2 and [f["text"] for f in rec["U2"]["findings"]] == ["q1"]
+    assert [f["text"] for f in rec["U1"]["findings"]] == ["p1"]
+    rec["U1"]["status"] = "解消"
+    src.data["N"]["problems"] = ["p1", "p2"]
+    obj._refresh_carried(3)
+    assert rec["U1"]["status"] == "未解消" and rec["U1"]["reopened_round"] == 3
+    assert [f["text"] for f in rec["U1"]["findings"]] == ["p1", "p2"]

@@ -2,7 +2,7 @@
 
 QT-P11 の runner（[experiments/qt-pilot-11](../qt-pilot-11/README.md)）を写し、人間が 2026-12-13 に承認した段階0 の実装を加えたもの。QT-P11 のコードと結果フォルダは変えていない（R15 第2版の再評価は、結果フォルダの `reeval/` に別のファイルとして加えた）。
 
-- **段階A（`stage-a12`。事前確認を含めて起動40回・1 USD）は人間が承認した（2026-12-13、`STAGE_A12_APPROVED`）。段階B（`live`）は未承認で、runner が断る（`LIVE_APPROVED = None`）。**
+- **段階A（`stage-a12`。事前確認を含めて起動40回・1 USD）は人間が承認し（2026-12-13）、実施した（[結果](../../docs/research/QUICK_THINKING_PILOT_12_STAGE_A_RESULTS.md)）。やり直しは runner が断る（`STAGE_A12_APPROVED = None`）。段階B（`live`）は未承認で、runner が断る（`LIVE_APPROVED = None`）。**
 - 計画は [QT-P12 計画案](../../docs/research/QUICK_THINKING_PILOT_12_PLAN_DRAFT.md)。
 
 ## 新方式 CRFP（段階0、2026-12-13）

@@ -447,7 +447,7 @@ def test_stage_a12_dry_run_repairs_only_normal_and_hides_answers(tmp_path):
 
 
 def test_stage_b_is_refused():
-    assert run.LIVE_APPROVED is None  # 段階B は未承認（段階A は 2026-12-13 に承認）
+    assert run.LIVE_APPROVED is None and run.STAGE_A12_APPROVED is None  # 段階A は実施済み。段階B は未承認
     assert run.STAGE_A12_CALLS + 3 == 40 and run.STAGE_A12_USD == 1.0
 
 

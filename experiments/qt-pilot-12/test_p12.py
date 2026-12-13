@@ -548,7 +548,8 @@ def test_stage_a12_rerun_caps_and_worst_case():
     # 最悪の場合：正常2件は1件あたり STAGE_A12_PLAN_CALLS（8回）、欠陥入りは機械検査を通る4件が2回ずつ、B1・B2 は0回
     worst = 3 + 2 * run.STAGE_A12_PLAN_CALLS + 4 * 2
     assert worst == run.STAGE_A12_RERUN_WORST == 27 <= run.STAGE_A12_TOTAL_CALLS - run.STAGE_A12_USED["calls"]
-    assert run.STAGE_A12_APPROVED is None  # 上限の変更で、実験の開始の承認ではない
+    # 上限の変更だけでは段階B を承認しない（再実験の承認は 2026-12-13、5回目。段階B は未承認）
+    assert run.LIVE_APPROVED is None
 
 
 def test_stage_a12_rerun_worst_case_fits_in_cap(tmp_path):
@@ -572,7 +573,7 @@ def test_stage_a12_rerun_stops_at_remaining_cumulative_cap(tmp_path, monkeypatch
 
 
 def test_stage_b_is_refused():
-    assert run.LIVE_APPROVED is None and run.STAGE_A12_APPROVED is None  # 段階A は実施済み。段階B は未承認
+    assert run.LIVE_APPROVED is None  # 段階B は未承認（段階A の再実験の承認とは別）
     assert run.STAGE_A12_CALLS + 3 == 40 and run.STAGE_A12_USD == 1.0
 
 

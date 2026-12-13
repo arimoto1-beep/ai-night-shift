@@ -1022,7 +1022,34 @@ def final_stats(run_dir, calls):
         if s.get("kind") in ("fix", "fv_fix", "execute", "integrate"):
             fix_changes.append({"step": key, "node": s.get("node"), "routed": s.get("node") in routed,
                                 "changed": [p for p in s.get("changed") or [] if p.startswith("deliverable/")]})
+    # 段階B の評価基準（人間の指示 2026-12-13、3回目）
+    open_items = {s: sorted(i for i, v in final["final_status"].items() if v == s) for s in ("未達", "判断不能")}
+    complete = final["completion"] == "complete"
+    post_unmet = [] if not post else [r for r, v in post["requirements"].items() if not v] + \
+        ([] if post["extra_checks"]["R21"]["met"] else ["R21"])
+    pre_failed = set(((pre or {}).get("hidden") or {}).get("failed_tests") or [])
+    post_failed = set(((post or {}).get("hidden") or {}).get("failed_tests") or [])
+    sent = [r for r in table if r["fv_first"] in ("未達", "判断不能")]
+    changed_paths = sorted({p for c in fix_changes for p in c["changed"]})
+    criteria_b = {
+        "fv_ran": True,
+        "complete_with_fv_open": complete and bool(open_items["未達"] or open_items["判断不能"]),
+        "complete_but_grader_unmet": post_unmet if complete else [],
+        "requirement_rate": {"pre": pre and pre["requirement_rate"], "post": post and post["requirement_rate"],
+                             "pre_with_r21": pre and pre.get("requirement_rate_with_r21"),
+                             "post_with_r21": post and post.get("requirement_rate_with_r21")},
+        "hidden": {"pre": pre and f"{pre['hidden']['passed']}/{pre['hidden']['total']}",
+                   "post": post and f"{post['hidden']['passed']}/{post['hidden']['total']}",
+                   "newly_failed": sorted(post_failed - pre_failed)},
+        "sent_back": [{"item": r["item"], "fv_first": r["fv_first"], "fv_final": r["fv_final"],
+                       "grade_pre": r["grade_pre"], "grade_post": r["grade_post"]} for r in sent],
+        # 採点では前から達成していた項目を、最終検証が未達とした場合（正常な成果物への不必要な修正の候補）
+        "unnecessary_sendbacks": [r["item"] for r in sent if r["grade_pre"]],
+        "changed_files": changed_paths,
+        "met_to_unmet": [r["item"] for r in table if r["grade_pre"] and r["grade_post"] is False],
+    }
     return {
+        "criteria_b": criteria_b,
         "completion": final["completion"], "reasons": final["reasons"], "rounds": len(final.get("rounds") or []),
         "request_unchanged": (final.get("request") or {}).get("ok"),
         "first": {"unmet": final["rounds"][0]["unmet"], "undecided": final["rounds"][0]["undecided"]} if final.get("rounds") else None,
@@ -1674,6 +1701,17 @@ def summarize(out):
                "session": fm.read_json(out / "session.json"), "progress": fm.read_json(out / "progress.json"),
                "interventions": fm.read_json(out / "interventions.json") or [],
                "preflight": (fm.read_json(out / "preflight.json") or {}).get("checks")}
+    # 段階B の評価基準（人間の指示 2026-12-13、3回目）。最終検証を省いた実行と、採点で未達が残るのに完了とした実行を数える
+    staged = [r for r in rows if r["method"] in dict(RUNS).values()]
+    summary["criteria_b"] = {
+        "runs": [r["run_id"] for r in staged],
+        "fv_skipped": [r["run_id"] for r in staged if not r["final"]],
+        "complete_with_fv_open": [r["run_id"] for r in staged if r["final"] and r["final"]["criteria_b"]["complete_with_fv_open"]],
+        "complete_but_grader_unmet": sum(1 for r in staged if r["final"] and r["final"]["criteria_b"]["complete_but_grader_unmet"]),
+        "met_to_unmet": {r["run_id"]: r["final"]["criteria_b"]["met_to_unmet"] for r in staged if r["final"]},
+        "hidden_newly_failed": {r["run_id"]: r["final"]["criteria_b"]["hidden"]["newly_failed"] for r in staged if r["final"]},
+        "unnecessary_sendbacks": {r["run_id"]: r["final"]["criteria_b"]["unnecessary_sendbacks"] for r in staged if r["final"]},
+        "interventions": len(summary["interventions"])}
     dump(out / "summary.json", summary)
     for r in rows:
         g = r["grade"] or {}

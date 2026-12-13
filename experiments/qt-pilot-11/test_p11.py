@@ -669,3 +669,15 @@ def test_stage_a_recheck_dry_shares_session(tmp_path):
     assert s1["totals"]["ai"].get("either") == 3 and not s1["totals"]["r21"].get("either")
     assert fm.read_json(out / "session.json")["calls"] == 56  # 段階A と同じ記録で数える
     assert fm.read_json(out / "stage_a_summary.json")["cli_calls"] == 28  # 段階A の集計は変わらない
+
+
+def test_stage_b_criteria_in_summary(tmp_path):
+    """段階B の評価基準（人間の指示 2026-12-13、3回目）を集計に載せる。"""
+    out = run.execute("dry", tmp_path / "b", ["fv_unmet_once"])
+    s = run.summarize(out)
+    c = s["criteria_b"]
+    assert c["runs"] == ["K1-AF", "K1-CRF"] and c["fv_skipped"] == [] and c["complete_with_fv_open"] == []
+    for r in s["runs"]:
+        fb = r["final"]["criteria_b"]
+        assert fb["fv_ran"] and fb["requirement_rate"]["pre"] is not None and fb["hidden"]["pre"]
+        assert [x["item"] for x in fb["sent_back"]] == ["R19"] and fb["sent_back"][0]["fv_final"] == "達成"

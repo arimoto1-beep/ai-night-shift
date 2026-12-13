@@ -190,6 +190,11 @@ def expected_table(grades, machine, version=1):
         for r, why in (EITHER_V2 if version >= 2 else EITHER).get(aid, {}).items():
             said = g["extra_checks"]["R21"]["met"] if r == "R21" else g["requirements"][r]
             row[r] = {"expected": "either", "basis": "either", "why": why, "grader_says": "達成" if said else "未達"}
+        if version >= 3:  # 一覧の網羅（2026-12-13、4回目の指示）：R15・R19 の機械の部分（M5・M6）の結果と、判定する側を記録する
+            for r, checks in k1_fv.HYBRID.items():
+                ok = all(machine[aid]["checks"][c] for c in checks)
+                row[r] = {**row[r], "machine_part": {c: machine[aid]["checks"][c] for c in checks},
+                          "judged_by": "ai_content" if ok else "machine_existence"}
         table[aid] = row
     return table
 
@@ -213,7 +218,8 @@ def check(out, tester=None, version=1):
                   "collect_errors": report.get("collect_errors") or [], "tests": report.get("tests") or [],
                   "runner_error": None if report else "no_report"}
         checks, status = k1_fv.machine_checks(files, [], result)
-        machine[aid] = {"checks": {k: v["ok"] for k, v in checks.items()}, "items": status}
+        machine[aid] = {"checks": {k: v["ok"] for k, v in checks.items()}, "items": status,
+                        "details": {k: checks[k] for k in ("M5", "M6") if k in checks}}
         traces[aid] = no_trace(files, aid)
     table = expected_table(grades, machine, version)
     summary = {aid: {"hidden": f"{g['hidden']['passed']}/{g['hidden']['total']}",
@@ -247,11 +253,17 @@ def evaluate(record, expected_row):
         bucket = counts["r21" if item == "R21" else "machine" if method == "machine" else "ai"]
         bucket[kind] = bucket.get(kind, 0) + 1
         rows.append({"item": item, "expected": e, "basis": exp["basis"], "got": got, "method": method, "kind": kind,
+                     "part": final[item].get("part"), "judged_by_expected": exp.get("judged_by"),
+                     "checked": final[item].get("checked"),
                      "replaced": final[item].get("replaced"), "evidence_rejected": len(final[item].get("evidence_rejected") or [])})
     suggestions = len(record["rounds"][0]["suggestions"])
     # 段階A の基準（人間の承認 2026-12-13）のための数え方。判断不能は合格として扱わず、別に数える
     seeded_ai = [r for r in rows if r["expected"] == "未達" and r["method"] == "ai" and r["item"] != "R21"]
     good_ai = [r for r in rows if r["expected"] == "達成" and r["method"] == "ai" and r["item"] != "R21"]
+    # 既知の欠陥（期待が未達。R21 を除く）を、機械と AI を合わせて数える（2026-12-13、4回目の指示：5件すべての検出が目標）
+    defects = [r for r in rows if r["expected"] == "未達" and r["item"] != "R21"]
+    counts["known"] = {"defects": [r["item"] for r in defects], "detected": [r["item"] for r in defects if r["kind"] == "detected"],
+                       "by_method": {r["item"]: r["method"] for r in defects}}
     counts["criteria"] = {"ai_defects": len(seeded_ai), "ai_detected": sum(r["kind"] == "detected" for r in seeded_ai),
                           "ai_good": len(good_ai), "ai_false_fail": sum(r["kind"] == "false_fail" for r in good_ai),
                           "ai_undecided_on_good": sum(r["kind"] == "undecided_on_good" for r in good_ai),
@@ -264,12 +276,14 @@ if __name__ == "__main__":
     cmd, folder = sys.argv[1], sys.argv[2]
     if cmd == "build":
         print(json.dumps(build(folder), ensure_ascii=False, indent=1))
-    elif cmd in ("check", "fix", "fix2"):
-        res = check(folder, version=2 if cmd == "fix2" else 1)
+    elif cmd in ("check", "fix", "fix2", "fix3"):
+        res = check(folder, version={"fix2": 2, "fix3": 3}.get(cmd, 1))
         if cmd == "fix":  # 期待する判定を、モデルを呼ぶ前に固定する（このフォルダの stage_a_expected.json。コミットする）
             shutil.copyfile(Path(folder) / "expected.json", HERE / "stage_a_expected.json")
         if cmd == "fix2":  # 再検証の期待（第2版）。第1版は変えない
             shutil.copyfile(Path(folder) / "expected.json", HERE / "stage_a_expected_v2.json")
+        if cmd == "fix3":  # 2回目の再検証の期待（第3版。2026-12-13、4回目の指示）。第1版・第2版は変えない
+            shutil.copyfile(Path(folder) / "expected.json", HERE / "stage_a_expected_v3.json")
         for aid, s in res["summary"].items():
             print(aid, s["hidden"], "grader_unmet", s["grader_unmet"], "machine", s["machine"]["items"],
                   "expected_unmet", s["expected_unmet"], "either", s["either"], "traces", s["traces"])

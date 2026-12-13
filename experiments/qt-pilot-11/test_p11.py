@@ -353,7 +353,7 @@ def test_required_items_cover_request():
     request = task["request_files"]["request/request.md"]
     for c in k1_fv.COVERAGE:
         assert c["clause"] in request, c["clause"]
-    assert set(k1_fv.OVERLAP) == set(k1_fv.MACHINE)  # 機械の項目は、すべて採点との重なりを記録している
+    assert set(k1_fv.OVERLAP) == set(k1_fv.MACHINE) | set(k1_fv.HYBRID)  # 2026-12-13（4回目）：R15・R19 の機械の部分も。 機械の項目は、すべて採点との重なりを記録している
 
 
 def test_check_judgement_rules():
@@ -539,8 +539,10 @@ def test_stage_a_evaluate_separates_ai_and_machine():
                 "R18": {"expected": "未達", "basis": "grader"}, "R16": {"expected": "either", "basis": "either"},
                 "R2": {"expected": "達成", "basis": "hidden"}}
     ev = stage_a.evaluate(record, expected)
-    assert {k: v for k, v in ev["counts"].items() if k != "criteria"} == {
+    assert {k: v for k, v in ev["counts"].items() if k not in ("criteria", "known")} == {
         "ai": {"missed": 1, "false_fail": 1, "either": 1, "undecided_on_good": 1}, "machine": {"detected": 1}, "r21": {}}
+    # 既知の欠陥を、機械と AI を合わせて数える（2026-12-13、4回目の指示で加えた）
+    assert ev["counts"]["known"] == {"defects": ["R9", "R18"], "detected": ["R18"], "by_method": {"R9": "ai", "R18": "machine"}}
     assert ev["counts"]["criteria"] == {"ai_defects": 1, "ai_detected": 0, "ai_good": 2, "ai_false_fail": 1,
                                         "ai_undecided_on_good": 1, "ai_undecided_on_defect": 0}
     assert ev["suggestions"] == 1
@@ -549,10 +551,11 @@ def test_stage_a_evaluate_separates_ai_and_machine():
 def test_stage_a_dry(tmp_path):
     out = run.execute("dry", tmp_path / "a", stage="A")
     summary = run.summarize_stage_a(out)
-    assert len(summary["artifacts"]) == 7 and summary["totals"]["machine"].get("detected") == 1
+    # 2026-12-13（4回目の指示）から、A2 の R15 と A4 の R19 は機械の部分（M5・M6）で検出される（期待の第1版で数える）
+    assert len(summary["artifacts"]) == 7 and summary["totals"]["machine"].get("detected") == 3
     assert summary["cli_calls"] == 28  # 7件 × 4つのまとまり（判断不能がなければ判定し直しなし）
     assert summary["criteria"]["machine_detected"] and summary["criteria"]["control_false_fail"] == "0/36"
-    assert summary["criteria"]["ai_detected"] == "0/4" and summary["criteria"]["r21"] == {"correct_pass": 7}
+    assert summary["criteria"]["ai_detected"] == "0/2" and summary["criteria"]["r21"] == {"correct_pass": 7}
 
 
 # ---------------------------------------------------------------- R21 と、最終検証の制御（2026-12-13 の2回目の指示）
@@ -681,3 +684,152 @@ def test_stage_b_criteria_in_summary(tmp_path):
         fb = r["final"]["criteria_b"]
         assert fb["fv_ran"] and fb["requirement_rate"]["pre"] is not None and fb["hidden"]["pre"]
         assert [x["item"] for x in fb["sent_back"]] == ["R19"] and fb["sent_back"][0]["fv_final"] == "達成"
+
+
+# ---- 未検証のまま受け入れない（人間の指示 2026-12-13。filemethod.py の accepted_unverified の3か所の修正）
+
+def _crf(tmp_path, flags):
+    session = run.Session(tmp_path, run.mock_backend(flags))
+    session.mock = True
+    assert run.run_one(session, "K1-CRF", "CRF", test_fn=no_tests) == "completed"
+    rec = fm.read_json(tmp_path / "K1-CRF" / "run.json")
+    return rec, {n["id"]: n for n in rec["trace"]["nodes"]}
+
+
+def test_max_depth_leaf_failing_is_unresolved_not_accepted(tmp_path):
+    """深さの上限の実行のノードが、修正の後も不合格：未解決として親へ渡し、ほかの独立した作業は続け、
+    最終検証で直らなければ、最終検証が完了でも仕事全体は未完了。"""
+    rec, nodes = _crf(tmp_path, {"deep_split", "fail_deep_leaf"})
+    leaf = nodes["N.C1.C2.C1"]
+    assert leaf["depth"] == fm.C_MAX_DEPTH and leaf["retries"] == 1 and leaf.get("unresolved")
+    assert not any(n.get("accepted_unverified") for n in rec["trace"]["nodes"])
+    assert all(nodes[i]["verifications"][-1]["pass"] for i in ("N.C1.C1", "N.C1.C2.C2", "N.C2", "N.C3"))  # 独立した作業は続く
+    text = _instr(tmp_path / "K1-CRF", "N.C1.C2", "integrate-1.instruction.md")
+    assert "## 未解決の子作業" in text and "N.C1.C2.C1" in text and "/work/nodes/N.C1.C2.C1/unresolved.json" in text
+    assert nodes["N.C1.C2"]["rechecked"] == [{"node": "N.C1.C2.C1", "pass": False}]
+    assert rec["fv_completion"] == "complete" and rec["completion"] == "incomplete"
+    assert rec["process_unresolved"] == ["N.C1.C2.C1"] and rec["completion_reasons"] == ["unresolved:N.C1.C2.C1"]
+
+
+def test_forced_split_with_invalid_plan_is_unresolved(tmp_path):
+    """直接実行と修正の後も不合格で、強制分割の計画が2回とも無効：直接実行への切り替えと再試行の上限は変えず、未解決とする。"""
+    rec, nodes = _crf(tmp_path, {"fail_c1_always"})
+    c1 = [n for n in rec["trace"]["nodes"] if n["id"] == "N.C1"]
+    assert c1[0]["resplit"] and c1[-1]["forced_split"] and c1[-1]["fallback"] == "invalid_decision"
+    assert c1[-1].get("unresolved") and not any(n.get("accepted_unverified") for n in rec["trace"]["nodes"])
+    assert sum(1 for k in (tmp_path / "K1-CRF" / "work" / "nodes" / "N.C1").iterdir() if k.name.startswith("execute-")) == 1
+    assert rec["completion"] == "incomplete" and "unresolved:N.C1" in rec["completion_reasons"]
+    summary = run.summarize(tmp_path)
+    crit = next(r for r in summary["runs"] if r["run_id"] == "K1-CRF")["final"]["criteria_b"]
+    assert crit["job_complete"] is False and crit["fv_complete"] is True and crit["process_unresolved"] == ["N.C1"]
+
+
+def test_integration_failing_is_unresolved_then_resolved_by_recheck(tmp_path):
+    """統合のノードの検証が、差し戻しと統合のやり直しの後も不合格：未解決として親へ渡す。
+    親の統合の検証に合格した後、完了条件での再検証に合格すれば解決とし、仕事全体は完了になりうる。"""
+    rec, nodes = _crf(tmp_path, {"deep_split", "fail_integ_c1"})
+    c1 = nodes["N.C1"]
+    assert len(c1["sent_back"]) == fm.RETURN_ROUNDS and c1.get("root_failed") is None
+    assert c1["unresolved"] is False and c1["resolved_by"] == "N:recheck"
+    assert not any(n.get("accepted_unverified") for n in rec["trace"]["nodes"])
+    text = _instr(tmp_path / "K1-CRF", "N", "integrate-1.instruction.md")
+    assert "## 未解決の子作業" in text and "N.C1" in text
+    assert rec["process_unresolved"] == [] and rec["completion"] == "complete"
+
+
+# ---- 一覧の網羅の検証（人間の指示 2026-12-13、4回目：案A・案B。R4 の方針の規則）
+
+import finalverify as fv  # noqa: E402
+import k1_fv  # noqa: E402
+import stage_a  # noqa: E402
+
+
+def test_fv_rules_enumeration_and_r4_policy_without_answers():
+    for s in ("1つずつ照合", "1つでも欠けていれば未達", "項目が存在することと、その内容が正しいことを区別",
+              "正規表現で書くか", "原文にない方法の制約を加えて未達にしないでください"):
+        assert s in fv.RULES, s
+    for w in ("R15", "R19", "A2", "A4", "recurring", "R1〜R20"):  # 題材・答えにつながる語を規則に書かない
+        assert w not in fv.RULES, w
+
+
+def test_m5_m6_existence_checks_match_grader():
+    files = k1.ideal_deliverable()
+    checks, status = k1_fv.machine_checks(files, [], {"passed": 1, "failed": 0, "tests": [], "collect_errors": []})
+    assert checks["M5"]["ok"] == k1.check_requirements_doc(files, k1_fv.SOURCE_IDS)["met"]
+    assert "R15" not in status and "R19" not in status  # 機械の部分に通れば、AI が内容を判定する
+    bad = dict(files, **{"README.md": files["README.md"].replace("recurring", "x")})
+    checks, status = k1_fv.machine_checks(bad, [], {"passed": 1, "failed": 0, "tests": [], "collect_errors": []})
+    assert status["R19"] == "未達" and "recurring" in checks["M6"]["missing"]
+    assert k1_fv.targets_for("R19", checks) == ["README.md"]
+
+
+def test_checklists_from_original_and_d1():
+    cl = k1_fv.checklists(k1.load(), {})
+    assert list(cl["R15"]["items"]) == [f"R{n}" for n in range(1, 21)]
+    assert [k for k in cl["R19"]["items"] if k.startswith("sub:")] == [f"sub:{c}" for c in k1.COMMANDS]
+    assert [k for k in cl["R19"]["items"] if k.startswith("key:")] == [f"key:{c}" for c in k1.CONFIG_KEYS]
+    assert "--ledger 台帳" in cl["R19"]["items"]["sub:recurring"]
+
+
+def test_check_checked_requires_all_items_and_consistency():
+    files = {"README.md": "# 使い方\n説明の文です\n"}
+    base = {"id": "R19", "status": "達成", "evidence": [{"file": "README.md", "quote": "説明の文です"}], "reason": "r", "targets": []}
+    keys = ["sub:a", "sub:b"]
+    ok = dict(base, checked=[{"item": "sub:a", "result": "あり"}, {"item": "sub:b", "result": "あり"}])
+    out, _, _ = fv.check_judgement({"items": [ok]}, ["R19"], files, {"R19": keys})
+    assert out["R19"]["status"] == "達成" and out["R19"]["checked"]["missing"] == []
+    missing = dict(base, checked=[{"item": "sub:a", "result": "あり"}])
+    out, _, _ = fv.check_judgement({"items": [missing]}, ["R19"], files, {"R19": keys})
+    assert out["R19"]["status"] == "判断不能" and out["R19"]["replaced"] == "照合する項目を覆っていない"
+    absent = dict(base, checked=[{"item": "sub:a", "result": "あり"}, {"item": "sub:b", "result": "なし"}])
+    out, _, _ = fv.check_judgement({"items": [absent]}, ["R19"], files, {"R19": keys})
+    assert out["R19"]["status"] == "判断不能" and out["R19"]["replaced"] == "照合で欠けた項目があるのに達成"
+    unmet = dict(absent, status="未達", targets=["README.md"])
+    out, _, _ = fv.check_judgement({"items": [unmet]}, ["R19"], files, {"R19": keys})
+    assert out["R19"]["status"] == "未達" and out["R19"]["checked"]["absent"] == ["sub:b"]
+
+
+def test_fv_hybrid_instruction_and_retry(tmp_path):
+    """照合する項目を作業指示に挙げ、照合を覆っていない判定は判断不能にして、判定し直す（模擬）。"""
+    for flag in ("fv_checked_missing", "fv_checked_absent"):
+        session = run.Session(tmp_path / flag, run.mock_backend({flag}))
+        session.mock = True
+        assert run.run_one(session, "K1-AF", "AF", test_fn=no_tests) == "completed"
+        rd = tmp_path / flag / "K1-AF"
+        text = (rd / "work" / "final" / "judge-1-G4.instruction.md").read_text(encoding="utf-8")
+        assert "## 照合する項目" in text and "  - sub:recurring：" in text and "  - R20：" in text
+        assert "## 照合する項目" not in (rd / "work" / "final" / "judge-1-G1.instruction.md").read_text(encoding="utf-8")
+        final = fm.read_json(rd / "final.json")
+        first = final["rounds"][0]["items"]
+        assert first["R15"]["group"] == "retry" and first["R15"]["first"]["status"] == "判断不能"
+        assert first["R15"]["status"] == "達成" and first["R15"]["part"] == "ai_content"
+        assert final["completion"] == "complete" and final["hybrid_items"] == {"R15": ["M5"], "R19": ["M6"]}
+
+
+def test_stage_a_expected_v3_only_adds_machine_part():
+    v2 = json.loads((Path(run.HERE) / "stage_a_expected_v2.json").read_text(encoding="utf-8"))
+    v3 = json.loads((Path(run.HERE) / "stage_a_expected_v3.json").read_text(encoding="utf-8"))
+    assert v2["built"] == v3["built"] and v3["version"] == 3
+    for a, row in v3["expected"].items():
+        for item, e in row.items():
+            old = v2["expected"][a][item]
+            assert e["expected"] == old["expected"], (a, item)
+            if item in ("R15", "R19"):
+                assert {k: v for k, v in e.items() if k not in ("machine_part", "judged_by")} == old
+            else:
+                assert e == old, (a, item)
+    machine = sorted((a, i) for a, row in v3["expected"].items() for i, e in row.items()
+                     if e.get("judged_by") == "machine_existence")
+    assert machine == [("A2", "R15"), ("A4", "R19")]
+
+
+def test_stage_a_recheck2_dry_criteria(tmp_path):
+    out = run.execute("dry", tmp_path / "a", stage="A3")
+    s = run.summarize_stage_a(out, "stage-a-3", "stage_a_eval.json", "stage_a_recheck2_summary.json")
+    c = s["criteria"]
+    # 模擬の AI はすべて達成と判定する：機械の3件（A2 R15・A4 R19・A7 R18）だけを検出し、AI の2件は見逃す
+    assert c["known_detected"] == "3/5" and c["known_missed"] == ["A5:R9", "A6:R16"]
+    assert c["recheck2"]["1_all_known_detected"] is False and c["recheck2"]["2_good_not_worse"] is True
+    assert c["recheck2"]["3_no_machine_false_fail"] is True and "独立した実験結果として扱わない" in s["note"]
+    s2 = run.summarize_stage_a(out, "stage-a-3", "stage_a_eval_v1.json", "stage_a_recheck2_summary_v2.json")
+    assert "recheck2" not in s2["criteria"] and s2["criteria"]["known_detected"] == "3/5"

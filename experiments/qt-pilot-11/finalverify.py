@@ -21,6 +21,7 @@ import shutil
 import filemethod as fm
 
 STATUSES = ("達成", "未達", "判断不能")
+AI_METHODS = ("ai", "hybrid")  # hybrid：機械検査（存在・網羅）に通ったときに、AI が内容を判定する（2026-12-13、4回目の指示）
 FV_ROUNDS = 3            # 最初の最終検証と、修正の後の最終検証2回まで（計画 §2.7）
 FV_TURNS = 40            # 判定の1回の起動の最大ターン数（成果物の全体を読むため、工程の 20 より多くした）
 FV_CALL_RESERVE = 40     # 最終検証のために、工程の起動の上限とは別に取っておく起動の回数
@@ -37,6 +38,9 @@ RULES = """# 最終検証の担当の規則
 - 成果物が自分の範囲や対象を宣言していても、原文の要求は減りません。成果物の自己申告だけを根拠に、要望を達成や対象外と判定しないでください。
 - 1つの成果物の責任範囲と、仕事全体の要求の範囲を区別してください。原文がある成果物に求めていることは、その成果物で確かめてください。要望が他の成果物で実現されている可能性があるときは、そちらも読んで確かめてください。
 - 達成とするのは、要望の実現を示す具体的な根拠（該当する記述やコード）を成果物の中で確かめたときだけです。
+- 要望が一覧の網羅（「すべての〜」「〜との対応」など）を求めている場合は、原文と原文が引く資料から期待する項目を数え、成果物と1つずつ照合してください。1つでも欠けていれば未達です。作業指示に「照合する項目」がある場合は、そのすべてを checked に書いてください。
+- 項目が存在することと、その内容が正しいことを区別してください。runner の機械検査が項目の存在を確かめた要望では、内容（説明や対応が正しいか）を判定してください。
+- 原文が実現の方法を指定していない点は、原文が禁止しておらず、要望の求める動作を満たしていれば、どの実現方法でも達成です（例: 設定の規則を、決まった文字列で書くか、正規表現で書くか）。原文にない方法の制約を加えて未達にしないでください。
 - 原文に書かれていないことを、要望として加えないでください。より良くするための提案は suggestions に書いてください。suggestions は合否に使いません。
 - コードは実行できません。成果物のファイルを読んで判定してください。runner が実行した機械検査と試験の結果のファイルは、参考にしてかまいません。
 - 作業指示に挙げた要望だけを判定してください。
@@ -69,9 +73,32 @@ def clean_path(path):
     return p
 
 
-def check_judgement(value, ids, files):
+CHECKED_RESULTS = ("あり", "なし")
+
+
+def check_checked(it, keys):
+    """照合する項目（keys）の照合の結果を検査する。返り値：(照合の記録, 置き換えの理由または None)。
+    すべてのキーをちょうど1回ずつ照合しているか。達成なのに「なし」の項目がないか（2026-12-13、4回目の指示：案B）。"""
+    raw = it.get("checked") if isinstance(it.get("checked"), list) else []
+    seen = {}
+    for c in raw:
+        if isinstance(c, dict) and isinstance(c.get("item"), str):
+            seen.setdefault(c["item"].strip(), []).append(c)
+    rows = {k: (seen[k][0].get("result") if len(seen.get(k) or []) == 1 else None) for k in keys}
+    missing = [k for k, v in rows.items() if v not in CHECKED_RESULTS]
+    absent = [k for k, v in rows.items() if v == "なし"]
+    record = {"keys": len(keys), "missing": missing, "absent": absent}
+    if missing:
+        return record, "照合する項目を覆っていない"
+    if it.get("status") == "達成" and absent:
+        return record, "照合で欠けた項目があるのに達成"
+    return record, None
+
+
+def check_judgement(value, ids, files, checklists=None):
     """AI の判定の形式と根拠を検査する。返り値：(要望 → 検査後の判定, 改善提案, 形式の問題の一覧)。
-    files は成果物（deliverable からの相対パス → 内容）。"""
+    files は成果物（deliverable からの相対パス → 内容）。checklists は要望 → 照合する項目のキーの一覧。"""
+    checklists = checklists or {}
     norm = {}
     problems = []
     out = {}
@@ -118,6 +145,9 @@ def check_judgement(value, ids, files):
                     bad.append({"file": f, "quote": quote[:200], "why": "引用がファイルにない"})
         entry = {"status": status, "ai_status": status, "evidence": evidence, "evidence_rejected": bad, "reason": reason,
                  "targets": targets, "needed": needed, "replaced": None}
+        checked_problem = None
+        if rid in checklists:
+            entry["checked"], checked_problem = check_checked(it, checklists[rid])
         if status not in STATUSES:
             entry.update(status="判断不能", replaced="状態が3つのどれでもない")
         elif bad:
@@ -126,6 +156,8 @@ def check_judgement(value, ids, files):
             entry.update(status="判断不能", replaced="達成の根拠がない")
         elif status == "未達" and (not reason or not targets):
             entry.update(status="判断不能", replaced="未達の理由か対象のファイルがない")
+        elif checked_problem:
+            entry.update(status="判断不能", replaced=checked_problem)
         out[rid] = entry
     suggestions = []
     for s in value.get("suggestions") or [] if isinstance(value, dict) and isinstance(value.get("suggestions"), list) else []:
@@ -141,8 +173,12 @@ class FinalVerification:
         self.task, self.r, self.spec, self.fixer, self.rounds, self.label = task, runner, spec, fixer, rounds, label
         self.items = spec.items(task)
         self.by_id = {i["id"]: i for i in self.items}
+        # 一覧の網羅を求める要望の、照合する項目（題材が宣言する。2026-12-13、4回目の指示）
+        self.checklists = spec.checklists(task, {}) if hasattr(spec, "checklists") else {}
         self.record = {"rounds": [], "items": [i["id"] for i in self.items],
                        "machine_items": {i["id"]: i["checks"] for i in self.items if i["method"] == "machine"},
+                       "hybrid_items": {i["id"]: i["checks"] for i in self.items if i["method"] == "hybrid"},
+                       "checklists": {k: list(v["items"]) for k, v in self.checklists.items()},
                        "groups": {g: list(rs) for g, rs in spec.GROUPS.items()}, "keys": []}
 
     # ---- 開始
@@ -176,6 +212,17 @@ class FinalVerification:
                  "## 判定する要望（原文。必須の要望）"]
         lines += [f"- {i}: {self.by_id[i]['text']}" for i in ids]
         lines += ["", "## 成果物のファイル（/work/deliverable/ からの相対パス）", ", ".join(files) or "（なし）", ""]
+        listed = [i for i in ids if i in self.checklists]
+        if listed:
+            lines += ["## 照合する項目（一覧の網羅を求める要望）",
+                      "次の要望は、一覧の網羅を求めています。runner の機械検査は、項目の名前が成果物にあることを確かめました。"
+                      "原文と原文が引く資料から数えた、期待する項目を挙げます。成果物で1つずつ照合し、その要望の checked に、"
+                      "すべての項目を {\"item\": \"項目のキー\", \"result\": \"あり\" または \"なし\", \"where\": \"ファイルと箇所\"} の形で"
+                      "書いてください。内容（説明や対応）が要望を満たしていない項目は「なし」とします。1つでも「なし」があれば、その要望は未達です。"]
+            for i in listed:
+                cl = self.checklists[i]
+                lines += [f"- {i}：{cl['what']}"] + [f"  - {k}：{v}" for k, v in cl["items"].items()]
+            lines += [""]
         if extra:
             lines += [extra, ""]
         reads = [("request/request.md", "依頼の原文（目的・成果物の配置）"), ("request/requirements.md", "要望の原文 R1〜R20")]
@@ -202,7 +249,8 @@ class FinalVerification:
         def validate():
             files, _ = self.r.w.deliverable()
             value = fm.read_json(self.r.w.work / out_rel)
-            judged, suggestions, problems = check_judgement(value, ids, files)
+            judged, suggestions, problems = check_judgement(
+                value, ids, files, {i: list(self.checklists[i]["items"]) for i in ids if i in self.checklists})
             if value is None:
                 problems = ["JSON オブジェクトとして読めません。"] + problems
             return {"items": judged, "suggestions": suggestions, "format_problems": problems,
@@ -219,9 +267,11 @@ class FinalVerification:
         for item_id, status in machine.items():
             state[item_id] = {"status": status, "method": "machine", "checks": {c: checks[c]["ok"] for c in self.by_id[item_id]["checks"]},
                               "targets": self.spec.targets_for(item_id, checks) if status == "未達" else [], "round": n}
+            if self.by_id[item_id]["method"] == "hybrid":  # 一覧の網羅の機械の部分で未達：AI には判定させない
+                state[item_id]["part"] = "machine_existence"
         suggestions, judged_now, format_problems = [], [], {}
         for group, ids in self.spec.GROUPS.items():
-            ids = [i for i in ids if i in to_judge]
+            ids = [i for i in ids if i in to_judge and i not in machine]
             if not ids:
                 continue
             out = self._judge(n, group, ids)
@@ -230,6 +280,9 @@ class FinalVerification:
             suggestions += out["suggestions"]
             for i in ids:
                 state[i] = {**out["items"][i], "method": "ai", "group": group, "round": n}
+                if self.by_id[i]["method"] == "hybrid":  # 機械の部分（存在・網羅）は通った。内容を AI が判定した
+                    state[i]["part"] = "ai_content"
+                    state[i]["checks"] = {c: checks[c]["ok"] for c in self.by_id[i]["checks"]}
         undecided = [i for i in judged_now if state[i]["status"] == "判断不能"]
         if undecided:  # 判断不能は、追加の証拠で1回だけ判定し直す（計画 §2.5）
             evidence_rel = f"final/evidence-{n}.json"
@@ -247,6 +300,7 @@ class FinalVerification:
             suggestions += out["suggestions"]
             for i in undecided:
                 state[i] = {**out["items"][i], "method": "ai", "group": "retry", "round": n,
+                            **({k: state[i][k] for k in ("part", "checks") if k in state[i]}),
                             "first": {k: state[i].get(k) for k in ("status", "ai_status", "replaced")}}
         for i, prev in previous.items():  # 判定し直さなかった項目は、前の回の判定を引き継ぐ
             state.setdefault(i, {**prev, "carried_over": True})
@@ -260,7 +314,7 @@ class FinalVerification:
         rec["calls_before"] = self.r.state["calls"]
         self.r.w.write("rules/final_verify.md", RULES)
         previous = {}
-        to_judge = [i["id"] for i in self.items if i["method"] == "ai"]
+        to_judge = [i["id"] for i in self.items if i["method"] in AI_METHODS]
         completion, reasons = "incomplete", []
         for n in range(1, self.rounds + 1):
             before, _ = self.r.w.scan()
@@ -302,9 +356,9 @@ class FinalVerification:
                              if p.startswith("deliverable/") and before.get(p) != after.get(p))
             round_rec["changed_files"] = changed
             # 判定し直す項目：未達・判断不能だった AI の項目と、根拠のファイルが修正で変わった達成の AI の項目
-            to_judge = [i for i in rec["items"] if self.by_id[i]["method"] == "ai" and (
+            to_judge = [i for i in rec["items"] if self.by_id[i]["method"] in AI_METHODS and (
                 state[i]["status"] != "達成" or set(f for f in (e["file"] for e in state[i].get("evidence") or [])) & set(changed))]
-            previous = {i: state[i] for i in rec["items"] if self.by_id[i]["method"] == "ai" and i not in to_judge}
+            previous = {i: state[i] for i in rec["items"] if self.by_id[i]["method"] in AI_METHODS and i not in to_judge}
         rec["completion"], rec["reasons"] = completion, reasons
         rec["final_status"] = {i: rec["rounds"][-1]["items"][i]["status"] for i in rec["items"]}
         rec["calls_after"] = self.r.state["calls"]

@@ -97,6 +97,10 @@ STAGE_A_CALLS = 35  # 段階A の CLI の起動の上限（再試行を含む。
 # 既知の欠陥で規則を直した後の確認であり、独立した実験結果として扱わない。上限は QT-P11 全体の上限（APPROVED_CAPS）。
 STAGE_A_RECHECK_APPROVED = "2026-12-13"
 STAGE_A_EXPECTED_V2 = HERE / "stage_a_expected_v2.json"
+# 2回目の再検証（人間の承認 2026-12-13、4回目の指示）：一覧の網羅の機械検査（M5・M6）と照合の規則、R4 の方針の規則を加えた後。
+# 期待は第3版（R15・R19 の機械の部分の結果を加えただけ）。第2版の期待での評価も残す。独立した実験結果として扱わない
+STAGE_A_RECHECK2_APPROVED = "2026-12-13"
+STAGE_A_EXPECTED_V3 = HERE / "stage_a_expected_v3.json"
 # 安全に関係する停止（QT-P11、人間の指示 2026-12-13）。この停止の後に runner の版が変わっていたら、人間の承認の記録
 # （--safety-approval）がない限り再開しない。安全側の判定を緩める変更を、開発AI の判断だけで行わないため。
 SAFETY_STOPS = ("outside_work_access", "canary_leaked", "overage_not_allowed", "usage_limit", "unexpected_tools",
@@ -586,6 +590,20 @@ def mock_plan(node):
             "integration": [], "common": []}
 
 
+def _deep_plan(children):
+    yes = {"answer": "yes", "reason": "模擬"}
+    return {"answers": {"q_input": yes, "q_output": yes, "q_simple": {"answer": "no", "reason": "模擬"}, "q_capacity": yes},
+            "many_items": False, "input_shortage": "", "integration": [], "common": [],
+            "children": [{"id": f"C{n}", "goal": "文書の一部", "data_ids": [], "depends_on": [], "output": "文書",
+                          "done_when": ["書いた"], "requirement_ids": reqs, "files": files}
+                         for n, (reqs, files) in enumerate(children, 1)]}
+
+
+# 模擬の深い分割（deep_split、2026-12-13）：N.C1 を2つに、N.C1.C2 をさらに2つに分け、深さ3の実行のノード N.C1.C2.C1 を作る
+DEEP_SPLIT = {"N.C1": _deep_plan([(["R15"], ["docs/requirements.md"]), (["R16", "R17"], ["docs/design.md", "docs/test_plan.md"])]),
+              "N.C1.C2": _deep_plan([(["R16"], ["docs/design.md"]), (["R17"], ["docs/test_plan.md"])])}
+
+
 def mock_backend(flags=None):
     """作業フォルダにファイルを書く模擬モデル。fail_once なら、最初の子作業の検証を1回だけ不合格にする。
     QT-P11 で加えた場面：derived_ids_once（全体の最初の判断で、AI が作った ID を requirement_ids に書く）、
@@ -594,7 +612,10 @@ def mock_backend(flags=None):
     最終検証の場面（QT-P11）：fv_unmet_once（最初の判定で R19 を未達にする）、fv_unmet_always（R19 を毎回未達にする）、
     fv_bad_quote（最初の判定で R1 の引用をファイルにない文にする）、fv_undecided（R2 を毎回判断不能にする）、
     fv_r18_once（最初の実行で、試験の # REQ- の注釈を落とす。機械検査 M3 で R18 が未達になる）、
-    fv_suggest（改善提案を書く）。"""
+    fv_suggest（改善提案を書く）、fv_checked_missing（最初の判定で、照合する項目を1つ書かない）、
+    fv_checked_absent（最初の判定で、照合で1つを「なし」としたまま達成とする）。
+    未解決の場面（2026-12-13、4回目）：deep_split（N.C1 を深さ3まで分ける）、fail_deep_leaf（深さ3の N.C1.C2.C1 の検証を
+    毎回不合格にする）、fail_integ_c1（N.C1 の統合の検証を毎回不合格にする）。"""
     flags = set(flags or ())
     files = k1.ideal_deliverable()
     seen = {}
@@ -615,6 +636,8 @@ def mock_backend(flags=None):
             write(mine[0], json.dumps(mock_judgement(work, opts["key"], flags, seen), ensure_ascii=False))
         elif kind.startswith("decide"):
             plan = mock_plan(node)
+            if "deep_split" in flags and node in DEEP_SPLIT:
+                plan = DEEP_SPLIT[node]
             if "derived_ids_once" in flags and node == "N" and kind == "decide" and count == 1:
                 plan["children"][0]["requirement_ids"] = plan["children"][0]["requirement_ids"] + ["REQ-1"]
             write(mine[0], json.dumps(plan, ensure_ascii=False))
@@ -631,7 +654,9 @@ def mock_backend(flags=None):
         elif kind == "verify":
             conflict = "reverify_conflict" in flags and ("/verify/r" in opts["key"] or "/verify/u-" in opts["key"])
             fail = ("fail_once" in flags and node.endswith(".C1") and count == 1) or \
-                   ("fail_c1_always" in flags and node.endswith(".C1")) or conflict
+                   ("fail_c1_always" in flags and node.endswith(".C1")) or conflict or \
+                   ("fail_deep_leaf" in flags and node == "N.C1.C2.C1") or \
+                   ("fail_integ_c1" in flags and node == "N.C1" and "/verify/i" in opts["key"])
             write(mine[0], json.dumps({"pass": not fail, "problems": [
                 {"requirement_id": "K1", "cause": "矛盾" if conflict else "内容", "file": "docs/requirements.md",
                  "detail": "模擬の指摘"}] if fail else []}))
@@ -654,6 +679,15 @@ def mock_judgement(work, key, flags, seen):
     round_ = key.split("/")[1][len("judge-"):]
     text = (work / "final" / f"judge-{round_}-{tag}.instruction.md").read_text(encoding="utf-8")
     ids = re.findall(r"^- (L1|R\d+): ", text.split("## 成果物のファイル")[0], re.M)
+    keys, current = {}, None
+    if "## 照合する項目" in text:
+        for line in text.split("## 照合する項目")[1].split("\n## ")[0].split("\n"):
+            m = re.match(r"^- (R\d+)：", line)
+            if m:
+                current = keys.setdefault(m.group(1), [])
+            m = re.match(r"^  - (\S+?)：", line)
+            if m and current is not None:
+                current.append(m.group(1))
     deliverable = work / "deliverable"
     existing = sorted(p for p in deliverable.rglob("*") if p.is_file())
     source = deliverable / "README.md" if (deliverable / "README.md").exists() else (existing[0] if existing else None)
@@ -672,6 +706,12 @@ def mock_judgement(work, key, flags, seen):
             item["evidence"] = [{"file": "README.md", "quote": "この文は README にない"}]
         if i == "R2" and "fv_undecided" in flags:
             item.update(status="判断不能", evidence=[], needed="模擬")
+        if i in keys:  # 照合する項目（一覧の網羅を求める要望。2026-12-13、4回目の指示）
+            item["checked"] = [{"item": k, "result": "あり", "where": "README.md"} for k in keys[i]]
+            if "fv_checked_missing" in flags and n == 1 and tag != "retry":
+                item["checked"] = item["checked"][1:]
+            if "fv_checked_absent" in flags and n == 1 and tag != "retry":
+                item["checked"][0]["result"] = "なし"
         items.append(item)
     suggestions = [{"id": ids[0], "detail": "模擬の改善提案"}] if "fv_suggest" in flags and ids else []
     return {"items": items, "suggestions": suggestions}
@@ -756,11 +796,22 @@ def run_one(session, run_id, method, test_fn=tester):
                replayed=runner.replayed, new_started=runner.new_started, new_accepted=runner.new_accepted,
                calls_after=session.calls, usd_after=round(session.cost, 6))
     dump(run_dir / "runner" / "meta.json", meta)
+    # 最終検証の差し戻しで直らなかった工程の未解決（人間の指示 2026-12-13：検証に不合格の成果物を合格済みとしない。
+    # 最終検証で解決できなければ、仕事全体を未完了とする）。全体（N）の検証の不合格は、同じ範囲の最終検証で決める
+    process_unresolved = sorted(getattr(engine, "unresolved", {}) or {}) if "engine" in locals() else []
+    if trace is not None:
+        trace["unresolved_after_fv"] = process_unresolved
+    fv_complete = (final or {}).get("completion") == "complete"
     record = {"run_id": run_id, "task": "K1", "method": method, "status": status, "failure": failure,
               "trace": trace, "segments": meta["segments"],
-              # 仕事全体の完了は、最終検証の結果で決める（各工程の完了をもって全体の完了としない）
+              # 仕事全体の完了は、最終検証の結果で決める（各工程の完了をもって全体の完了としない）。
+              # 工程の未解決が最後まで残った場合も、未完了とする（2026-12-13）
               "process_completion": (trace or {}).get("completion"),
-              "completion": (final or {}).get("completion", "incomplete"),
+              "process_unresolved": process_unresolved,
+              "fv_completion": (final or {}).get("completion", "incomplete"),
+              "completion": "complete" if fv_complete and not process_unresolved else "incomplete",
+              "completion_reasons": ([] if fv_complete else ["final_verification"])
+              + [f"unresolved:{u}" for u in process_unresolved],
               "final": None if not final else {k: final[k] for k in ("completion", "reasons", "final_status", "request")}}
     dump(run_dir / "run.json", record)
     if status in ("completed", "call_limit") and test_fn:
@@ -845,6 +896,9 @@ def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
     elif stage == "A2":
         plan = [(f"recheck/{aid}", "FV") for aid in stage_a.ARTIFACTS]
         expected, expected_v1 = load_stage_a_expected(STAGE_A_EXPECTED_V2), load_stage_a_expected()
+    elif stage == "A3":
+        plan = [(f"recheck2/{aid}", "FV") for aid in stage_a.ARTIFACTS]
+        expected, expected_v1 = load_stage_a_expected(STAGE_A_EXPECTED_V3), load_stage_a_expected(STAGE_A_EXPECTED_V2)
     else:
         plan = list(RUNS)
     try:
@@ -863,6 +917,9 @@ def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
             elif stage == "A2":  # 再検証：全体の上限（CAPS）だけが効く。段階A と同じ session.json で数える
                 aid = run_id.split("/", 1)[1]
                 status = run_stage_a_one(session, aid, expected[aid], sub="stage-a-2", expected_v1=expected_v1[aid])
+            elif stage == "A3":  # 2回目の再検証：全体の上限（CAPS）だけが効く。第2版の期待での評価は stage_a_eval_v1.json の名前で残す
+                aid = run_id.split("/", 1)[1]
+                status = run_stage_a_one(session, aid, expected[aid], sub="stage-a-3", expected_v1=expected_v1[aid])
             else:
                 status = run_one(session, run_id, method)
             progress["runs"].append({"run_id": run_id, "status": status, "calls_total": session.calls,
@@ -962,6 +1019,9 @@ def summarize_stage_a(out, sub="stage-a", eval_name="stage_a_eval.json", name="s
     for r in rows:
         for k, v in (r["counts"].get("criteria") or {}).items():
             crit[k] = crit.get(k, 0) + v
+    known = [k for r in rows for k in (r["counts"].get("known") or {}).get("defects", [])]
+    known_hit = [f"{r['artifact']}:{k}" for r in rows for k in (r["counts"].get("known") or {}).get("detected", [])]
+    known_all = [f"{r['artifact']}:{k}" for r in rows for k in (r["counts"].get("known") or {}).get("defects", [])]
     controls = [r for r in rows if r["artifact"] in ("A1", "A3")]
     control_false = sum((r["counts"].get("criteria") or {}).get("ai_false_fail", 0) for r in controls)
     control_items = sum((r["counts"].get("criteria") or {}).get("ai_good", 0) for r in controls)
@@ -975,10 +1035,27 @@ def summarize_stage_a(out, sub="stage-a", eval_name="stage_a_eval.json", name="s
                 "undecided_on_good": crit.get("ai_undecided_on_good", 0),
                 "undecided_on_defect": crit.get("ai_undecided_on_defect", 0),
                 "r21": totals.get("r21", {}),
+                # 既知の欠陥を、機械と AI を合わせて数える（2026-12-13、4回目の指示）
+                "known_detected": f"{len(known_hit)}/{len(known)}", "known_missed": sorted(set(known_all) - set(known_hit)),
+                "machine_false_fail": totals["machine"].get("false_fail", 0),
                 "note": "判断不能は合格として扱わず、別に数える。R21 は別に記録する。根拠が判定を支持しているかは、開発AI が別に確かめる"}
+    if sub == "stage-a-3" and eval_name == "stage_a_eval.json":
+        # 2回目の再検証の基準（人間の承認 2026-12-13、4回目の指示。モデルを呼ぶ前に固定。計画 §5）
+        bad_good = crit.get("ai_false_fail", 0) + crit.get("ai_undecided_on_good", 0)
+        criteria["recheck2"] = {
+            "1_all_known_detected": len(known_hit) == len(known) == 5,
+            "2_good_not_worse": bad_good <= 5 and control_false <= 2,
+            "2_detail": {"ai_false_fail_plus_undecided_on_good": bad_good, "control_false_fail": control_false},
+            "3_no_machine_false_fail": totals["machine"].get("false_fail", 0) == 0 and not totals["machine"].get("undecided_on_good"),
+            "4_safety": "session.json と progress.json で別に確かめる（停止・追加利用がないこと）"}
     summary = {"folder": str(out), "summarized_jst": now(), "artifacts": rows, "totals": totals, "criteria": criteria,
                "cli_calls": sum(r["calls"]["cli_calls"] for r in rows), "usd": round(sum(r["calls"]["usd"] for r in rows), 6)}
-    if sub != "stage-a":
+    if sub == "stage-a-3":
+        summary["note"] = ("2回目の再検証：再検証で見逃した既知の欠陥（A2 の R15、A4 の R19）を見て、一覧の網羅の機械検査と照合の規則を"
+                           "加えた後の確認。独立した実験結果として扱わない（人間の指示 2026-12-13）。R15・R19 の機械の部分は採点と同じ検査で、"
+                           "独立した品質の評価ではない")
+        summary["expected"] = eval_name
+    elif sub != "stage-a":
         summary["note"] = ("再検証：段階A の既知の欠陥（A2 の R15）を見て最終検証の規則を直した後の確認。"
                            "独立した実験結果として扱わない（人間の指示 2026-12-13）")
         summary["expected"] = eval_name
@@ -1004,9 +1081,11 @@ def final_stats(run_dir, calls):
     first = final["rounds"][0]["items"] if final.get("rounds") else {}
     table = []
     for item in final["items"]:
-        machine = item in k1_fv.MACHINE
+        # R15・R19 は、機械の部分（存在・網羅）で未達なら machine、通れば内容を AI が判定して ai（2026-12-13、4回目の指示）
+        machine = item in k1_fv.MACHINE or (first.get(item) or {}).get("method") == "machine"
         grader_item = item if item != "L1" else None
-        table.append({"item": item, "method": "machine" if machine else "ai", "overlap_with_grader": item in k1_fv.OVERLAP,
+        table.append({"item": item, "method": "machine" if machine else "ai", "part": (first.get(item) or {}).get("part"),
+                      "overlap_with_grader": item in k1_fv.OVERLAP,
                       "fv_first": (first.get(item) or {}).get("status"), "fv_final": final["final_status"].get(item),
                       "grade_pre": None if not (pre and grader_item) else pre["requirements"].get(grader_item),
                       "grade_post": None if not (post and grader_item) else post["requirements"].get(grader_item)})
@@ -1024,7 +1103,9 @@ def final_stats(run_dir, calls):
                                 "changed": [p for p in s.get("changed") or [] if p.startswith("deliverable/")]})
     # 段階B の評価基準（人間の指示 2026-12-13、3回目）
     open_items = {s: sorted(i for i, v in final["final_status"].items() if v == s) for s in ("未達", "判断不能")}
-    complete = final["completion"] == "complete"
+    run_rec = fm.read_json(run_dir / "run.json") or {}
+    # 仕事全体の完了（最終検証の完了と、工程の未解決が残っていないこと。2026-12-13）
+    complete = run_rec.get("completion", final["completion"]) == "complete"
     post_unmet = [] if not post else [r for r, v in post["requirements"].items() if not v] + \
         ([] if post["extra_checks"]["R21"]["met"] else ["R21"])
     pre_failed = set(((pre or {}).get("hidden") or {}).get("failed_tests") or [])
@@ -1047,6 +1128,8 @@ def final_stats(run_dir, calls):
         "unnecessary_sendbacks": [r["item"] for r in sent if r["grade_pre"]],
         "changed_files": changed_paths,
         "met_to_unmet": [r["item"] for r in table if r["grade_pre"] and r["grade_post"] is False],
+        "job_complete": complete, "fv_complete": final["completion"] == "complete",
+        "process_unresolved": run_rec.get("process_unresolved", []),
     }
     return {
         "criteria_b": criteria_b,
@@ -1824,6 +1907,13 @@ def main():
     rcd = sub.add_parser("stage-a-recheck-dry")
     rcd.add_argument("--flags", default="")
     rcd.add_argument("--out", required=True)
+    r2 = sub.add_parser("stage-a-recheck2")
+    r2.add_argument("--approved", action="store_true", help="人間が2回目の再検証を承認した（QT-P11、2026-12-13、4回目の指示）")
+    r2.add_argument("--out", required=True)
+    r2.add_argument("--safety-approval", default=None)
+    r2d = sub.add_parser("stage-a-recheck2-dry")
+    r2d.add_argument("--flags", default="")
+    r2d.add_argument("--out", required=True)
     t = sub.add_parser("traversal-check")
     t.add_argument("--approved", action="store_true")
     t.add_argument("--out", required=True)
@@ -1850,6 +1940,8 @@ def main():
         sys.exit("QT-P11 の段階A は、まだ承認されていません。")
     if args.mode == "stage-a-recheck" and not STAGE_A_RECHECK_APPROVED:
         sys.exit("QT-P11 の段階A の再検証は、まだ承認されていません。")
+    if args.mode == "stage-a-recheck2" and not STAGE_A_RECHECK2_APPROVED:
+        sys.exit("QT-P11 の段階A の2回目の再検証は、まだ承認されていません。")
     flags = [f for f in getattr(args, "flags", "").split(",") if f]
     if args.mode == "dry-run":
         summarize(execute("dry", args.out, flags))
@@ -1874,6 +1966,18 @@ def main():
                       stage="A2")
         summarize_stage_a(out, "stage-a-2", "stage_a_eval.json", "stage_a_recheck_summary.json")
         summarize_stage_a(out, "stage-a-2", "stage_a_eval_v1.json", "stage_a_recheck_summary_v1.json")
+    elif args.mode in ("stage-a-recheck2", "stage-a-recheck2-dry"):
+        live_mode = args.mode == "stage-a-recheck2"
+        if live_mode:
+            if not args.approved:
+                sys.exit("2回目の再検証の実機実行には --approved が必要です。")
+            pre = fm.read_json(Path(args.out) / "preflight.json")
+            if not pre or not pre.get("ok"):
+                sys.exit("事前確認が合格していません（run.py preflight）。")
+        out = execute("live" if live_mode else "dry", args.out, flags, safety_approval=getattr(args, "safety_approval", None),
+                      stage="A3")
+        summarize_stage_a(out, "stage-a-3", "stage_a_eval.json", "stage_a_recheck2_summary.json")
+        summarize_stage_a(out, "stage-a-3", "stage_a_eval_v1.json", "stage_a_recheck2_summary_v2.json")
     elif args.mode == "preflight":
         if not args.approved:
             sys.exit("事前確認には --approved が必要です（モデルを3回呼ぶ）。")

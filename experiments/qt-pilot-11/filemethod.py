@@ -44,6 +44,8 @@ CR の判断の規則（終了条件 T の4つの質問、深さ3、子2〜5、�
   分割できないノードが、直接実行と修正の後の再検証でも不合格なら、強制分割をせず、合格済みとして扱わない（未解決）。
   問題と未解決の要件を nodes/<id>/unresolved.json に書いて親の統合に渡し、差し戻しで直って検証に合格すれば解決とする。
   最後まで解決しなければ、実行を未完了（trace の completion が incomplete）とする。
+  2026-12-13（人間の指示）：深さの上限のノード、強制分割の計画が無効なノード、統合の検証に通らないノードも、
+  未検証のまま受け入れず、未解決とする（全体の統合は、記録に残して最終検証で決める）。
 
 モデルの呼び出しは call(prompt, opts) として外から渡す（run.py の Session）。opts は工程の種類・ノード・
 書いてよいファイル・読むファイル・ターンの上限・セッションの指定を持つ。
@@ -694,6 +696,7 @@ class CRF:
         self.layout = tuple(task["layout"])
         self.root_files = []  # 全体のノードの担当範囲（直前に受け入れた工程の記録から。再生でも同じになる）
         self.unresolved = {}  # 分割できず、検証に不合格のまま残ったノード → 記録（親の統合に渡す）
+        self.unresolved_specs = {}
 
     def run(self):
         root = {"id": "N", "goal": self.task["purpose"], "output": self.task["output_spec"], "final": True,
@@ -981,9 +984,8 @@ class CRF:
                 return
             if plan is None:
                 record["fallback"] = "invalid_decision"
-                if forced:
-                    record["accepted_unverified"] = True
-                    return
+                if forced:  # 直接実行して不合格のノードで、有効な分解ができない：未解決（合格済みとしない。人間の指示 2026-12-13）
+                    return self.mark_unresolved(node, record, forced)
             else:
                 answers = {q: answer_value(plan["answers"][q]) for q in QUESTIONS}
                 record["questions"] = answers
@@ -1004,8 +1006,8 @@ class CRF:
             if depth < C_MAX_DEPTH and not forced:
                 record["resplit"] = True
                 return self.solve(node, depth, forced=problems)
-            record["accepted_unverified"] = True
-            return
+            # 深さの上限で、修正の後も不合格：未解決（合格済みとしない。人間の指示 2026-12-13）
+            return self.mark_unresolved(node, record, problems)
         self.split(node, depth, plan, record)
 
     def mark_unresolved(self, node, record, problems):
@@ -1015,6 +1017,7 @@ class CRF:
                 "done_when": node["done_when"], "problems": list(problems), "file": rel}
         self.r.w.write(rel, json.dumps({k: v for k, v in info.items() if k != "file"}, ensure_ascii=False, indent=1) + "\n")
         self.unresolved[node["id"]] = info
+        self.unresolved_specs[node["id"]] = node  # 統合のノードも、親の統合の後に完了条件で検証し直せるように
         record["unresolved"] = True
 
     def split(self, node, depth, plan, record):
@@ -1069,7 +1072,7 @@ class CRF:
             pending = [u for u in self.unresolved.values() if u["files"] and set(u["files"]) <= set(child_files)]
             if pending:
                 reads += [(u["file"], f"検証に不合格のまま残った子作業 {u['node']} の問題と未解決の要件") for u in pending]
-                extras.append("## 未解決の子作業\n次の子作業は、現在の方式では分割できず、直接実行でも検証に合格していません"
+                extras.append("## 未解決の子作業\n次の子作業は、修正の後も検証に合格していません"
                               "（合格済みではありません）: " + ", ".join(u["node"] for u in pending)
                               + "。各ファイルの問題と未解決の要件を確かめ、子作業の成果物で直す必要がある箇所は、"
                               "書き換えずに returns に書いてください。")
@@ -1111,13 +1114,18 @@ class CRF:
                 reintegrated, review = True, review_rel
                 n += 1
                 continue
-            record["accepted_unverified"] = True
+            # 統合の検証に、差し戻しと統合のやり直しの後も不合格（人間の指示 2026-12-13：合格済みとしない）。
+            # 全体（N）は、記録（root_not_verified）に残し、同じ範囲の最終検証で決める。それ以外は未解決として親の統合に渡す
+            if node["id"] == "N":
+                record["root_failed"] = True
+            else:
+                self.mark_unresolved(node, record, problems)
             return
 
     def recheck_unresolved(self, node, record, child_files):
         """統合の検証に合格した後、差し戻しのなかった未解決の子作業を、その完了条件でもう一度検証する（直しはしない）。"""
         for uid in [k for k, u in self.unresolved.items() if u["files"] and set(u["files"]) <= set(child_files)]:
-            spec = self.leaf_specs.get(uid)
+            spec = self.leaf_specs.get(uid) or self.unresolved_specs.get(uid)
             leaf = next((x for x in reversed(self.trace["nodes"]) if x["id"] == uid), None)
             if spec is None or leaf is None:
                 continue

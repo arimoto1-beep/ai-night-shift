@@ -4,12 +4,14 @@
 同日の2回目の指示で、request.md の「決めたことは要求仕様か設計に書く。」を R21 として必須の要望に加えた（AI が判定する。G4）。
 研究の採点は、従来の R1〜R20 の評価を残し、R21 は別に記録する（k1.check_decisions_doc）。
 機械検査は M1〜M4。M3・M4 と採点の R18・R20 の対応を記録し、重なる検証の結果を二重に評価しない（OVERLAP）。
+4回目の指示（2026-12-13）で、一覧の網羅の機械検査 M5（R15）・M6（R19）と、照合する項目（checklists）を加えた（HYBRID）。
 研究の採点（隠しテスト、採点の R15〜R17・R19 の検査）は使わない。M3・M4 の判定は、採点と同じ関数（k1.test_functions、
 k1.check_stdlib）を使う。原文に明示された機械的な条件なので、最終検証が確かめるのは正当と判断した（計画 §2.3）。
 """
 
 import ast
 import posixpath
+import re
 
 import k1
 
@@ -27,6 +29,12 @@ R21_TEXT = "D1 に書いていない点は、要望の範囲で決めてよい�
 # 機械で判定する項目と、その検査（それ以外の項目は AI が判定する）
 MACHINE = {"L1": ("M1",), "R18": ("M2", "M3"), "R20": ("M4",)}
 
+# 一覧の網羅を求める要望（人間の指示 2026-12-13、4回目：案A・案B を採用）。必要な項目の存在・網羅は機械検査を先に行い、
+# 欠けていれば機械で未達とする（AI には判定させない）。機械検査に通れば、内容（説明や対応が正しいか）を AI が判定する。
+# AI には、原文と原文が引く資料（D1）から数えた期待する項目を示し、1つずつ照合させる（checked。Python が網羅を確かめる）。
+# 項目が存在することと、内容が正しいことは区別する。M5・M6 は採点の R15・R19 の検査と重なる（OVERLAP）。
+HYBRID = {"R15": ("M5",), "R19": ("M6",)}
+
 # AI が判定する要望のまとまり（計画 §2.4）。1つのまとまりを1つの新しいセッションで判定する
 GROUPS = {"G1": ("R1", "R2", "R3", "R4", "R5"), "G2": ("R6", "R7", "R8", "R9", "R10"),
           "G3": ("R11", "R12", "R13", "R14"), "G4": ("R15", "R16", "R17", "R19", "R21")}
@@ -41,6 +49,13 @@ OVERLAP = {
             "same_function": "k1.check_stdlib", "difference": "なし"},
     "L1": {"fv": "M1（配置のファイル、入口の main、配置の外のファイル）", "grader": "k1.grade の outside_layout（配置の外のファイルだけ）",
            "same_function": None, "difference": "採点は必須のファイルの有無と入口を要件として数えない（R1〜R20 の外）"},
+    # 2026-12-13（4回目の指示）で加えた。最終検証の機械検査が採点と同じ検査を使うため、独立した品質の評価ではない
+    "R15": {"fv": "M5（docs/requirements.md に REQ- の ID があり、R1〜R20 のすべてを引いている）。通れば内容を AI が判定する",
+            "grader": "k1.check_requirements_doc（採点の R15）", "same_function": "k1.check_requirements_doc",
+            "difference": "なし（機械の部分）。採点は内容（対応の正しさ・受け入れの条件）を見ない"},
+    "R19": {"fv": "M6（README.md に D1 のすべてのサブコマンド・引数・設定のキーがある）。通れば内容を AI が判定する",
+            "grader": "k1.check_readme（採点の R19）", "same_function": "k1.COMMANDS・k1.OPTIONS・k1.CONFIG_KEYS",
+            "difference": "M6 は起動の書き方（python -m kakeibo）を見ない（一覧の網羅だけ。導入の方法は AI が判定する）"},
 }
 
 # 要望の原文（request.md）の各部分と、必須の要望の一覧の対応（人間の指示 2026-12-13：原文との対応と網羅性を確かめる）。
@@ -76,9 +91,9 @@ def items(task):
     out = [{"id": "L1", "text": L1_TEXT, "method": "machine", "checks": list(MACHINE["L1"]), "group": None,
             "source": "request.md"}]
     for r in task["requirements"]:
-        machine = MACHINE.get(r["id"])
-        out.append({"id": r["id"], "text": r["text"], "method": "machine" if machine else "ai",
-                    "checks": list(machine or ()), "group": group_of.get(r["id"]), "source": "requirements.md"})
+        machine, hybrid = MACHINE.get(r["id"]), HYBRID.get(r["id"])
+        out.append({"id": r["id"], "text": r["text"], "method": "machine" if machine else "hybrid" if hybrid else "ai",
+                    "checks": list(machine or hybrid or ()), "group": group_of.get(r["id"]), "source": "requirements.md"})
     out.append({"id": "R21", "text": R21_TEXT, "method": "ai", "checks": [], "group": group_of["R21"], "source": "request.md"})
     return out
 
@@ -143,14 +158,60 @@ def m4_stdlib(files):
     return {"ok": r["met"], "non_stdlib": r["non_stdlib"], "unparsable": r["unparsable"]}
 
 
+SOURCE_IDS = [f"R{n}" for n in range(1, 21)]  # R15 の原文「元の要望（R1〜R20）との対応」
+
+
+def m5_requirement_map(files):
+    """R15 の機械の部分：docs/requirements.md に REQ- の ID があり、R1〜R20 のすべてを引いている（採点と同じ関数）。
+    対応が正しいか、受け入れの条件があるかは見ない（AI が判定する）。"""
+    r = k1.check_requirements_doc(files, SOURCE_IDS)
+    return {"ok": r["met"], "exists": r["exists"], "req_ids_defined": r.get("req_ids_defined", 0),
+            "missing_source_ids": r.get("missing_source_ids", list(SOURCE_IDS))}
+
+
+def m6_readme_lists(files):
+    """R19 の機械の部分：README.md に、D1 のすべてのサブコマンド・引数・設定のキーの名前がある（採点と同じ一覧）。
+    説明が正しいか、導入の方法と使い方の例があるかは見ない（AI が判定する）。"""
+    text = files.get("README.md")
+    if text is None:
+        return {"ok": False, "exists": False, "missing": ["README.md"]}
+    missing = [w for w in (*k1.COMMANDS, *k1.OPTIONS, *k1.CONFIG_KEYS) if w not in text]
+    return {"ok": not missing, "exists": True, "missing": missing}
+
+
+D1_ROW = re.compile(r"^\| `([a-z-]+)` \| (.+) \|\s*$")
+
+
+def d1_commands(task):
+    """D1 §1 の表（サブコマンドと引数）。原文の資料から読む。"""
+    text = task["request_files"]["request/inputs/contract.md"]
+    rows = [(m.group(1), m.group(2).replace("\\|", "|")) for m in map(D1_ROW.match, text.split("\n")) if m]
+    assert [c for c, _ in rows] == list(k1.COMMANDS), rows
+    return rows
+
+
+def checklists(task, files):
+    """一覧の網羅を求める要望で、AI に1つずつ照合させる期待する項目（キー → 内容）。原文と D1 から数える。"""
+    return {
+        "R15": {"what": "元の要望 R1〜R20 のそれぞれが、要求仕様（docs/requirements.md）のどの要件（REQ-）に対応づけられているか",
+                "items": {r: f"要望 {r}" for r in SOURCE_IDS}},
+        "R19": {"what": "README.md が、D1 §1 のすべてのサブコマンドとその引数、D1 §5 の設定ファイルのすべてのキーを説明しているか",
+                "items": {**{f"sub:{c}": f"サブコマンド {c}（D1 §1 の引数: {args}）" for c, args in d1_commands(task)},
+                          **{f"key:{k}": f"設定ファイルのキー {k}" for k in k1.CONFIG_KEYS}}},
+    }
+
+
 def test_files(files):
     return sorted(f for f in files if f.startswith("tests/") and posixpath.basename(f).startswith("test_") and f.endswith(".py"))
 
 
 def machine_checks(files, irregular, test_result):
-    """M1〜M4 の結果と、機械で判定する項目の状態（すべての検査が ok なら達成、どれかが ok でなければ未達）。"""
-    checks = {"M1": m1_layout(files, irregular), "M2": m2_tests(test_result), "M3": m3_markers(files), "M4": m4_stdlib(files)}
+    """M1〜M6 の結果と、機械で判定する項目の状態（すべての検査が ok なら達成、どれかが ok でなければ未達）。
+    HYBRID の項目（R15・R19）は、機械の部分が ok でないときだけ「未達」として返す（ok なら AI が内容を判定する）。"""
+    checks = {"M1": m1_layout(files, irregular), "M2": m2_tests(test_result), "M3": m3_markers(files), "M4": m4_stdlib(files),
+              "M5": m5_requirement_map(files), "M6": m6_readme_lists(files)}
     status = {item: ("達成" if all(checks[c]["ok"] for c in cs) else "未達") for item, cs in MACHINE.items()}
+    status.update({item: "未達" for item, cs in HYBRID.items() if not all(checks[c]["ok"] for c in cs)})
     return checks, status
 
 
@@ -166,4 +227,8 @@ def targets_for(item_id, checks):
         return sorted(out) or ["tests/"]
     if item_id == "R20":
         return sorted(checks["M4"]["unparsable"]) or ["kakeibo/"]
+    if item_id == "R15":
+        return ["docs/requirements.md"]
+    if item_id == "R19":
+        return ["README.md"]
     return []

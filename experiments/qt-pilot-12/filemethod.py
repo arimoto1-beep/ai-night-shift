@@ -633,7 +633,10 @@ class Runner:
 # ---------------------------------------------------------------- 作業指示
 
 def _req_list(task, ids):
-    return ", ".join(r["id"] for r in task["requirements"] if r["id"] in ids) or "なし"
+    """要件の ID を、要件の原文の順に並べる。原文の要件の一覧にない ID（CRFP の L1・R21。QT-P12）は、後ろに与えた順で
+    並べる（落とさない）。CRF では、そうした ID はノードに入らない。"""
+    known = [r["id"] for r in task["requirements"]]
+    return ", ".join([i for i in known if i in ids] + [i for i in dict.fromkeys(ids) if i not in known]) or "なし"
 
 
 def _data_reads(task, data_ids):
@@ -682,8 +685,9 @@ def render_instruction(task, node, kind, n, writes, reads, extra=None):
 
 def allowed_ids(task, node):
     """判断担当が requirement_ids・integration・common に書ける要件の ID（ノードの要件と、受け継いだ共通の要件）。"""
-    ids = set(node["req_ids"]) | set(node.get("common_ids") or ())
-    return [r["id"] for r in task["requirements"] if r["id"] in ids]
+    ids = list(node["req_ids"]) + list(node.get("common_ids") or ()) + list(node.get("optional_ids") or ())
+    known = [r["id"] for r in task["requirements"]]
+    return [i for i in known if i in ids] + [i for i in dict.fromkeys(ids) if i not in known]
 
 
 def derived_ids(child):
@@ -711,11 +715,19 @@ class CRF:
         self.unresolved = {}  # 分割できず、検証に不合格のまま残ったノード → 記録（親の統合に渡す）
         self.unresolved_specs = {}
 
-    def run(self):
-        root = {"id": "N", "goal": self.task["purpose"], "output": self.task["output_spec"], "final": True,
+    def root_node(self):
+        """全体のノード。optional_ids は、子作業の requirement_ids・integration・common に書いてよいが、網羅は求めない ID
+        （CRF は空。CRFP は L1・R21：対応表の対象と同じにする。QT-P12、2026-12-13）。"""
+        return {"id": "N", "goal": self.task["purpose"], "output": self.task["output_spec"], "final": True,
                 "req_ids": [r["id"] for r in self.task["requirements"]],
                 "data_ids": [d["id"] for d in self.task["data"]], "reads": [], "files": None,
-                "done_when": None, "common_ids": [], "common_texts": []}
+                "done_when": None, "common_ids": [], "common_texts": [], "optional_ids": list(self._optional_root_ids())}
+
+    def _optional_root_ids(self):
+        return ()
+
+    def run(self):
+        root = self.root_node()
         self.root_spec = root  # 最終検証の差し戻しで使う（QT-P11）
         self.solve(root, 0)
         roots = [x for x in self.trace["nodes"] if x["id"] == "N"]
@@ -869,7 +881,8 @@ class CRF:
         rule = t_rule({q: answer_value(answers[q]) for q in QUESTIONS})
         if rule == "execute" and not forced:
             return []
-        errors = check_steps_r(value, node["req_ids"], node["data_ids"], C_CHILDREN, node.get("common_ids") or ())
+        errors = check_steps_r(value, node["req_ids"], node["data_ids"], C_CHILDREN,
+                               list(node.get("common_ids") or ()) + list(node.get("optional_ids") or ()))
         children = value.get("children") if isinstance(value.get("children"), list) else []
         seen = set()
         for n, child in enumerate(children, 1):

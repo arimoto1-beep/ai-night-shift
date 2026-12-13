@@ -97,6 +97,7 @@ def root_guide(universe):
     return f"""## 対応表（trace）の書き方（QT-P12）
 plan に "trace" を加えてください。trace は、人間の要望を確かめられる単位（要求項目）に分け、要求項目ごとに1行とした配列です。runner が各行に ID（R15.1 など）を付けます。
 - 対象の要望：{', '.join(universe)}。L1 は request.md の成果物の配置、R21 は request.md の「決めたことは要求仕様か設計に書く。」です。どの要望も1行以上書いてください。
+- 行の要望は、その行の担当の子作業の requirement_ids にも書いてください（担当が「{INTEG}」なら integration に書きます）。L1・R21 も同じです。
 - 1つの要望が複数の内容（一覧の項目・数値・条件・対象の範囲）を含む場合は、内容ごとに行を分けてください。一覧を求める要望は、原文と資料（/work/request/inputs/）から項目を数え、すべての項目（名前・引数・キーなど）を、行の point か quote に書いてください。
 - quote は、要望の原文か資料から改変せずに写した、その項目に当たる部分です（runner が原文にあるかを確かめます）。point は要点です。
 {TRACE_COMMON}
@@ -230,6 +231,14 @@ def machine_check(rows, plan, node, task, universe, terms, root):
         elif f not in (children[owner].get("files") or []) and not any(
                 x.endswith("/") and f.startswith(x) for x in children[owner].get("files") or []):
             probs.append(_problem("P2", "割り当て漏れ", f"{iid} の成果物 {f} は、担当工程 {owner} の files にありません。", **where))
+        # P8 担当要求の一致（QT-P12、2026-12-13）：行の要望が、担当の子作業の requirement_ids（統合なら integration か
+        # common）にある。要求項目・対応表・子作業の担当要求の ID の扱いを一致させる
+        integ_ids = {str(i.get("requirement_id")) for i in plan.get("integration") or [] if isinstance(i, dict)} | \
+            {str(c).strip() for c in plan.get("common") or []}
+        if owner in children and rid not in (children[owner].get("requirement_ids") or []):
+            probs.append(_problem("P8", "割り当て漏れ", f"{iid} の要望 {rid} が、担当工程 {owner} の requirement_ids にありません。", **where))
+        elif owner == INTEG and rid not in integ_ids:
+            probs.append(_problem("P8", "割り当て漏れ", f"{iid} は統合が担当ですが、要望 {rid} が integration にありません。", **where))
         # P3 完了条件の引用
         if r["done_when"] is None:
             probs.append(_problem("P3", "完了条件の不足", f"{iid} の done_when が配列ではありません。", **where))
@@ -399,6 +408,101 @@ def machine_result(check, files, tests):
 
 # ---------------------------------------------------------------- CRFP
 
+# ---------------------------------------------------------------- 計画の修正の採否（QT-P12、人間の指示 2026-12-13、3回目）
+
+def _dw_text(children, ref):
+    m = re.fullmatch(r"(C\d+)-K(\d+)", ref)
+    if not m or m.group(1) not in children:
+        return f"{ref}: （なし）"
+    dws = children[m.group(1)].get("done_when") or []
+    k = int(m.group(2))
+    return f"{ref}: {dws[k - 1]}" if 1 <= k <= len(dws) else f"{ref}: （なし）"
+
+
+def row_signature(row, children=None):
+    """行の内容。children を与えると、完了条件を引いた文で比べる（子作業の完了条件の変更も、その行の変化になる）。
+    与えなければ、行そのものの欄（完了条件は引用の番号）だけで比べる。"""
+    body = {k: row.get(k) for k in ("requirement_id", "quote", "point", "owner", "artifact", "verify", "later")}
+    body["done_when"] = [_dw_text(children, x) for x in row.get("done_when") or []] if children is not None \
+        else list(row.get("done_when") or [])
+    return json.dumps(body, ensure_ascii=False, sort_keys=True)
+
+
+def child_signature(child):
+    return json.dumps({k: child.get(k) for k in ("goal", "output", "done_when", "files", "depends_on", "requirement_ids",
+                                                 "data_ids")}, ensure_ascii=False, sort_keys=True)
+
+
+def repair_notes(plan):
+    """修正の理由の記録（指摘の外を変えた場合）。target は行の ID か子作業の ID。"""
+    out = {}
+    for n in plan.get("repair_notes") or [] if isinstance(plan, dict) and isinstance(plan.get("repair_notes"), list) else []:
+        if isinstance(n, dict) and str(n.get("target") or "").strip() and str(n.get("reason") or "").strip():
+            out[str(n["target"]).strip()] = str(n["reason"]).strip()
+    return out
+
+
+def judge_repair(prev, new):
+    """修正版を採るか。prev・new は {"plan", "rows", "problems", "assign"}。件数の増減では決めない。
+    - 範囲：指摘された行・要望・子作業と、その影響を受ける行（指摘された子作業が担当する行）。位置のない指摘があれば全体。
+    - 範囲の外の変更（行・子作業）は、repair_notes に理由がなければ「理由のない変更」。
+    - 新しい欠陥：修正の前に AI の検証で合格した行のうち、修正で変わった行（子作業の変更で完了条件が変わった行を含む）への
+      指摘、範囲の外の要望に加えた行への指摘、修正の前になかった機械検査の指摘。
+    - 新たに判明：変わっていない合格済みの行への指摘。修正版の不採用の理由にせず、根拠（指摘の内容）を記録して次の修正で直す。
+    採るのは、理由のない変更も新しい欠陥もない場合。採らない場合は、前の計画と問題（未解決）を保つ。"""
+    pc, nc = child_map(prev["plan"]), child_map(new["plan"])
+    psig = {r["id"]: row_signature(r) for r in prev["rows"]}  # 行そのものの変更（範囲の判定に使う）
+    nsig = {r["id"]: row_signature(r) for r in new["rows"]}
+    pfull = {r["id"]: row_signature(r, pc) for r in prev["rows"]}  # 子作業の変更による変化も含む（新しい欠陥の判定に使う）
+    nfull = {r["id"]: row_signature(r, nc) for r in new["rows"]}
+    nrow = {r["id"]: r for r in new["rows"]}
+    prow = {r["id"]: r for r in prev["rows"]}
+    changed_rows = sorted(i for i in nsig if i in psig and nsig[i] != psig[i])
+    added_rows = sorted(set(nsig) - set(psig))
+    removed_rows = sorted(set(psig) - set(nsig))
+    changed_children = sorted(c for c in set(pc) | set(nc)
+                              if (c in pc) != (c in nc) or (c in pc and child_signature(pc[c]) != child_signature(nc[c])))
+    probs = prev["problems"]
+    whole = any(not p.get("items") and not p.get("requirement_ids") and not p.get("children") for p in probs)
+    f_rows = {i for p in probs for i in p.get("items") or []}
+    f_reqs = {r for p in probs for r in p.get("requirement_ids") or []}
+    f_children = {c for p in probs for c in p.get("children") or []} | \
+        {prow[i]["owner"] for i in f_rows if i in prow and prow[i]["owner"] in pc}
+
+    def row_in_scope(i):
+        r = nrow.get(i) or prow.get(i)
+        return whole or i in f_rows or r["requirement_id"] in f_reqs
+
+    notes = repair_notes(new["plan"])
+    unexplained = [i for i in changed_rows + removed_rows + added_rows if not row_in_scope(i) and i not in notes]
+    unexplained += [c for c in changed_children if not whole and c not in f_children and c not in notes]
+    passed = {i for i, v in ((prev.get("assign") or {}).get("rows") or {}).items() if v.get("result") == "合格"} - f_rows
+    # 修正で変わった行：行そのものの変更と、引く完了条件の文の変化（子作業の変更の影響）
+    touched = set(changed_rows) | {i for i in nfull if i in pfull and nfull[i] != pfull[i]}
+    new_items = {}
+    for p in new["problems"]:
+        for i in p.get("items") or []:
+            new_items.setdefault(i, []).append(p)
+    caused = sorted(i for i in new_items if (i in passed and i in touched) or (i in added_rows and not row_in_scope(i)))
+    discovered = sorted(i for i in new_items if i in passed and i not in touched)
+    pm = {(p["check"], p["detail"]) for p in probs if p["check"].startswith("P")}
+    machine_new = [p for p in new["problems"] if p["check"].startswith("P") and (p["check"], p["detail"]) not in pm]
+    adopt = not unexplained and not caused and not machine_new
+    return {"adopt": adopt, "changed_rows": changed_rows, "affected_rows": sorted(touched - set(changed_rows)), "added_rows": added_rows, "removed_rows": removed_rows,
+            "changed_children": changed_children, "unexplained_changes": unexplained, "notes": notes,
+            "new_defects": [{"item": i, "problems": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]}
+                                                     for p in new_items[i]]} for i in caused],
+            "new_machine_problems": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]} for p in machine_new],
+            "discovered": [{"item": i, "problems": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]}
+                                                    for p in new_items[i]]} for i in discovered]}
+
+
+REPAIR_GUIDE = """## 直し方（計画の修正の規則）
+- 指摘された箇所と、その影響を受ける箇所（指摘された子作業の完了条件を引く行など）だけを直してください。
+- それ以外の行や子作業を変える必要がある場合は、plan に "repair_notes" を加え、[{"target":"R3.1 か C2","reason":"変える理由"}] の形で理由を書いてください。
+- 理由のない変更や、合格していた箇所に新しい問題を生じた修正は採られず、前の計画が保たれます。"""
+
+
 class CRFP(fm.CRF):
     """CRF に、分解の時点の対応表と計画の検証を加えた新方式（QT-P12）。"""
 
@@ -413,6 +517,12 @@ class CRFP(fm.CRF):
         self.trace["plan_checks"] = []
         self.trace["held"] = []
         self.r.w.write("rules/plancheck.md", PLANCHECK_RULES)
+
+    def _optional_root_ids(self):
+        """対応表の対象のうち、原文の要件の一覧（R1〜R20）にないもの（L1・R21）。子作業の requirement_ids・integration に
+        書いてよい（網羅は対応表の P1 と P8 で求める）。採点の項目と評価の基準は変えない。"""
+        known = {r["id"] for r in self.task["requirements"]}
+        return [i for i in self.universe if i not in known]
 
     # ---- 判断
     def _decide_extra(self, node):
@@ -431,20 +541,10 @@ class CRFP(fm.CRF):
         d = self._node_dir(node)
         attempt = 2 if record.get("repaired") else 1
         prev = f"{d}/plan-{attempt}{'-forced' if forced else ''}.json"
-        history = []
-        rows, probs, detail = self.plan_quality(node, plan, f"{'f' if forced else ''}1")
-        history.append({"plan": prev, "problems": probs, **detail})
-        k = 0
-        while probs and k < PLAN_REPAIRS:
-            k += 1
-            new, rel = self._trace_repair(node, record, prev, probs, k, forced)
-            if new is None:
-                history.append({"plan": rel, "invalid": True})
-                break
-            plan, prev = new, rel
-            rows, probs, detail = self.plan_quality(node, plan, f"{'f' if forced else ''}{k + 1}")
-            history.append({"plan": prev, "problems": probs, **detail})
-        record["plan_check"] = {"history": history, "repairs": k, "final_problems": probs}
+        plan, rows, probs, history, k = self.repair_loop(node, record, plan, prev, forced)
+        record["plan_check"] = {"history": history, "repairs": k, "final_problems": probs,
+                                "adopted": sum(1 for h in history[1:] if h.get("adopted")),
+                                "rejected": sum(1 for h in history[1:] if not h.get("adopted"))}
         self.trace["plan_checks"].append({"node": node["id"], "attempts": len(history), "repairs": k,
                                           "first_problems": len(history[0]["problems"]),
                                           "final_problems": len(probs),
@@ -453,11 +553,42 @@ class CRFP(fm.CRF):
         node["_trace_rows"], node["_plan_problems"] = rows, probs
         return plan
 
-    def _trace_repair(self, node, record, prev_rel, problems, k, forced):
+    def repair_loop(self, node, record, plan, prev, forced, tag=""):
+        """計画の検証と修正（最大 PLAN_REPAIRS 回。回数は増やさない）。修正版は judge_repair で採否を決め、採らなければ
+        前の計画と問題を保つ。修正の後は、計画の全体を検証し直す（成果物や依存関係の変化を含めて確かめる）。"""
+        f = "f" if forced else ""
+        rows, probs, detail = self.plan_quality(node, plan, f"{tag}{f}1")
+        history = [{"plan": prev, "problems": probs, **detail}]
+        cur = {"plan": plan, "rows": rows, "problems": probs, "assign": detail.get("assign"), "rel": prev}
+        k, rejected = 0, []
+        while cur["problems"] and k < PLAN_REPAIRS:
+            k += 1
+            new, rel = self._trace_repair(node, record, cur["rel"], cur["problems"], k, forced, rejected)
+            if new is None:  # 判断の計画の検査に通らない（形式の誤り）。前の計画を保つ。再試行の回数は増やさない
+                history.append({"plan": rel, "invalid": True, "adopted": False, "problems": cur["problems"]})
+                rejected.append(f"{rel} は計画の形式の検査に通りませんでした。")
+                continue
+            rows, probs, detail = self.plan_quality(node, new, f"{tag}{f}{k + 1}")
+            verdict = judge_repair(cur, {"plan": new, "rows": rows, "problems": probs})
+            history.append({"plan": rel, "problems": probs, **detail, "adopted": verdict["adopt"], "judge": verdict})
+            if verdict["adopt"]:
+                cur = {"plan": new, "rows": rows, "problems": probs, "assign": detail.get("assign"), "rel": rel}
+            else:
+                why = ([f"理由のない変更 {', '.join(verdict['unexplained_changes'])}"] if verdict["unexplained_changes"] else []) + \
+                      ([f"合格していた行への新しい問題 {', '.join(x['item'] for x in verdict['new_defects'])}"]
+                       if verdict["new_defects"] else []) + \
+                      ([f"新しい機械検査の問題 {len(verdict['new_machine_problems'])}件"] if verdict["new_machine_problems"] else [])
+                rejected.append(f"{rel} は採りませんでした（{'。'.join(why)}）。")
+        return cur["plan"], cur["rows"], cur["problems"], history, k
+
+    def _trace_repair(self, node, record, prev_rel, problems, k, forced, rejected=()):
         d = self._node_dir(node)
         plan_rel = f"{d}/plan-t{k}{'-forced' if forced else ''}.json"
         lines = ["## 計画の検証で見つかった問題（直した plan を、書き出し先に書き直してください）", f"前回の plan: /work/{prev_rel}"]
         lines += [f"- [{p['check']}・{p['kind']}] {p['detail']}" for p in problems]
+        if rejected:
+            lines += ["", "## 採らなかった前回までの修正（上の前回の plan から直してください）"] + [f"- {x}" for x in rejected]
+        lines += ["", REPAIR_GUIDE]
         extra = "\n".join(lines) + "\n\n" + (self._decide_extra(node) or "")
         if forced:
             extra = "\n".join(["## 強制分割", fm.FORCED_HEAD] + [f"- {p}" for p in forced] + [fm.FORCED_TAIL]) + "\n\n" + extra
@@ -504,12 +635,7 @@ class CRFP(fm.CRF):
 
     @staticmethod
     def _dw_text(children, ref):
-        m = re.fullmatch(r"(C\d+)-K(\d+)", ref)
-        if not m or m.group(1) not in children:
-            return f"{ref}: （なし）"
-        dws = children[m.group(1)].get("done_when") or []
-        k = int(m.group(2))
-        return f"{ref}: {dws[k - 1]}" if 1 <= k <= len(dws) else f"{ref}: （なし）"
+        return _dw_text(children, ref)
 
     def _check_step(self, node, name, tag, body, out_rel, validate):
         d = self._node_dir(node)

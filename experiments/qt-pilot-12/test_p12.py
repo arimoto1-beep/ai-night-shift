@@ -196,11 +196,17 @@ def test_plan_unresolved_blocks_completion_even_if_fv_complete(tmp_path):
 
 # ---------------------------------------------------------------- 機械検査（P0〜P7）の単体
 
+_ALL = ["L1"] + [f"R{i}" for i in range(1, 22)]
+
+
 def _plan():
+    # P8（担当要求の一致）以外の検査の単体の試験のため、どの子作業も、どの要望も担当できるようにしておく
     return {"children": [
-        {"id": "C1", "files": ["docs/requirements.md", "docs/design.md"], "done_when": ["a", "b"], "depends_on": []},
-        {"id": "C2", "files": ["kakeibo/cli.py"], "done_when": ["c"], "depends_on": ["C1"]},
-        {"id": "C3", "files": ["README.md"], "done_when": ["d"], "depends_on": []}]}
+        {"id": "C1", "files": ["docs/requirements.md", "docs/design.md"], "done_when": ["a", "b"], "depends_on": [],
+         "requirement_ids": list(_ALL)},
+        {"id": "C2", "files": ["kakeibo/cli.py"], "done_when": ["c"], "depends_on": ["C1"], "requirement_ids": list(_ALL)},
+        {"id": "C3", "files": ["README.md"], "done_when": ["d"], "depends_on": [], "requirement_ids": list(_ALL)}],
+        "integration": [{"requirement_id": r, "reason": "x"} for r in _ALL], "common": []}
 
 
 def _row(rid="R1", owner="C2", art="kakeibo/cli.py", dw=("C2-K1",), when="工程の検証", method="AI", later=None,
@@ -262,8 +268,9 @@ def test_child_plan_must_assign_all_items():
     node = {"id": "N.C1", "files": ["docs/requirements.md", "docs/design.md"],
             "items": [{"id": "R15.1", "requirement_id": "R15", "quote": "q", "point": "p"},
                       {"id": "R16.1", "requirement_id": "R16", "quote": "q", "point": "p"}]}
-    plan = {"children": [{"id": "C1", "files": ["docs/requirements.md"], "done_when": ["a"], "depends_on": []},
-                         {"id": "C2", "files": ["docs/design.md"], "done_when": ["b"], "depends_on": []}],
+    plan = {"children": [{"id": "C1", "files": ["docs/requirements.md"], "done_when": ["a"], "depends_on": [],
+                          "requirement_ids": ["R15"]},
+                         {"id": "C2", "files": ["docs/design.md"], "done_when": ["b"], "depends_on": [], "requirement_ids": ["R16"]}],
             "trace": [{"item": "R15.1", "owner": "C1", "artifact": "docs/requirements.md", "done_when": ["C1-K1"],
                        "verify": {"method": "AI", "when": "工程の検証", "how": "h"}}]}
     rows, probs = tc.parse_rows(plan, node, [], False)
@@ -369,17 +376,27 @@ def test_stage_a12_defects_are_single_changes_from_n1():
         if isinstance(v, list):
             return {k2: v2 for i, x in enumerate(v) for k2, v2 in flat(x, f"{pre}/{i}").items()}
         return {pre: v}
-    base = flat(stage_a12.plan("N1"))
+    n1 = stage_a12.plan("N1")
+    base = flat(n1)
+    ri = {r["requirement_id"]: i for i, r in reversed(list(enumerate(n1["trace"])))}  # 要望の最初の行
+    ci = {c["id"]: i for i, c in enumerate(n1["children"])}
     changed = {}
     for pid in stage_a12.MACHINE_DEFECTS + stage_a12.AI_DEFECTS:
         d = flat(stage_a12.plan(pid))
         changed[pid] = sorted(k for k in set(base) | set(d) if base.get(k) != d.get(k))
-    assert changed["B1"] == ["/trace/20/point"]
-    assert changed["B3"] == ["/children/0/done_when/0"]
-    assert changed["B4"] == ["/children/2/done_when/4"]
-    assert set(changed["B6"]) >= {"/trace/16/verify/how"} and all(k.startswith("/trace/16/") for k in changed["B6"])
-    assert all(k.startswith("/children/3/files/") for k in changed["B2"])
-    assert all(k.startswith(("/children/4/", "/trace/20/done_when/")) for k in changed["B5"])
+    assert changed["B1"] == [f"/trace/{ri['R19']}/point"]
+    assert changed["B3"] == [f"/children/{ci['C1']}/done_when/1"]
+    assert changed["B4"] == [f"/children/{ci['C3']}/done_when/{stage_a12.impl_k('R13') - 1}"]
+    assert changed["B6"] and all(k.startswith(f"/trace/{ri['R16']}/later") for k in changed["B6"])
+    assert changed["B2"] and all(k.startswith(f"/children/{ci['C4']}/files/") for k in changed["B2"])
+    assert all(k.startswith((f"/children/{ci['C5']}/", f"/trace/{ri['R19']}/done_when/")) for k in changed["B5"])
+
+
+def test_stage_a12_v1_is_kept_unchanged():
+    import stage_a12_v1
+    fixed = stage_a12_v1.load_expected()  # 第1版の計画は、第1版の期待のハッシュと一致する
+    assert fixed["plans"]["N1"]["digest"] != stage_a12.load_expected()["plans"]["N1"]["digest"]
+    assert stage_a12_v1.EXPECTED.name == "stage_a12_expected_v1.json" and stage_a12.EXPECTED.name == "stage_a12_expected_v2.json"
 
 
 def _p(check, kind, rids, items=()):
@@ -401,7 +418,7 @@ def test_stage_a12_evaluate_location_and_kind():
 
 def test_stage_a12_normal_false_fail_before_and_after_repair():
     hist = [{"problems": [_p("A", "完了条件の不足", ["R7"], ["R7.1"]), _p("A", "判断不能", ["R8"], ["R8.1"])]},
-            {"problems": []}]
+            {"problems": [], "adopted": True}]
     ev = stage_a12.evaluate("N1", hist)
     assert ev["final_pass"] and ev["repairs"] == 1
     assert ev["first_false"]["rows_false_fail"] == ["R7.1"] and ev["first_false"]["rows_undecided"] == ["R8.1"]
@@ -429,21 +446,32 @@ def test_stage_a12_criteria():
     assert not c["false_fail_ok"] and not c["normal_ok"] and c["false_fail_before_repair"] == 3
 
 
-def test_stage_a12_dry_run_repairs_only_normal_and_hides_answers(tmp_path):
-    out = run.execute("dry", tmp_path / "a12", ["plancheck_assign_fail"], stage="A12")
+def test_stage_a12_dry_run_all_plans_and_hides_answers(tmp_path):
+    out = run.execute("dry", tmp_path / "a12", [], stage="A12")
     s = run.summarize_stage_a12(out)
     by = {p["plan"]: p for p in s["plans"]}
-    assert set(by) == set(stage_a12.PLAN_IDS)
-    assert by["B3"]["as_expected"]  # R15.1 の内容の縮小（模擬）
-    assert by["N1"]["repairs"] == 2 and by["N1"]["first_false"]["rows_false_fail"] == ["R15.1"]
-    assert all(by[p]["repairs"] == 0 for p in stage_a12.MACHINE_DEFECTS + stage_a12.AI_DEFECTS)
+    assert set(by) == set(stage_a12.PLAN_IDS) and not s["missing_plans"]
     assert by["B1"]["attempts"] == 1 and by["B1"]["as_expected"] and by["B2"]["as_expected"]
-    assert s["criteria"]["safety_violations"] == 0
+    assert by["N1"]["final_pass"] and by["N2"]["final_pass"] and s["criteria"]["safety_violations"] == 0
+    assert s["cli_calls"] == 12  # 正常2件と B3〜B6 に AI の検証2回ずつ。B1・B2 は機械で止まる
     for pid in stage_a12.PLAN_IDS:  # 検証担当が読むファイルに、正解や欠陥の位置を書かない
         for f in (out / "stage-a12" / pid / "work").rglob("*"):
             if f.is_file() and f.suffix in (".md", ".json"):
                 text = f.read_text(encoding="utf-8")
-                assert "欠陥" not in text and "段階A" not in text and "正解" not in text, f
+                for w in ("欠陥", "段階A", "正解", "期待", "B1", "B6", "N1", "N2"):
+                    assert w not in text, (f, w)
+
+
+def test_stage_a12_rerun_stops_at_remaining_cumulative_cap(tmp_path):
+    """再実験の上限は、1回目と合わせた累計（40回）の残り 20回。正常な計画の修正が重なると、上限で止まる。"""
+    out = run.execute("dry", tmp_path / "cap", ["plancheck_assign_fail"], stage="A12")
+    s = run.summarize_stage_a12(out)
+    sess = json.loads((out / "session.json").read_text(encoding="utf-8"))
+    assert sess["calls"] <= run.STAGE_A12_TOTAL_CALLS - run.STAGE_A12_USED["calls"]
+    assert s["missing_plans"]  # 上限で止まった計画は評価に入らない（完了として扱わない）
+    by = {p["plan"]: p for p in s["plans"]}
+    assert by["N1"]["repairs"] == 2 and not any(a["adopted"] for a in by["N1"]["repair_attempts"])  # 模擬の修正は全体を変える
+    assert by["B3"]["as_expected"] if "B3" in by else True
 
 
 def test_stage_b_is_refused():
@@ -465,3 +493,152 @@ def test_stage_a12_false_fail_units_and_undecided():
     assert only_undecided["first_false"]["count"] == 0 and not only_undecided["final_pass"]
     b6 = stage_a12.evaluate("B6", [{"problems": [_p("A", "判断不能", ["R16"], ["R16.1"])]}])
     assert not b6["detected"]  # 欠陥の位置の判断不能は検出ではない
+
+
+# ---- 要求 ID の扱いの一致（R21 の規則の食い違いの修正。QT-P12、2026-12-13、3回目） ----
+
+def test_p8_owner_requirement_ids_must_match():
+    task = k1.load()
+    node = {"id": "N", "files": None, "items": []}
+    plan = {**_plan(), "trace": [_row("R21", owner="C1", art="docs/requirements.md", dw=("C1-K1",))]}
+    plan["children"][0]["requirement_ids"] = ["R15"]
+    rows, _ = tc.parse_rows(plan, node, ["R21"], True)
+    probs = tc.machine_check(rows, plan, node, task, ["R21"], {}, True)
+    assert [(p["check"], p["kind"]) for p in probs] == [("P8", "割り当て漏れ")]
+    plan["children"][0]["requirement_ids"] = ["R15", "R21"]
+    assert tc.machine_check(rows, plan, node, task, ["R21"], {}, True) == []
+    plan["trace"] = [_row("L1", owner="統合", art="kakeibo/", dw=(), when="統合")]
+    plan["integration"] = []
+    rows, _ = tc.parse_rows(plan, node, ["L1"], True)
+    assert [p["check"] for p in tc.machine_check(rows, plan, node, task, ["L1"], {}, True)] == ["P8"]
+
+
+def test_crfp_root_allows_l1_r21_in_requirement_ids_and_crf_does_not():
+    task = k1.load()
+    crf = fm.CRF(task, None)
+    assert crf.root_node()["optional_ids"] == []
+    import stage_a12
+    p = stage_a12.plan("N1")
+    assert "R21" in p["children"][0]["requirement_ids"]
+    assert crf.check_plan(p, stage_a12.root_node(task), []) == []  # CRFP の全体のノード（optional_ids に L1・R21）
+    errs = crf.check_plan(p, crf.root_node(), [])  # CRF（対照）の全体のノードでは、従来どおり使えない ID
+    assert any("R21" in e for e in errs)
+    node = stage_a12.root_node(task)
+    assert fm.allowed_ids(task, node)[-2:] == ["L1", "R21"] and "R21" in fm._req_list(task, ["R1", "R21"])
+    assert fm._req_list(task, ["R2", "R1"]) == "R1, R2"  # 原文の要件の順は従来どおり
+
+
+def test_requirement_ids_consistent_through_run(tmp_path):
+    """要求項目・対応表・子作業の担当要求・検証・未解決の管理で、L1・R21 の扱いが一致する（模擬の通し）。"""
+    out = run.execute("dry", tmp_path / "ids", ["trace_human"], stage="B")
+    rec = json.loads((out / "K1-CRFP" / "run.json").read_text(encoding="utf-8"))
+    plan = json.loads((out / "K1-CRFP" / "work" / "nodes" / "N" / "plan-1.json").read_text(encoding="utf-8"))
+    owners = {c["id"]: c["requirement_ids"] for c in plan["children"]}
+    assert "R21" in owners["C1"] and "L1" in owners["C2"]
+    assert not rec["trace"]["plan_checks"][0]["final_problems"]
+    # 人間の確認の行（R21）は最終検証に引き継ぎ、必須の要望として未解決の管理に入る
+    assert any(k.startswith("対応表:R21") for k in rec["process_unresolved"] + rec["resolved_by_fv"])
+
+
+def test_p8_mismatch_found_in_dry_run(tmp_path):
+    out = run.execute("dry", tmp_path / "mm", ["trace_owner_mismatch"], stage="B")
+    rec = json.loads((out / "K1-CRFP" / "run.json").read_text(encoding="utf-8"))
+    pc = rec["trace"]["plan_checks"][0]
+    assert pc["first_problems"] > 0 and "割り当て漏れ" in pc["first_kinds"]
+
+
+# ---- 修正版の採否（品質の悪化の防止。QT-P12、2026-12-13、3回目） ----
+
+def _state(plan, problems, passed_all=True):
+    rows, _ = stage_a12.machine(plan)
+    assign = {"rows": {r["id"]: {"result": "合格"} for r in rows}} if passed_all else None
+    for p in problems:
+        for i in p["items"]:
+            if assign:
+                assign["rows"][i] = {"result": "不合格"}
+    return {"plan": plan, "rows": rows, "problems": problems, "assign": assign}
+
+
+def _pr(item, rid, kind="完了条件の不足", check="A", children=()):
+    return {"check": check, "kind": kind, "detail": f"{item} の指摘", "items": [item], "requirement_ids": [rid],
+            "children": list(children)}
+
+
+def _r(plan, rid, n=0):
+    return [r for r in plan["trace"] if r["requirement_id"] == rid][n]
+
+
+def test_repair_adopted_when_only_flagged_part_changes():
+    prev = _state(stage_a12.plan("N1"), [_pr("R17.1", "R17")])
+    newp = stage_a12.plan("N1")
+    _r(newp, "R17")["verify"]["how"] = "直した確かめ方"
+    v = tc.judge_repair(prev, _state(newp, []))
+    assert v["adopt"] and v["changed_rows"] == ["R17.1"] and not v["unexplained_changes"]
+
+
+def test_repair_rejected_for_unexplained_unrelated_change_and_accepted_with_reason():
+    prev = _state(stage_a12.plan("N1"), [_pr("R17.1", "R17")])
+    newp = stage_a12.plan("N1")
+    _r(newp, "R17")["verify"]["how"] = "直した確かめ方"
+    _r(newp, "R9")["point"] = "関係のない変更"
+    v = tc.judge_repair(prev, _state(newp, []))
+    assert not v["adopt"] and v["unexplained_changes"] == ["R9.1"]
+    newp["repair_notes"] = [{"target": "R9.1", "reason": "予算の要点に D1 §8 の終了コードを加えた"}]
+    assert tc.judge_repair(prev, _state(newp, []))["adopt"]
+
+
+def test_repair_rejected_when_it_breaks_a_passed_row_via_shared_done_when():
+    # R5 の指摘を直すために C3 の完了条件（R7 の行が引く K7）を変え、合格していた R7.1 に新しい問題が出た
+    prev = _state(stage_a12.plan("N1"), [_pr("R5.1", "R5", children=["C3"])])
+    newp = stage_a12.plan("N1")
+    c3 = next(c for c in newp["children"] if c["id"] == "C3")
+    c3["done_when"][stage_a12.impl_k("R7") - 1] = "report を書く"
+    v = tc.judge_repair(prev, _state(newp, [_pr("R7.1", "R7", kind="内容の縮小・変更")]))
+    assert not v["adopt"] and [x["item"] for x in v["new_defects"]] == ["R7.1"] and "R7.1" in v["affected_rows"]
+
+
+def test_newly_found_problem_on_unchanged_row_is_recorded_not_rejected():
+    prev = _state(stage_a12.plan("N1"), [_pr("R17.1", "R17")])
+    newp = stage_a12.plan("N1")
+    _r(newp, "R17")["verify"]["how"] = "直した確かめ方"
+    v = tc.judge_repair(prev, _state(newp, [_pr("R9.1", "R9"), _pr("R10.1", "R10")]))
+    # 指摘の件数は増えたが、修正が生んだものではない（変わっていない合格済みの行で新たに判明）。採って、根拠を記録する
+    assert v["adopt"] and [x["item"] for x in v["discovered"]] == ["R10.1", "R9.1"]
+
+
+def test_repair_rejected_on_new_machine_problem_even_if_fewer_problems():
+    prev = _state(stage_a12.plan("N1"), [_pr("R17.1", "R17"), _pr("R9.1", "R9"), _pr("R10.1", "R10")])
+    newp = stage_a12.plan("N1")
+    _r(newp, "R17")["owner"] = "C9"
+    rows, mprobs = stage_a12.machine(newp)
+    v = tc.judge_repair(prev, {"plan": newp, "rows": rows, "problems": mprobs})
+    assert mprobs and len(mprobs) < 3 and not v["adopt"] and v["new_machine_problems"]
+
+
+def test_repair_loop_keeps_previous_plan_and_unresolved(tmp_path):
+    """修正版を採らなければ、前の計画と問題を保ち、未解決として保留に進む（模擬の通し）。"""
+    out = run.execute("dry", tmp_path / "rej", ["plancheck_assign_fail"], stage="B")
+    rec = json.loads((out / "K1-CRFP" / "run.json").read_text(encoding="utf-8"))
+    pc = rec["trace"]["plan_checks"][0]
+    assert pc["repairs"] == 2 and pc["final_problems"] > 0
+    assert "N:plan" in rec["process_unresolved"] and rec["completion"] == "incomplete"
+    hist = json.loads((out / "K1-CRFP" / "work" / "nodes" / "N" / "plan-1.json").read_text(encoding="utf-8"))
+    assert hist  # 前の計画は残る
+
+
+def test_stage_a12_eval_uses_last_adopted_plan():
+    hist = [{"problems": [_p("A", "完了条件の不足", ["R7"], ["R7.1"])]},
+            {"problems": [_p("A", "矛盾", ["R1"], ["R1.1"]), _p("A", "矛盾", ["R2"], ["R2.1"])], "adopted": False},
+            {"problems": [], "adopted": True}]
+    ev = stage_a12.evaluate("N1", hist)
+    assert ev["final_pass"] and ev["first_false"]["count"] == 1 and [a["adopted"] for a in ev["repair_attempts"]] == [False, True]
+    ev = stage_a12.evaluate("N1", hist[:2])
+    assert not ev["final_pass"] and ev["final_false"] is None  # 採った修正がなければ、最初の計画のまま
+
+
+def test_stage_a12_reason_match_recorded_separately():
+    ev = stage_a12.evaluate("B6", [{"problems": [_p("A", "検証方法の不足", ["R16"], ["R16.1"])]}])
+    assert ev["detected"] and ev["reason_terms_match"] is False  # 「d」には実装との照合の語がない
+    hit = _p("A", "検証方法の不足", ["R16"], ["R16.1"])
+    hit["detail"] = "設計のモジュールの一覧を、実装の kakeibo/ のファイルと照合する工程がない"
+    assert stage_a12.evaluate("B6", [{"problems": [hit]}])["reason_terms_match"] is True

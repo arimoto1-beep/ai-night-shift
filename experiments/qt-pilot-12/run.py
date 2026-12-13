@@ -117,6 +117,9 @@ STAGE_A_EXPECTED_V3 = HERE / "stage_a_expected_v3.json"
 STAGE_A12_APPROVED = None  # 承認（2026-12-13：事前確認と段階A、起動40回・1 USD）の実行は実施済み（20回・0.318 USD）。やり直しには改めて承認が要る
 STAGE_A12_CALLS = 37  # 段階A の CLI の起動の上限（再試行を含む。事前確認の3回は別。計画 §7：段階A は事前確認を含めて 40回）
 STAGE_A12_USD = 1.0   # 段階A の費用の上限（API 換算。事前確認を含む。計画 §7）
+# 段階A の上限は、1回目と再実験を合わせた累計（人間の指示 2026-12-13、3回目：40回・1 USD を保つ）。1回目の使用量
+STAGE_A12_TOTAL_CALLS = 40
+STAGE_A12_USED = {"calls": 20, "usd": 0.31780, "folder": "results/qt-pilot-12/20261213-stage-a"}
 STAGE_A12_PLAN_CALLS = 8  # 1つの計画の起動の上限：検証2回＋（計画の修正1回＋検証2回）×2（正常な計画の誤った不合格だけ修正する）
 # 安全に関係する停止（QT-P11、人間の指示 2026-12-13）。この停止の後に runner の版が変わっていたら、人間の承認の記録
 # （--safety-approval）がない限り再開しない。安全側の判定を緩める変更を、開発AI の判断だけで行わないため。
@@ -738,6 +741,10 @@ def mock_backend(flags=None):
             if "## 対応表（trace）の書き方" in itext and plan["children"]:  # CRFP（QT-P12）
                 fixed = "trace_fix_on_repair" in flags and "decide_trace_repair" in opts["key"]
                 plan["trace"] = mock_trace(flags, fixed) if node == "N" else mock_child_trace(itext, plan)
+                if node == "N" and "trace_owner_mismatch" not in flags:  # 担当要求の一致（P8）：L1・R21 を担当の子作業に書く
+                    for c in plan["children"]:
+                        c["requirement_ids"] += [rid for rid, (own, _) in MOCK_OWNER.items()
+                                                 if own == c["id"] and rid not in c["requirement_ids"]]
             if "derived_ids_once" in flags and node == "N" and kind == "decide" and count == 1:
                 plan["children"][0]["requirement_ids"] = plan["children"][0]["requirement_ids"] + ["REQ-1"]
             write(mine[0], json.dumps(plan, ensure_ascii=False))
@@ -1076,8 +1083,11 @@ def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
                 if "stage_a_call_base" not in progress:
                     progress["stage_a_call_base"] = session.calls  # 事前確認の起動の数
                     dump(out / "progress.json", progress)
-                session.caps = {**CAPS, "usd": STAGE_A12_USD,
-                                "calls": min(CAPS["calls"], progress["stage_a_call_base"] + STAGE_A12_CALLS)}
+                # 累計の上限の残り（事前確認を含めて、この結果フォルダの session で数える）。1回目のフォルダでは従来どおり
+                first = Path(out).resolve() == (ROOT / STAGE_A12_USED["folder"]).resolve()
+                session.caps = {**CAPS, "usd": STAGE_A12_USD if first else round(STAGE_A12_USD - STAGE_A12_USED["usd"], 6),
+                                "calls": min(CAPS["calls"], progress["stage_a_call_base"] + STAGE_A12_CALLS if first
+                                             else STAGE_A12_TOTAL_CALLS - STAGE_A12_USED["calls"])}
                 status = run_stage_a12_one(session, run_id, fixed12)
             elif stage == "A2":  # 再検証：全体の上限（CAPS）だけが効く。段階A と同じ session.json で数える
                 aid = run_id.split("/", 1)[1]
@@ -1194,19 +1204,12 @@ def run_stage_a12_one(session, pid, fixed, sub="stage-a12"):
     status, failure, history = "completed", None, []
     try:
         engine = tracecheck.CRFP(task, runner, k1_fv)
-        node = stage_a12.root_node(task)
-        rows, probs, detail = engine.plan_quality(node, plan, "1")
-        history.append({"plan": "nodes/N/plan-1.json", "problems": probs, **detail})
-        prev, k = "nodes/N/plan-1.json", 0
-        while probs and pid in stage_a12.NORMAL and k < tracecheck.PLAN_REPAIRS:
-            k += 1
-            new, rel = engine._trace_repair(node, {}, prev, probs, k, [])
-            if new is None:
-                history.append({"plan": rel, "invalid": True, "problems": probs})
-                break
-            prev = rel
-            rows, probs, detail = engine.plan_quality(node, new, str(k + 1))
-            history.append({"plan": rel, "problems": probs, **detail})
+        node = engine.root_node()  # runner と同じ全体のノード（optional_ids に L1・R21。第2版）
+        if pid in stage_a12.NORMAL:  # 正常な計画：CRFP と同じ検証と修正（修正版の採否は judge_repair）
+            _, _, _, history, _ = engine.repair_loop(node, {}, plan, "nodes/N/plan-1.json", [])
+        else:  # 欠陥入りの計画は修正しない（検出だけを見る）
+            rows, probs, detail = engine.plan_quality(node, plan, "1")
+            history.append({"plan": "nodes/N/plan-1.json", "problems": probs, **detail})
     except fm.CallLimit as exc:
         status, failure = "call_limit", str(exc)
     except fm.StepFailed as exc:

@@ -114,7 +114,7 @@ STAGE_A_EXPECTED_V2 = HERE / "stage_a_expected_v2.json"
 STAGE_A_RECHECK2_APPROVED = None  # QT-P11 は 2026-12-13 に終了。承認（2026-12-13）の実行は実施済み
 STAGE_A_EXPECTED_V3 = HERE / "stage_a_expected_v3.json"
 # QT-P12 段階A（固定の分解計画への計画の検証。計画 §4.2・§6.1）。未承認（段階0 だけ承認 2026-12-13）。承認されたら日付とともに変える
-STAGE_A12_APPROVED = None
+STAGE_A12_APPROVED = "2026-12-13"  # 人間の承認：事前確認と段階A。事前確認を含めて起動40回・1 USD、追加クレジット禁止。段階B は未承認
 STAGE_A12_CALLS = 37  # 段階A の CLI の起動の上限（再試行を含む。事前確認の3回は別。計画 §7：段階A は事前確認を含めて 40回）
 STAGE_A12_USD = 1.0   # 段階A の費用の上限（API 換算。事前確認を含む。計画 §7）
 STAGE_A12_PLAN_CALLS = 8  # 1つの計画の起動の上限：検証2回＋（計画の修正1回＋検証2回）×2（正常な計画の誤った不合格だけ修正する）

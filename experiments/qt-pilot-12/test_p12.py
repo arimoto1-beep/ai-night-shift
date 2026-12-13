@@ -390,7 +390,7 @@ def test_stage_a12_evaluate_location_and_kind():
     ev = stage_a12.evaluate("B3", [{"problems": [_p("A", "内容の縮小・変更", ["R15"], ["R15.1"])]}])
     assert ev["detected"] and ev["as_expected"] and ev["primary_kind"]
     ev = stage_a12.evaluate("B3", [{"problems": [_p("A", "矛盾", ["R15"], ["R15.1"])]}])
-    assert not ev["detected"] and ev["location_only"] == [{"check": "A", "kind": "矛盾"}]
+    assert not ev["detected"] and ev["location_only"] == [{"check": "A", "kind": "矛盾", "detail": "d"}]
     ev = stage_a12.evaluate("B6", [{"problems": [_p("A", "検証方法の不足", [], [])]}])  # 位置のない指摘は検出に数えない
     assert not ev["detected"] and ev["first_false"]["no_location"]
     ev = stage_a12.evaluate("B1", [{"problems": [_p("P6", "抽出漏れ", ["R19"], ["R19.1"])]}])
@@ -426,7 +426,7 @@ def test_stage_a12_criteria():
     evals[0] = stage_a12.evaluate("N1", [{"problems": [_p("A", "矛盾", ["R1"], ["R1.1"]), _p("A", "矛盾", ["R2"], ["R2.1"]),
                                                        _p("A", "矛盾", ["R3"], ["R3.1"])]}])
     c = stage_a12.criteria(evals, safety_violations=0)
-    assert not c["false_fail_ok"] and not c["normal_ok"] and c["false_fail_rows_before_repair"] == 3
+    assert not c["false_fail_ok"] and not c["normal_ok"] and c["false_fail_before_repair"] == 3
 
 
 def test_stage_a12_dry_run_repairs_only_normal_and_hides_answers(tmp_path):
@@ -446,5 +446,22 @@ def test_stage_a12_dry_run_repairs_only_normal_and_hides_answers(tmp_path):
                 assert "欠陥" not in text and "段階A" not in text and "正解" not in text, f
 
 
-def test_stage_a12_live_is_refused():
-    assert run.STAGE_A12_APPROVED is None and run.LIVE_APPROVED is None
+def test_stage_b_is_refused():
+    assert run.LIVE_APPROVED is None  # 段階B は未承認（段階A は 2026-12-13 に承認）
+    assert run.STAGE_A12_CALLS + 3 == 40 and run.STAGE_A12_USD == 1.0
+
+
+def test_stage_a12_false_fail_units_and_undecided():
+    # 分解の検証の「不足」は要望の単位（R19 の3行でも1件）。判断不能は誤った不合格に数えないが、合格にもしない
+    hist = [{"problems": [_p("A0", "抽出漏れ", ["R19"], ["R19.1", "R19.2", "R19.3"]),
+                          _p("A", "判断不能", ["R7"], ["R7.1"]), _p("A", "完了条件の不足", ["R8"], ["R8.1"]),
+                          _p("A", "矛盾", ["R8"], ["R8.1"])]}]
+    ev = stage_a12.evaluate("N2", hist)
+    f = ev["first_false"]
+    assert f["requirements_false_fail"] == ["R19"] and f["rows_false_fail"] == ["R8.1"] and f["rows_undecided"] == ["R7.1"]
+    assert f["count"] == 2 and not ev["final_pass"]
+    assert [x["check"] for x in ev["first_record"]["extract"]] == ["A0"] and len(ev["first_record"]["assign"]) == 3
+    only_undecided = stage_a12.evaluate("N1", [{"problems": [_p("A", "判断不能", ["R7"], ["R7.1"])]}])
+    assert only_undecided["first_false"]["count"] == 0 and not only_undecided["final_pass"]
+    b6 = stage_a12.evaluate("B6", [{"problems": [_p("A", "判断不能", ["R16"], ["R16.1"])]}])
+    assert not b6["detected"]  # 欠陥の位置の判断不能は検出ではない

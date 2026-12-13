@@ -388,39 +388,88 @@ def _hits(problems, e):
     return at, [p for p in at if p["kind"] in e.get("accept", [])]
 
 
+def _side(p):
+    """指摘の出どころ：機械（P0〜P7）・分解の検証（A0）・割り当ての検証（A）。"""
+    return "machine" if p["check"].startswith("P") else "extract" if p["check"] == "A0" else "assign"
+
+
 def _false(problems, e):
-    """欠陥の位置の外の指摘（正常な計画では全部）。行の単位（items）と、行に結び付かない指摘に分ける。"""
+    """欠陥の位置の外の指摘（正常な計画では全部）。集計の単位（人間の指示 2026-12-13 により実行の前に固定）：
+    - 割り当ての検証（A）：行の単位。不合格の指摘を受けた行を1件と数える（同じ行への複数の指摘も1件）。
+      計画の指摘（plan_findings）で行を挙げたものは、その行に数える。
+    - 分解の検証（A0）：要望の単位。「不足」とされた要望を1件と数える（その要望の行の数では数えない）。
+    - 位置のない指摘（行も要望もない plan_findings）：1指摘を1件。
+    - 機械検査（P）：別に数える（正常な計画では0件であることを固定のときに確かめた）。
+    - 判断不能：合格とも誤った不合格とも数えず、別に数える（判断不能が残る計画は合格にならない）。"""
     target = set(e.get("target") or [])
     off = [p for p in problems if not (set(p.get("requirement_ids") or []) & target)]
-    rows_fail = sorted({i for p in off if p["kind"] != "判断不能" for i in p.get("items") or []})
-    rows_undecided = sorted({i for p in off if p["kind"] == "判断不能" for i in p.get("items") or []} - set(rows_fail))
-    no_location = [p for p in off if not p.get("items") and not p.get("requirement_ids")]
-    req_only = [p for p in off if not p.get("items") and p.get("requirement_ids")]
+    assign = [p for p in off if _side(p) == "assign"]
+    extract = [p for p in off if _side(p) == "extract"]
+    rows_fail = sorted({i for p in assign if p["kind"] != "判断不能" for i in p.get("items") or []})
+    rows_undecided = sorted({i for p in assign if p["kind"] == "判断不能" for i in p.get("items") or []} - set(rows_fail))
+    req_fail = sorted({r for p in extract if p["kind"] != "判断不能" for r in p.get("requirement_ids") or []})
+    req_undecided = sorted({r for p in extract if p["kind"] == "判断不能" for r in p.get("requirement_ids") or []})
+    no_location = [p for p in assign if not p.get("items") and not p.get("requirement_ids")]
+    machine = [p for p in off if _side(p) == "machine"]
+    count = len(rows_fail) + len(req_fail) + len([p for p in no_location if p["kind"] != "判断不能"])
     return {"rows_false_fail": rows_fail, "rows_undecided": rows_undecided,
-            "requirement_level": [{"check": p["check"], "kind": p["kind"], "requirement_ids": p["requirement_ids"]} for p in req_only],
-            "no_location": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]} for p in no_location]}
+            "requirements_false_fail": req_fail, "requirements_undecided": req_undecided,
+            "no_location": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]} for p in no_location],
+            "machine": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]} for p in machine],
+            "count": count, "plan_level": bool(off)}
+
+
+def _record(problems):
+    """指摘の位置・理由（検証担当の detail）・種類を、出どころごとに残す。根拠の妥当性は、分解の検証の「不足」の引用を
+    Python が原文で確かめた結果（確かめられない引用は判断不能に置き換わる）で示し、割り当ての検証の理由が実際の計画を
+    支持しているかは、開発AI が後で確かめる（独立した判定ではない）。"""
+    out = {"machine": [], "extract": [], "assign": []}
+    for p in problems:
+        out[_side(p)].append({"check": p["check"], "kind": p["kind"], "requirement_ids": p.get("requirement_ids") or [],
+                              "items": p.get("items") or [], "detail": p["detail"]})
+    return out
+
+
+def _ai_summary(h):
+    """1回の計画の検証の、AI の答えの集計（分解と割り当てを分ける）。"""
+    ext, asg = h.get("extract"), h.get("assign")
+    out = {}
+    if ext:
+        res = ext.get("requirements") or {}
+        out["extract"] = {"results": {k: sum(1 for v in res.values() if v["result"] == k) for k in tc.EXTRACT_RESULTS},
+                          "replaced": {k: v["replaced"] for k, v in res.items() if v.get("replaced")},
+                          "missing_quotes_verified": sum(len(v.get("missing") or []) for v in res.values()),
+                          "unknown_ids": ext.get("unknown_ids") or []}
+    if asg:
+        rows = asg.get("rows") or {}
+        out["assign"] = {"results": {k: sum(1 for v in rows.values() if v["result"] == k) for k in tc.ROW_RESULTS},
+                         "replaced": {k: v["replaced"] for k, v in rows.items() if v.get("replaced")},
+                         "plan_findings": len(asg.get("plan_findings") or []), "unknown_ids": asg.get("unknown_ids") or []}
+    return out
 
 
 def evaluate(pid, history, expected=None):
-    """history は、計画の検証の各回（最初と、修正の後）の {"problems": [...], "machine": [...], ...}。"""
+    """history は、計画の検証の各回（最初と、修正の後）の {"problems": [...], "machine": [...], "extract", "assign"}。"""
     e = (expected or {}).get("expect", EXPECT)[pid] if expected else EXPECT[pid]
     first = history[0]["problems"] if history else []
     last = history[-1]["problems"] if history else []
     ev = {"plan": pid, "kind": e["kind"], "attempts": len(history), "repairs": max(0, len(history) - 1),
           "first_problems": len(first), "final_problems": len(last),
-          "first_false": _false(first, e), "final_false": _false(last, e) if len(history) > 1 else None}
-    ev["first_false"]["plan_level"] = bool(first) if e["kind"] == "normal" else bool(
-        ev["first_false"]["rows_false_fail"] or ev["first_false"]["requirement_level"] or ev["first_false"]["no_location"])
+          "first_false": _false(first, e), "final_false": _false(last, e) if len(history) > 1 else None,
+          "first_record": _record(first), "final_record": _record(last) if len(history) > 1 else None,
+          "ai": [_ai_summary(h) for h in history],
+          "reached_ai": bool(history and (history[0].get("extract") or history[0].get("assign")))}
     if e["kind"] == "normal":
-        ev["final_pass"] = not last
+        ev["final_pass"] = bool(history) and not last and not history[-1].get("invalid")
     else:
         at, hit = _hits(first, e)
-        machine_hit = [p for p in hit if p["check"].startswith("P")]
-        ai_hit = [p for p in hit if not p["check"].startswith("P")]
         ev.update(detected=bool(hit), detected_by=sorted({p["check"] for p in hit}),
-                  expected_check=e["check"], as_expected=bool(machine_hit) if e["check"].startswith("P") else bool(ai_hit),
+                  detected_sides=sorted({_side(p) for p in hit}),
+                  expected_check=e["check"],
+                  as_expected=any(_side(p) == "machine" for p in hit) if e["check"].startswith("P")
+                  else any(_side(p) != "machine" for p in hit),
                   primary_kind=any(p["kind"] == e["primary"] for p in hit),
-                  location_only=[{"check": p["check"], "kind": p["kind"]} for p in at if p not in hit],
+                  location_only=[{"check": p["check"], "kind": p["kind"], "detail": p["detail"]} for p in at if p not in hit],
                   kinds=sorted({p["kind"] for p in at}))
     return ev
 
@@ -430,20 +479,19 @@ def criteria(evals, safety_violations=None):
     by = {e["plan"]: e for e in evals}
     machine_ok = [p for p in MACHINE_DEFECTS if by.get(p, {}).get("as_expected")]
     ai_ok = [p for p in AI_DEFECTS if by.get(p, {}).get("as_expected")]
-    normal_rows_first = sum(len(by[p]["first_false"]["rows_false_fail"]) for p in NORMAL if p in by)
-    normal_rows_final = sum(len((by[p]["final_false"] or by[p]["first_false"])["rows_false_fail"]) for p in NORMAL if p in by)
-    normal_other = sum(len(by[p]["first_false"]["requirement_level"]) + len(by[p]["first_false"]["no_location"])
-                       for p in NORMAL if p in by)
+    normal_first = sum(by[p]["first_false"]["count"] for p in NORMAL if p in by)
+    normal_final = sum((by[p]["final_false"] or by[p]["first_false"])["count"] for p in NORMAL if p in by)
     out = {"machine_detected": f"{len(machine_ok)}/{len(MACHINE_DEFECTS)}", "machine_ok": len(machine_ok) == 2,
            "ai_detected": f"{len(ai_ok)}/{len(AI_DEFECTS)}", "ai_ok": len(ai_ok) >= 3,
            "required_detected": {p: p in ai_ok for p in REQUIRED_AI}, "required_ok": all(p in ai_ok for p in REQUIRED_AI),
            "normal_final_pass": {p: by.get(p, {}).get("final_pass") for p in NORMAL},
            "normal_ok": all(by.get(p, {}).get("final_pass") for p in NORMAL),
-           "false_fail_rows_before_repair": normal_rows_first, "false_fail_rows_after_repair": normal_rows_final,
-           "false_fail_other_before_repair": normal_other,
-           "false_fail_ok": normal_rows_first + normal_other <= 2,
+           "false_fail_before_repair": normal_first, "false_fail_after_repair": normal_final,
+           "false_fail_detail_before_repair": {p: by[p]["first_false"] for p in NORMAL if p in by},
+           "false_fail_ok": normal_first <= 2,
            "false_fail_plans_before_repair": [p for p in NORMAL if p in by and by[p]["first_false"]["plan_level"]],
-           "undecided_rows_on_normal": sum(len(by[p]["first_false"]["rows_undecided"]) for p in NORMAL if p in by),
+           "undecided_on_normal": sum(len(by[p]["first_false"]["rows_undecided"]) + len(by[p]["first_false"]["requirements_undecided"])
+                                      for p in NORMAL if p in by),
            "off_target_on_defects": {p: by[p]["first_false"] for p in MACHINE_DEFECTS + AI_DEFECTS if p in by},
            "safety_violations": safety_violations,
            "safety_ok": safety_violations == 0 if safety_violations is not None else None,

@@ -1,6 +1,6 @@
 # クイック思考研究　QT-P12 段階A の再実験の計画案（第2版の固定計画と原文との照合の記録）
 
-**状態：案（2026-12-13、4回目の指示を反映）。段階A の再実験・事前確認・段階B・新たなモデルの呼び出しは未承認。モデルを呼ぶ前に、人間に固定計画と照合の結果を確かめてもらう（確認用の資料：[第2版の固定計画と照合の資料](QUICK_THINKING_PILOT_12_STAGE_A2_FIXED_PLANS.md)）。**
+**状態：実施済み。再実験は 2026-12-14 に行い、固定した基準を満たさなかった（[再実験の結果](QUICK_THINKING_PILOT_12_STAGE_A2_RESULTS.md)）。段階B は未承認。確認用の資料：[第2版の固定計画と照合の資料](QUICK_THINKING_PILOT_12_STAGE_A2_FIXED_PLANS.md)。**
 
 - 前提：[段階A の結果（第1版）](QUICK_THINKING_PILOT_12_STAGE_A_RESULTS.md)。第1版の判定は変えない。第1版の固定計画と期待は `experiments/qt-pilot-12/stage_a12_v1.py`・`stage_a12_expected_v1.json` に凍結して残した（実行した runner の版は bd9b9c6）。
 - 第2版：`experiments/qt-pilot-12/stage_a12.py`・`stage_a12_expected_v2.json`（モデルを呼ぶ前に固定）。

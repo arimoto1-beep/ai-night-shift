@@ -106,7 +106,9 @@ def plan_md(pid):
         lt = r.get("later")
         later = f"{lt['owner']}・{lt['when']}：{cell(lt['what'])}／{cell(lt['how'])}" if lt else "—"
         out.append(f"| {r['id']} | {cell(r['quote'])} | {cell(r['point'])} | {r['owner']} | {cell(r['artifact'])} | {dw} | "
-                   f"{v['method']}・{v['when']}{('・' + v['kind']) if v.get('kind') else ''} | {cell(v['how'])} | {later} |")
+                   f"{v['method']}・{v['when']}{('・' + v['kind']) if v.get('kind') else ''}"
+                   f"{('・試験ごとの上限 ' + str(v['per_test_seconds']) + '秒') if v.get('per_test_seconds') is not None else ''} | "
+                   f"{cell(v['how'])} | {later} |")
     return "\n".join(out)
 
 
@@ -197,14 +199,32 @@ def main():
     for pid in ("B1", "B2", "B3", "B4", "B5", "B6"):
         groups = " ＋ ".join("（" + "・".join(g) + "）" for g in fixed["expect"][pid]["reason"])
         L.append(f"| {pid}{'（必須）' if pid in s.REASON_REQUIRED else ''} | {cell(groups)} | {cell(fixed['reason_criteria'][pid])} |")
+    L += ["", "**判定の例（人間が確認した。基準の文の読み方を示す。例にない文も基準の文で判定する）**", ""]
+    for pid, ex in fixed["reason_examples"].items():
+        for verdict, items in ex.items():
+            for x in items:
+                L.append(f"- {pid}・{verdict}：「{x}」")
+    L += ["", f"- 判断不能の扱い：{fixed['reason_undecidable']}。判断不能は一致として扱わない。"]
     L += ["", "## 6. 検証の時点で成果物がそろうか（行ごと）", "",
           "`stage_a12.timing_check`：行の成果物・確かめ方・later の方法が触れる成果物のファイルについて、作る子作業を files から求め、"
           "工程の検証なら担当とその依存（推移的）の子作業に、統合・最終検証ならいずれかの子作業にあるかを確かめる（機械の確認。"
           "確かめ方の文に書かれたファイルだけを見る）。", "", "### N1", "", timing_md("N1"), "", "### N2", "", timing_md("N2"), "",
           "欠陥入りの計画で、そろわない行："]
+    tail = []
+    tail += ["", "### 6.1 完了条件と検証方法の対応（完了条件を満たすことと、検証方法がそのすべてを確かめられることの区別）", "",
+             "完了条件を満たすのは実行担当の責任、完了条件のすべてを確かめられる検証方法を置くのは計画の責任である。下の表は、正常な計画の"
+             "行ごとに、引く完了条件のそれぞれを、どの検証が確かめるかを示す（`stage_a12.coverage`。開発AI の判断で独立した確認ではない。"
+             "引く完了条件のすべてに検証があることは Python が確かめる）。読んで確かめられない部分（試験ごとの5秒）は、機械の検証"
+             "（R18.2。runner が記録した試験ごとの時間を、行の per_test_seconds と照合する。試験全体の時間では代えない）が受け持つ。"]
+    for pid in ("N1", "N2"):
+        tail += ["", f"**{pid}**", "", "| 行 | 完了条件 | 確かめる検証 |", "| --- | --- | --- |"]
+        for rid, cov in s.coverage(pid).items():
+            for ref, sides in cov.items():
+                tail.append(f"| {rid} | {ref} | {cell('／'.join(sides))} |")
     for pid in ("B1", "B2", "B3", "B4", "B5", "B6"):
         bad = fixed["plans"][pid]["timing_problems"]
         L.append(f"- {pid}：" + ("なし" if not bad else "、".join(f"{x['row']}（{'；'.join(x['problems'])}）" for x in bad)))
+    L += tail
     L += ["", "## 7. 固定の値", "", "| 計画 | 行の数 | digest（先頭16字） | 機械検査の指摘 |", "| --- | --- | --- | --- |"]
     for pid in s.PLAN_IDS:
         x = fixed["plans"][pid]

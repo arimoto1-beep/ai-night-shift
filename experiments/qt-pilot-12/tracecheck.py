@@ -86,7 +86,7 @@ TRACE_COMMON = f"""- owner は、その項目の成果物を作る子作業の i
 - artifact は、その項目を満たす成果物のファイル（/work/deliverable/ からの相対パス）と、その中の箇所です。owner の子作業の files にあるファイルにしてください。
 - done_when は、owner の子作業の完了条件を「C1-K2」（C1 の done_when の2番目）の形で引きます。完了条件は、要求項目の内容を狭めたり変えたりしないでください。owner が「{INTEG}」なら空配列でかまいません。
 - verify は、その項目の達成を、誰が・いつ・どう確かめるかです。
-  - method：機械・AI・人間のどれか。機械の検証は runner が実行し、kind は「試験の実行」（owner の試験がすべて通る）・「ファイルの存在」（artifact のファイルがある）・「語の出現」（artifact のファイルに terms の語がすべてある）だけが使えます。
+  - method：機械・AI・人間のどれか。機械の検証は runner が実行し、kind は「試験の実行」（owner の試験がすべて通る）・「ファイルの存在」（artifact のファイルがある）・「語の出現」（artifact のファイルに terms の語がすべてある）だけが使えます。要望が試験ごとの時間の上限を求める場合は、「試験の実行」の verify に per_test_seconds（秒）を加えてください。runner が試験ごとの時間（準備・本体・後始末の合計）を記録して照合します。
   - when：工程の検証（owner の子作業の検証担当）・統合（この仕事の統合の検証担当）・最終検証（仕事の終わりの最終検証）のどれか。確かめるのに必要な成果物が、その時点でそろっていることを確かめてください。
   - 人間の確認は、夜間の無人実行では行えません。人間の検証の行は最終検証に引き継がれ、成果物の根拠で確かめられなければ未解決になります。
 - 分解の時点で確定できない情報（後の工程で決まるもの）は、無理に確定しないでください。その場合は later に、後で確かめる対象・担当（子作業の id か {INTEG}）・時点・方法を書いてください。形式: {LATER_EXAMPLE}。なければ null。
@@ -96,7 +96,7 @@ TRACE_COMMON = f"""- owner は、その項目の成果物を作る子作業の i
 def root_guide(universe):
     return f"""## 対応表（trace）の書き方（QT-P12）
 plan に "trace" を加えてください。trace は、人間の要望を確かめられる単位（要求項目）に分け、要求項目ごとに1行とした配列です。runner が各行に ID（R15.1 など）を付けます。
-- 対象の要望：{', '.join(universe)}。L1 は request.md の成果物の配置、R21 は request.md の「決めたことは要求仕様か設計に書く。」です。どの要望も1行以上書いてください。
+- 対象の要望：{', '.join(universe)}。L1 は request.md の成果物の配置、R21 は request.md の「D1 に書いていない点は、要望の範囲で決めてよい。決めたことは要求仕様か設計に書く。」です。どの要望も1行以上書いてください。
 - 行の要望は、その行の担当の子作業の requirement_ids にも書いてください（担当が「{INTEG}」なら integration に書きます）。L1・R21 も同じです。
 - 1つの要望が複数の内容（一覧の項目・数値・条件・対象の範囲）を含む場合は、内容ごとに行を分けてください。一覧を求める要望は、原文と資料（/work/request/inputs/）から項目を数え、すべての項目（名前・引数・キーなど）を、行の point か quote に書いてください。
 - quote は、要望の原文か資料から改変せずに写した、その項目に当たる部分です（runner が原文にあるかを確かめます）。point は要点です。
@@ -167,7 +167,9 @@ def parse_rows(plan, node, universe, root):
                    verify={"method": str(verify.get("method") or "").strip(), "kind": str(verify.get("kind") or "").strip(),
                            "terms": [str(x) for x in verify.get("terms") or [] if isinstance(x, str)]
                            if isinstance(verify.get("terms"), list) else [],
-                           "when": str(verify.get("when") or "").strip(), "how": str(verify.get("how") or "").strip()},
+                           "when": str(verify.get("when") or "").strip(), "how": str(verify.get("how") or "").strip(),
+                           # 試験ごとの時間の上限（秒）。要望が求める場合だけ書く（値は題材の要望から。runner は記録した時間と照合する）
+                           **({"per_test_seconds": verify["per_test_seconds"]} if "per_test_seconds" in verify else {})},
                    later=None if later is None else {k: str(later.get(k) or "").strip() for k in ("what", "owner", "when", "how")})
         rows.append(row)
     return rows, problems
@@ -255,6 +257,10 @@ def machine_check(rows, plan, node, task, universe, terms, root):
             probs.append(_problem("P4", "検証方法の不足", f"{iid} の検証方法（method・when・how）が足りないか、使えない値です。", **where))
         elif v["method"] == "機械" and (v["kind"] not in MACHINE_KINDS or (v["kind"] == "語の出現" and not v["terms"])):
             probs.append(_problem("P4", "検証方法の不足", f"{iid} の機械の検証 {v['kind']!r} は runner が実行できません。", **where))
+        elif "per_test_seconds" in v and not (v["method"] == "機械" and v["kind"] == "試験の実行"
+                                              and isinstance(v["per_test_seconds"], (int, float))
+                                              and not isinstance(v["per_test_seconds"], bool) and v["per_test_seconds"] > 0):
+            probs.append(_problem("P4", "検証方法の不足", f"{iid} の per_test_seconds は、機械の「試験の実行」に正の秒数で書いてください。", **where))
         elif v["when"] == "工程の検証" and owner == INTEG:
             probs.append(_problem("P4", "検証方法の不足", f"{iid} は統合が担当なので、工程の検証では確かめられません。", **where))
         # P5 引用の実在（全体の計画）
@@ -375,6 +381,7 @@ def make_checks(rows, node_id):
     for r in rows:
         v = r["verify"]
         entries = [(r["id"], v["method"], v["kind"], v["terms"], v["when"], r["owner"], v["how"], r["point"])]
+        limit = v.get("per_test_seconds")
         if r["later"]:
             lt = r["later"]
             entries.append((f"{r['id']}-後", "AI", "", [], lt["when"], lt["owner"], lt["how"], lt["what"]))
@@ -388,7 +395,7 @@ def make_checks(rows, node_id):
             checks.append({"id": cid, "row": r["id"], "requirement_id": r["requirement_id"], "method": method, "kind": kind,
                            "terms": terms, "when": when, "owner": owner, "how": how, "what": what,
                            "artifact": r["artifact"], "file": artifact_file(r), "target": list(target),
-                           "quote": r["quote"]})
+                           "quote": r["quote"], **({"per_test_seconds": limit} if limit is not None and cid == r["id"] else {})})
     return checks
 
 
@@ -397,7 +404,19 @@ def machine_result(check, files, tests):
     if check["kind"] == "試験の実行":
         ok = bool(tests) and bool(tests.get("targets")) and not tests.get("failed") and not tests.get("collect_errors") \
             and not tests.get("runner_error")
-        return ok, "試験がすべて通った" if ok else "試験が通っていない（または試験がない）"
+        if not ok:
+            return False, "試験が通っていない（または試験がない）"
+        limit = check.get("per_test_seconds")
+        if limit is not None:  # 試験ごとの時間（準備・本体・後始末の合計）を、行の上限と照合する。全体の時間では代えない
+            each = tests.get("tests") or []
+            unknown = [x["id"] for x in each if not isinstance(x.get("duration"), (int, float))]
+            over = [f"{x['id']}（{x['duration']}秒）" for x in each
+                    if isinstance(x.get("duration"), (int, float)) and x["duration"] > limit]
+            if not each or unknown or over:
+                return False, (f"試験ごとの時間が {limit} 秒を超えた: {', '.join(over)}" if over else
+                               f"試験ごとの時間の記録がない: {', '.join(unknown) or '試験の一覧がない'}")
+            return True, f"試験がすべて通り、試験ごとの時間がすべて {limit} 秒以内"
+        return ok, "試験がすべて通った"
     if check["kind"] == "ファイルの存在":
         ok = f in files or (f.endswith("/") and any(p.startswith(f) for p in files))
         return ok, "ファイルがある" if ok else f"{f} がない"
@@ -705,7 +724,7 @@ class CRFP(fm.CRF):
             "- 網羅：原文の内容がすべて要求項目に含まれている。",
             "- 不足：含まれていない内容がある。missing に、その内容を原文か資料から改変せずに写した引用（file と quote）と、何が足りないか（detail）を書く。",
             "- 判断不能：決められない。",
-            f"対象の要望（それぞれ1件ずつ）：{', '.join(self.universe)}。L1 は request.md の成果物の配置、R21 は request.md の「決めたことは要求仕様か設計に書く。」です。",
+            f"対象の要望（それぞれ1件ずつ）：{', '.join(self.universe)}。L1 は request.md の成果物の配置、R21 は request.md の「D1 に書いていない点は、要望の範囲で決めてよい。決めたことは要求仕様か設計に書く。」です。",
             "", "## 読むファイル", f"- /work/{rows_rel}（判断担当の要求項目と対応表）",
             "- /work/request/request.md、/work/request/requirements.md、/work/request/supplement.md、/work/request/inputs/（人間の要望の原文と資料）",
             "", "## 書き出し方", "次の形式の JSON オブジェクトだけを書いてください。",

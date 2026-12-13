@@ -620,7 +620,8 @@ class Runner:
             report = result.get("report") or {}
             stored = {"targets": targets, "passed": report.get("passed"), "failed": report.get("failed"),
                       "collect_errors": [{"id": e["id"], "detail": e["detail"][-400:]} for e in report.get("collect_errors") or []],
-                      "tests": [{"id": t["id"], "outcome": t["outcome"], **({"detail": t["detail"][-400:]} if t.get("detail") else {})}
+                      "tests": [{"id": t["id"], "outcome": t["outcome"], **({"detail": t["detail"][-400:]} if t.get("detail") else {}),
+                                 **({"duration": t["duration"]} if isinstance(t.get("duration"), (int, float)) else {})}
                                 for t in report.get("tests") or []],
                       "runner_error": None if report else (result.get("error") or result.get("skipped")
                                                            or ("timeout" if result.get("timed_out") else "no_report"))}

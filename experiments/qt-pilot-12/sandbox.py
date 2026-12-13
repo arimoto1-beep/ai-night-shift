@@ -57,8 +57,10 @@ signal.signal(signal.SIGALRM, on_alarm)
 
 class Collect:
     def __init__(self):
-        self.tests, self.errors = {}, []
+        self.tests, self.errors, self.durations = {}, [], {}
     def pytest_runtest_logreport(self, report):
+        # 試験ごとの時間（準備・本体・後始末の合計。QT-P12 改訂2：記録だけで、判定の振る舞いは変えない）
+        self.durations[report.nodeid] = self.durations.get(report.nodeid, 0.0) + float(getattr(report, "duration", 0.0) or 0.0)
         if report.when != "call" and report.outcome == "passed":
             return
         entry = self.tests.setdefault(report.nodeid, {"id": report.nodeid, "outcome": "passed"})
@@ -86,6 +88,8 @@ except BaseException as e:
     code = -1
     collect.errors.append({"id": "<pytest>", "detail": (type(e).__name__ + ": " + str(e))[:500]})
 tests = list(collect.tests.values())
+for t in tests:
+    t["duration"] = round(collect.durations.get(t["id"], 0.0), 3)
 out = {"exit": code, "tests": tests, "collect_errors": collect.errors,
        "passed": sum(t["outcome"] == "passed" for t in tests),
        "failed": sum(t["outcome"] in ("failed", "error") for t in tests),

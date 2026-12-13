@@ -18,7 +18,8 @@ QT-P11 の runner（[experiments/qt-pilot-11](../qt-pilot-11/README.md)）を写
 | `run.py` | 段階B は K1-CRF（対照）と K1-CRFP（新方式）。上限（起動 480回・6 USD・8時間）、CRFP の計画の検証のための 40回、段階A（`stage-a12`・`stage-a12-dry`、`summarize_stage_a12`）、模擬モデルの場面 |
 | `stage_a12.py` | 段階A の固定計画の第2版・改訂1（正常な計画を原文と行ごとに照合して作り直したもの）、期待の固定（`python stage_a12.py fix`）、検証の時点の確認（`timing_check`）、評価（最後に採った計画、位置・種類・理由）と基準（B3・B6 は理由の意味的な一致も必須。`REASON_CRITERIA`、`reason_review_template`・`apply_reason_review`） |
 | `make_stage_a2_materials.py` | 第2版の固定計画と照合の確認用の資料（[資料](../../docs/research/QUICK_THINKING_PILOT_12_STAGE_A2_FIXED_PLANS.md)）を、原文とコードから作る |
-| `stage_a12_expected_v2.json` | 第2版の期待（モデルを呼ぶ前に固定。改訂1。理由の語の組と意味的な照合の基準、検証の時点の確認の結果を含む。改訂0 は Git の 5471920） |
+| `stage_a12_expected_v2.json` | 第2版の期待（モデルを呼ぶ前に固定。改訂2。理由の語の組と意味的な照合の基準・判定の例、検証の時点の確認の結果を含む。改訂0 は Git の 5471920、改訂1 は a8d2fee） |
+| `sandbox.py` | 試験の隔離実行。改訂2で、試験ごとの時間（準備・本体・後始末の合計）の記録を加えた（判定の振る舞いは変えていない）。対応表の行が `per_test_seconds` を書いた場合だけ、`tracecheck.machine_result` が照合する |
 | `stage_a12_v1.py`・`stage_a12_expected_v1.json` | 第1版（1回目の段階A で使ったもの。凍結。元の名前は `stage_a12_expected.json`） |
 | `test_p12.py` | QT-P12 の模擬の試験。`test_p11.py`（QT-P11 の試験）も、同じフォルダで回帰の確認に使う |
 

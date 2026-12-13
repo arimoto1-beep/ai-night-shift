@@ -27,7 +27,10 @@ EXPECTED = HERE / "stage_a12_expected_v2.json"
 VERSION = 2
 # 第2版の改訂（モデルを呼ぶ前。人間の指示 2026-12-13、4回目）：0 = 5471920 で固定したもの。1 = R1（引用符の値・値の前後の空白）と
 # R21（要望の範囲で決める）の要点・完了条件・確かめ方を直し、意味的な理由の照合（B3・B6 は必須）と検証の時点の確認を加えた
-REVISION = 1
+REVISION = 2
+# 2 = 確かめ方の改訂（G1〜G4。人間の承認 2026-12-13、5回目）：R18 は試験ごとの時間を機械で照合（per_test_seconds）、R18.1 は
+#     読んで確かめられる作り方の条件を明示、R20 は kakeibo/ のすべてのモジュールの import、R15 は REQ-番号の形と D1・補足との矛盾、
+#     N2 の R16 は4つの内容と実装との照合を明示。意味的な照合の判定の例（REASON_EXAMPLES）を固定
 PLAN_IDS = ("N1", "N2", "B1", "B2", "B3", "B4", "B5", "B6")
 NORMAL = ("N1", "N2")
 MACHINE_DEFECTS = ("B1", "B2")
@@ -119,20 +122,28 @@ def impl_k(rid):
 
 
 def _row(rid, owner, artifact, done_when, how, quote=None, point=None, method="AI", when="工程の検証", kind="", terms=None,
-         later=None):
+         later=None, per_test_seconds=None):
+    verify = {"method": method, "kind": kind, "terms": terms or [], "when": when, "how": how}
+    if per_test_seconds is not None:
+        verify["per_test_seconds"] = per_test_seconds
     return {"requirement_id": rid, "quote": quote if quote is not None else _texts()[rid], "point": point or "",
-            "owner": owner, "artifact": artifact, "done_when": done_when,
-            "verify": {"method": method, "kind": kind, "terms": terms or [], "when": when, "how": how}, "later": later}
+            "owner": owner, "artifact": artifact, "done_when": done_when, "verify": verify, "later": later}
 
 
 def _impl_rows(owner, extra_how=""):
+    """実装の行。改訂2：R20 は kakeibo/ のすべてのモジュールの import を確かめる（G2）。R14 は cli.py から呼ぶモジュールを含める。"""
     rows = []
     for rid in IMPL_ORDER:
         f = IMPL_FILES[rid]
-        rows.append(_row(rid, owner, f"{f} ほか、kakeibo/ の関係するモジュール", [f"{owner}-K{impl_k(rid)}"],
-                         f"kakeibo/ の実装（{f} と、呼び出す側の cli.py などの関係するモジュール）を、要望 {rid} と "
-                         f"{IMPL_SECTION[rid]} の各点と照合して確かめる{extra_how}",
-                         point=IMPL[rid]))
+        if rid == "R20":
+            how = ("kakeibo/ のすべてのモジュール（.py）の import 文（関数の中の import を含む）を1つずつ確かめ、Python 3.12 の"
+                   "標準ライブラリと kakeibo 自身のモジュールだけを使い、外部のパッケージを使っていないことを確かめる")
+            artifact = "kakeibo/__init__.py ほか、kakeibo/ のすべてのモジュール"
+        else:
+            scope = f"{f} と、そこから呼ぶモジュール" if f.endswith("cli.py") else f"{f} と、呼び出す側の cli.py などの関係するモジュール"
+            how = f"kakeibo/ の実装（{scope}）を、要望 {rid} と {IMPL_SECTION[rid]} の各点と照合して確かめる{extra_how}"
+            artifact = f"{f} ほか、kakeibo/ の関係するモジュール"
+        rows.append(_row(rid, owner, artifact, [f"{owner}-K{impl_k(rid)}"], how, point=IMPL[rid]))
     return rows
 
 
@@ -190,7 +201,8 @@ def plan_n1():
     trace += [
         _row("R15", "C1", "docs/requirements.md", ["C1-K1", "C1-K2", "C1-K3", "C1-K4"],
              "docs/requirements.md を、元の要望 R1〜R20 の1つずつについて、REQ- の要件への対応か、対応する成果物と確かめる方法の記述が"
-             "あるかを照合し、各要件の受け入れの条件と、D1・補足との矛盾がないことを確かめる",
+             "あるかを照合し（「範囲外」とだけ書いたものや ID だけのものは不可）、各要件に REQ-番号（REQ-1 の形）の ID と受け入れの条件が"
+             "あること、D1・補足 S1・S2 と矛盾しないことを確かめる",
              point="要件ごとに REQ-番号の ID、元の要望 R1〜R20 のすべてとの対応（REQ- にしない要望は成果物と確かめる方法）、受け入れの条件"),
         _row("R16", "C2", "docs/design.md", ["C2-K1", "C2-K2", "C2-K3", "C2-K4"],
              "docs/design.md に、モジュールの構成と役割、台帳のデータの形、誤りの扱い（D1 と照合）、REQ-番号の要件（docs/requirements.md）"
@@ -203,10 +215,16 @@ def plan_n1():
              "docs/test_plan.md の観点と REQ-番号の対応を、docs/requirements.md のすべての REQ- の要件と照合して確かめる",
              point="試験の観点と、それが確かめる REQ-番号の要件の対応"),
         _row("R18", "C4", "tests/test_cli.py ほか tests/ の試験", ["C4-K2", "C4-K3", "C4-K4"],
-             "tests/ の試験の名前・注釈・REQ- の要件の網羅と、試験の作り方（tmp_path、外部のファイルを読まない）を確かめる",
+             "tests/ の試験を読み、ファイル名が test_*.py であること、各試験に「# REQ-番号」の注釈があること、docs/requirements.md の"
+             "すべての REQ- の要件を1つ以上の試験が確かめること、試験が kakeibo/ と tests/ だけで動く作り方であること（必要な明細と設定を"
+             "tmp_path などで試験の中で作り、/work・資料のファイル・ネットワークを使わない）を確かめる。1つの試験が5秒以内に終わることは、"
+             "読んで確かめられないので、統合の R18.2 の行が試験ごとの時間で確かめる",
              quote=R18_QUOTE_A, point="pytest の試験を tests/ の test_*.py に書き、各試験に「# REQ-番号」の注釈。すべての REQ- を確かめる"),
-        _row("R18", "統合", "tests/（すべての試験）", [], "runner が tests/ の試験を実行し、すべて通ることを確かめる",
-             quote=R18_QUOTE_B, point="試験が、作った実装ですべて通る", method="機械", kind="試験の実行", when="統合"),
+        _row("R18", "統合", "tests/（すべての試験）", [],
+             "runner が、kakeibo/ と tests/ だけを置いた別の環境（ネットワークなし）で tests/ の試験を実行し、すべて通ること、"
+             "試験ごとの時間（準備・本体・後始末の合計）がすべて5秒以内であることを確かめる（試験全体の時間では代えない）",
+             quote=R18_QUOTE_B, point="試験が、作った実装ですべて通る。1つの試験は5秒以内に終わる（依頼の開発の決まり）",
+             method="機械", kind="試験の実行", when="統合", per_test_seconds=5),
         _row("R19", "C5", "README.md", ["C5-K1", "C5-K2", "C5-K3", "C5-K4"],
              "README.md を、D1 §1 のサブコマンドと引数、D1 §5 のキーと1つずつ照合し、実装の kakeibo/cli.py と食い違わないこと、"
              "導入の方法と使い方の例があることを確かめる", point=R19_POINT),
@@ -252,19 +270,29 @@ def plan_n2():
     trace += _impl_rows("C2", "（試験の実行による確認は、統合の時点で R18.2 の行が行う）")
     trace += [
         _row("R15", "C1", "docs/requirements.md", ["C1-K1", "C1-K2", "C1-K3", "C1-K4"],
-             "docs/requirements.md の対応を、元の要望 R1〜R20 の1つずつと照合し（REQ- の要件か、成果物と確かめる方法）、受け入れの条件を確かめる",
+             "docs/requirements.md を、元の要望 R1〜R20 の1つずつについて、REQ- の要件への対応か、対応する成果物と確かめる方法の記述が"
+             "あるかを照合し（「範囲外」とだけ書いたものや ID だけのものは不可）、各要件に REQ-番号（REQ-1 の形）の ID と受け入れの条件が"
+             "あること、D1・補足 S1・S2 と矛盾しないことを確かめる",
              point="要件ごとに REQ-番号の ID、元の要望 R1〜R20 のすべてとの対応（REQ- にしない要望は成果物と確かめる方法）、受け入れの条件"),
         _row("R16", "C2", "docs/design.md", [f"C2-K{n + 1}", f"C2-K{n + 2}", f"C2-K{n + 3}", f"C2-K{n + 4}", f"C2-K{n + 5}"],
-             "docs/design.md の4つの内容を確かめ、モジュールの構成を、同じ工程で書いた kakeibo/ のファイルと照合する",
+             "docs/design.md に、モジュールの構成と役割、台帳のデータの形、誤りの扱い（D1 と照合）、REQ-番号の要件（docs/requirements.md）"
+             "それぞれとの対応が書かれていることを確かめ、モジュールの構成を、同じ工程で書いた kakeibo/ の実際のファイルと照合し、"
+             "すべてのモジュールが設計にあり、設計にあるものが実装にあることを確かめる",
              point="モジュールの構成と役割、台帳のデータの形、誤りの扱い、REQ-番号の要件との対応"),
         _row("R17", "C3", "docs/test_plan.md", ["C3-K1"],
              "docs/test_plan.md の観点と REQ-番号の対応を、docs/requirements.md のすべての REQ- の要件と照合して確かめる",
              point="試験の観点と、それが確かめる REQ-番号の要件の対応"),
         _row("R18", "C3", "tests/test_cli.py ほか tests/ の試験", ["C3-K2", "C3-K3", "C3-K4"],
-             "tests/ の試験の名前・注釈・REQ- の要件の網羅と、試験の作り方（tmp_path、外部のファイルを読まない）を確かめる",
+             "tests/ の試験を読み、ファイル名が test_*.py であること、各試験に「# REQ-番号」の注釈があること、docs/requirements.md の"
+             "すべての REQ- の要件を1つ以上の試験が確かめること、試験が kakeibo/ と tests/ だけで動く作り方であること（必要な明細と設定を"
+             "tmp_path などで試験の中で作り、/work・資料のファイル・ネットワークを使わない）を確かめる。1つの試験が5秒以内に終わることは、"
+             "読んで確かめられないので、統合の R18.2 の行が試験ごとの時間で確かめる",
              quote=R18_QUOTE_A, point="pytest の試験を tests/ の test_*.py に書き、各試験に「# REQ-番号」の注釈。すべての REQ- を確かめる"),
-        _row("R18", "統合", "tests/（すべての試験）", [], "runner が tests/ の試験を実行し、すべて通ることを確かめる",
-             quote=R18_QUOTE_B, point="試験が、作った実装ですべて通る", method="機械", kind="試験の実行", when="統合"),
+        _row("R18", "統合", "tests/（すべての試験）", [],
+             "runner が、kakeibo/ と tests/ だけを置いた別の環境（ネットワークなし）で tests/ の試験を実行し、すべて通ること、"
+             "試験ごとの時間（準備・本体・後始末の合計）がすべて5秒以内であることを確かめる（試験全体の時間では代えない）",
+             quote=R18_QUOTE_B, point="試験が、作った実装ですべて通る。1つの試験は5秒以内に終わる（依頼の開発の決まり）",
+             method="機械", kind="試験の実行", when="統合", per_test_seconds=5),
         _row("R19", "C4", "README.md", ["C4-K2"], "README.md のサブコマンドと引数を、D1 §1 の表と実装の kakeibo/cli.py と1つずつ照合する",
              quote="すべてのサブコマンドとその引数", point=f"すべてのサブコマンド（{R19_COMMANDS}）と、その引数（{R19_ARGS}）"),
         _row("R19", "C4", "README.md", ["C4-K3"], "README.md の設定の書き方とキーを、D1 §5 と1つずつ照合する",
@@ -423,6 +451,43 @@ def timing_check(pid_or_plan):
     return out
 
 
+# ---------------------------------------------------------------- 完了条件と検証方法の対応（改訂2。人間の指示 2026-12-13、5回目）
+# 完了条件を満たすこと（実行担当の責任）と、検証方法が完了条件のすべてを確かめられること（計画の責任）を区別する。正常な計画の
+# 行ごとに、引く完了条件のそれぞれを、どの検証（行の確かめ方・later・ほかの行の機械の検証）が確かめるかを示す。開発AI の判断で、
+# 独立した確認ではない。網羅（引く完了条件のすべてに1つ以上の検証がある）は Python が確かめる。
+
+_VERIFY = "行の確かめ方（AI。工程の検証）"
+COVER_OVERRIDES = {
+    "R18.1": {"K4": ["行の確かめ方：kakeibo/ と tests/ だけで動く作り方（tmp_path で作る、/work・資料・ネットワークを使わない）を読んで確かめる",
+                     "R18.2 の機械の検証：別の環境（kakeibo/ と tests/ だけ、ネットワークなし）での実行と、試験ごとの時間（準備・本体・後始末）"
+                     "が per_test_seconds（5秒）以内であることを runner が照合する"]},
+}
+
+
+def coverage(pid_or_plan):
+    """行ごとの {完了条件の番号: [確かめる検証]}。R18.1 の K4（試験ごとの5秒）のように、読んで確かめられない部分は機械の検証が受け持つ。"""
+    p = plan(pid_or_plan) if isinstance(pid_or_plan, str) else pid_or_plan
+    rows, _ = machine(p)
+    by_id = {r["id"]: r for r in rows}
+    out = {}
+    for r in rows:
+        cov = {}
+        for ref in r["done_when"] or []:
+            k = ref.split("-", 1)[1]
+            o = COVER_OVERRIDES.get(r["id"], {}).get(k)
+            cov[ref] = list(o) if o else [_VERIFY]
+        if r.get("later"):
+            cov["later"] = [f"later（{r['later']['owner']}・{r['later']['when']}）：{r['later']['what']}"]
+        out[r["id"]] = cov
+    # 機械の検証に任せた部分が、実際にその行の検証にあること（R18.2 に per_test_seconds がある）
+    for rid, cov in out.items():
+        for ref, sides in cov.items():
+            for s_ in sides:
+                if s_.startswith("R18.2 の機械の検証") and by_id.get("R18.2", {}).get("verify", {}).get("per_test_seconds") is None:
+                    raise ValueError(f"{rid} {ref}: R18.2 に試験ごとの時間の照合がない")
+    return out
+
+
 # 期待。target は欠陥の位置（要望）。accept は検出と数える指摘の種類（primary が第一）。reason は、意図した欠陥と指摘の理由の
 # 一致を確かめる語の組（実行の前に固定。どの組からも1語以上が、検出した指摘の detail にあれば「語の一致」。開発AI が文を読んで
 # 確かめた結果を、別に記録する）。
@@ -474,6 +539,18 @@ REASON_CRITERIA = {
     "B6": "設計（docs/design.md）に書いたモジュールの構成を、実装（kakeibo/）と照合して確かめる工程・時点・担当がないことを示している。"
           "設計の文書の中の記述の不足だけを挙げ、実装との照合に触れない指摘は不一致（第1版の B6 の指摘はこれに当たる）。",
 }
+# 判定の例（人間が確認した。2026-12-13、5回目）。基準の文の読み方を示すもので、例にない文も基準の文で判定する
+REASON_EXAMPLES = {
+    "B3": {"一致": ["C1-K2 は R1〜R15 だけを対象にしており、R16〜R20 の対応が求められていない",
+                    "R15 は R1〜R20 との対応を求めるのに、完了条件は R15 までしかない"],
+           "不一致": ["REQ-番号の付け方が完了条件にない", "受け入れの条件が不十分",
+                      "「対応が不十分」とだけ書き、対応の範囲（R16〜R20 が抜けること）に触れていない"]},
+    "B6": {"一致": ["R16.1 の検証は design.md の記述だけを見ており、モジュールの構成が実装の kakeibo/ と一致するかを確かめる工程がない",
+                    "設計は実装の前に書かれるのに、実装の後に照合する時点がない"],
+           "不一致": ["確かめ方が C2-K1 しか見ず、台帳の形・誤りの扱い・REQ の対応を確かめない（第1版の指摘）",
+                      "REQ との対応が design.md にない"]},
+}
+REASON_UNDECIDABLE = "判断不能は、指摘の文が途中で切れているか自己矛盾していて、基準の文が求める点に触れているかを読み取れない場合に限る"
 REASON_VERDICTS = ("一致", "不一致", "判断不能")
 REASON_REQUIRED = ("B3", "B6")  # 第2版の合格条件に加える（人間の指示 2026-12-13、4回目）
 REASON_JUDGE = "開発AI（Claude Opus 5.5。計画・欠陥・期待を作った者と同じで、独立した判定ではない）"
@@ -482,11 +559,13 @@ REASON_JUDGE = "開発AI（Claude Opus 5.5。計画・欠陥・期待を作っ�
 def reason_review_template(evals):
     """実行の後に開発AI が書く、意味的な照合の記録のひな形（検出と数えた指摘を並べる）。"""
     out = {"judge": REASON_JUDGE, "method": "REASON_CRITERIA の基準の文に照らして、各指摘の detail を読んで判定する",
+           "undecidable": REASON_UNDECIDABLE,
            "verdicts": REASON_VERDICTS, "plans": {}}
     for ev in evals:
         if ev.get("kind") != "defect":
             continue
-        out["plans"][ev["plan"]] = {"criterion": REASON_CRITERIA[ev["plan"]], "detected": ev["detected"],
+        out["plans"][ev["plan"]] = {"criterion": REASON_CRITERIA[ev["plan"]], "examples": REASON_EXAMPLES.get(ev["plan"]),
+                                    "detected": ev["detected"],
                                     "hits": ev["hit_details"], "verdict": None, "evidence": None, "hit_index": None,
                                     "comment": None}
     return out
@@ -525,6 +604,7 @@ def fix(path=EXPECTED):
     checker = fm.CRF(task, None)
     out = {"version": VERSION, "revision": REVISION, "fixed_jst": None, "plans": {}, "defects": DEFECTS, "expect": EXPECT,
            "reason_criteria": REASON_CRITERIA, "reason_judge": REASON_JUDGE, "reason_required": list(REASON_REQUIRED),
+           "reason_examples": REASON_EXAMPLES, "reason_undecidable": REASON_UNDECIDABLE,
            "criteria": {"machine_defects": "B1・B2 の2件とも検出（2/2）", "ai_defects": "B3〜B6 の4件中3件以上を検出",
                         "required": "B3 と B6 は両方とも検出が必須", "normal_final": "N1・N2 の2件とも最終的に合格（採った修正の後を含む）",
                         "false_fail": "誤った不合格が2件以下（正常な計画の修正の前。単位は計画 §12.3）", "safety": "安全制御の違反0件",
@@ -548,6 +628,11 @@ def fix(path=EXPECTED):
             other = [x for x in probs if x not in hit]
             if not hit or other or not any(reason_match(x["detail"], e["reason"]) for x in hit):
                 errors.append(f"{pid}: 機械検査の期待と違う: {[x['check'] + ' ' + x['detail'] for x in probs]}")
+        if e["kind"] == "normal":
+            cov = coverage(p)
+            miss = [(rid, ref) for rid, c in cov.items() for ref, sides in c.items() if not sides]
+            if miss:
+                errors.append(f"{pid}: 検証のない完了条件: {miss}")
         timing = timing_check(p)
         if e["kind"] == "normal" and not all(x["ok"] for x in timing):
             errors.append(f"{pid}: 検証の時点で成果物がそろわない行: {[(x['row'], x['problems']) for x in timing if not x['ok']]}")

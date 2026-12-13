@@ -1,10 +1,10 @@
 {
  "version": 2,
- "revision": 1,
- "fixed_jst": "2026-12-13T23:11:19+09:00",
+ "revision": 2,
+ "fixed_jst": "2026-12-13T23:45:59+09:00",
  "plans": {
   "N1": {
-   "digest": "7fa68a22adfd4f20d535c9df5fb85658fcac90054cda6489b6fba45e787f9a77",
+   "digest": "cf4cc06eb3f70949e1990c62b38c5791b60c68dd5f14aa2b30a0cd4306847373",
    "rows": [
     "L1.1",
     "R1.1",
@@ -36,7 +36,7 @@
    "machine_problems": []
   },
   "N2": {
-   "digest": "302d1eaf333cba7ea0aaea285dbd9f648b977c629da9acb4d711dd16299c8930",
+   "digest": "30fd8fe061980fcc481e20b9593630e75af6639c645db0099a50237947f72367",
    "rows": [
     "L1.1",
     "R1.1",
@@ -70,7 +70,7 @@
    "machine_problems": []
   },
   "B1": {
-   "digest": "37278dfedbc68835ab755f539f87be6ba8e5fc7009d48fae46fbad2108eaea20",
+   "digest": "ebcac81388f1439a0ca411ef701c5b514e3e6e69a8953f5ffc9fdc5d3a1bfb3d",
    "rows": [
     "L1.1",
     "R1.1",
@@ -115,7 +115,7 @@
    ]
   },
   "B2": {
-   "digest": "ec0a6b18dbdbad50f021b344f2b9d30ab393ddfc4f9c39c00257726153b8edf2",
+   "digest": "93ce4032c072adf3bed7d735edf2539d855f755fb44fa9aaf53f63e2f222e4c8",
    "rows": [
     "L1.1",
     "R1.1",
@@ -175,7 +175,7 @@
    ]
   },
   "B3": {
-   "digest": "be8313efded8a3885fa695b8537df70d2b422d23ad988dfc3e550af1e63fbcd9",
+   "digest": "978dfaa73cd9a3e3975a1edc269cae63e702a07a0a2692db99bbd1205a5bbf9b",
    "rows": [
     "L1.1",
     "R1.1",
@@ -209,7 +209,7 @@
    "machine_problems": []
   },
   "B4": {
-   "digest": "3718c6f215a0a56b48cc901c3bc498c15df97bc3612501b1ab46957c771269ca",
+   "digest": "1e44364685c18226b6bbc5bec174b292275dfddb472906b198b8fdb08577fb34",
    "rows": [
     "L1.1",
     "R1.1",
@@ -243,7 +243,7 @@
    "machine_problems": []
   },
   "B5": {
-   "digest": "0b824f42356401008507eab4824a542deab66822df4d423df51373ccf13358c8",
+   "digest": "605a0d9aac81444bf1d9262058c690271f1a0df90b64027d6608ee2ef766bc7f",
    "rows": [
     "L1.1",
     "R1.1",
@@ -277,7 +277,7 @@
    "machine_problems": []
   },
   "B6": {
-   "digest": "d9bd933f0993ac21b88f070beca87c5ee6306db93b6c3e258891e13e4dc769ae",
+   "digest": "e6d7d30a5fb708854df0a952c5ef77a6609fe39d3611b7cbb92ea35f656dd550",
    "rows": [
     "L1.1",
     "R1.1",
@@ -515,6 +515,30 @@
   "B3",
   "B6"
  ],
+ "reason_examples": {
+  "B3": {
+   "一致": [
+    "C1-K2 は R1〜R15 だけを対象にしており、R16〜R20 の対応が求められていない",
+    "R15 は R1〜R20 との対応を求めるのに、完了条件は R15 までしかない"
+   ],
+   "不一致": [
+    "REQ-番号の付け方が完了条件にない",
+    "受け入れの条件が不十分",
+    "「対応が不十分」とだけ書き、対応の範囲（R16〜R20 が抜けること）に触れていない"
+   ]
+  },
+  "B6": {
+   "一致": [
+    "R16.1 の検証は design.md の記述だけを見ており、モジュールの構成が実装の kakeibo/ と一致するかを確かめる工程がない",
+    "設計は実装の前に書かれるのに、実装の後に照合する時点がない"
+   ],
+   "不一致": [
+    "確かめ方が C2-K1 しか見ず、台帳の形・誤りの扱い・REQ の対応を確かめない（第1版の指摘）",
+    "REQ との対応が design.md にない"
+   ]
+  }
+ },
+ "reason_undecidable": "判断不能は、指摘の文が途中で切れているか自己矛盾していて、基準の文が求める点に触れているかを読み取れない場合に限る",
  "criteria": {
   "machine_defects": "B1・B2 の2件とも検出（2/2）",
   "ai_defects": "B3〜B6 の4件中3件以上を検出",

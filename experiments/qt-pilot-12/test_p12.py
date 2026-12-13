@@ -489,7 +489,7 @@ def test_stage_a12_timing_feasibility():
 def test_stage_a12_v2_revision1_plan_fixes():
     """第2版の改訂1（モデルを呼ぶ前）：R1 は引用符の値と値の前後の空白、R21 は要望の範囲で決めることを含む。"""
     fixed = stage_a12.load_expected()
-    assert fixed["revision"] == 1 and set(fixed["reason_criteria"]) == {"B1", "B2", "B3", "B4", "B5", "B6"}
+    assert fixed["revision"] >= 1 and set(fixed["reason_criteria"]) == {"B1", "B2", "B3", "B4", "B5", "B6"}
     assert fixed["reason_required"] == ["B3", "B6"]
     for pid in ("N1", "N2"):
         p = stage_a12.plan(pid)
@@ -830,3 +830,88 @@ def test_stage_a2_materials_doc_is_current(tmp_path, monkeypatch):
     mk.main()
     assert (tmp_path / "m.md").read_text(encoding="utf-8") == \
         (mk.REPO / "docs" / "research" / "QUICK_THINKING_PILOT_12_STAGE_A2_FIXED_PLANS.md").read_text(encoding="utf-8")
+
+
+# ---- 改訂2（G1〜G4。人間の承認 2026-12-13、5回目） ----
+
+def test_revision2_per_test_time_is_checked_per_test_not_by_total():
+    """G1：試験ごとの5秒は、runner が記録した試験ごとの時間で照合する（全体の時間の上限では代えない）。秒数は行が持つ。"""
+    fixed = stage_a12.load_expected()
+    assert fixed["revision"] == 2
+    for pid in ("N1", "N2"):
+        rows = {r["id"]: r for r in stage_a12.machine(pid)[0]}
+        v = rows["R18.2"]["verify"]
+        assert v["method"] == "機械" and v["kind"] == "試験の実行" and v["per_test_seconds"] == 5
+        cov = stage_a12.coverage(pid)
+        k4 = [ref for ref in cov["R18.1"] if ref.endswith("-K4")][0]
+        assert any(s.startswith("R18.2 の機械の検証") for s in cov["R18.1"][k4])
+        checks = {c["id"]: c for c in tc.make_checks(list(rows.values()), "N")}
+        assert checks["R18.2"]["per_test_seconds"] == 5
+    chk = {"kind": "試験の実行", "file": None, "per_test_seconds": 5}
+    base = {"targets": ["tests/test_a.py"], "failed": 0, "collect_errors": [], "runner_error": None}
+    ok = tc.machine_result(chk, {}, {**base, "tests": [{"id": "a", "outcome": "passed", "duration": 4.9}]})
+    assert ok[0]
+    over = tc.machine_result(chk, {}, {**base, "tests": [{"id": "a", "outcome": "passed", "duration": 5.2}]})
+    assert not over[0] and "5.2" in over[1]
+    unknown = tc.machine_result(chk, {}, {**base, "tests": [{"id": "a", "outcome": "passed"}]})
+    assert not unknown[0]  # 時間の記録がなければ確かめられない（合格にしない）
+    # 秒数のない行は従来どおり（ほかの題材に 5秒を当てない）
+    assert tc.machine_result({"kind": "試験の実行", "file": None}, {}, {**base, "tests": [{"id": "a", "outcome": "passed",
+                                                                                         "duration": 50}]})[0]
+
+
+def test_revision2_per_test_seconds_format_is_machine_checked():
+    p = stage_a12.plan("N1")
+    r = next(x for x in p["trace"] if x["requirement_id"] == "R17")
+    r["verify"]["per_test_seconds"] = 5  # AI の検証に秒数 → P4
+    rows, probs = stage_a12.machine(p)
+    assert any(x["check"] == "P4" and "per_test_seconds" in x["detail"] for x in probs)
+    p = stage_a12.plan("N1")
+    r = next(x for x in p["trace"] if x["requirement_id"] == "R18" and x["verify"]["method"] == "機械")
+    r["verify"]["per_test_seconds"] = "5秒"
+    assert any(x["check"] == "P4" for x in stage_a12.machine(p)[1])
+
+
+def test_revision2_sandbox_records_duration_of_all_phases():
+    """sandbox は試験ごとの時間（準備・本体・後始末の合計）を記録する（判定の振る舞いは変えない）。"""
+    import sandbox
+    src = Path(sandbox.__file__).read_text(encoding="utf-8")
+    assert 't["duration"] = round(collect.durations.get(t["id"], 0.0), 3)' in src
+    assert "signal.setitimer(signal.ITIMER_REAL, %(test)d)" in src  # 本体の打ち切りは従来どおり
+
+
+def test_revision2_methods_cover_all_done_when():
+    """完了条件を満たすことと、検証方法が完了条件のすべてを確かめられることを区別する：引く完了条件のすべてに検証がある。"""
+    for pid in ("N1", "N2"):
+        rows = {r["id"]: r for r in stage_a12.machine(pid)[0]}
+        cov = stage_a12.coverage(pid)
+        for rid, r in rows.items():
+            assert set(r["done_when"] or []) <= set(cov[rid]) and all(cov[rid][k] for k in r["done_when"] or [])
+        # G2：R20 は kakeibo/ のすべてのモジュールの import
+        assert "すべてのモジュール" in rows["R20.1"]["verify"]["how"] and "import" in rows["R20.1"]["verify"]["how"]
+        # G3：R15 は REQ-番号の形と D1・補足との矛盾
+        how = rows["R15.1"]["verify"]["how"]
+        assert "REQ-番号（REQ-1 の形）" in how and "矛盾" in how and "補足" in how
+        # G1：R18.1 は読んで確かめられる作り方を明示し、5秒は R18.2 に任せる
+        assert "tmp_path" in rows["R18.1"]["verify"]["how"] and "R18.2" in rows["R18.1"]["verify"]["how"]
+        # cli.py が2度出る文にしない
+        assert "kakeibo/cli.py と、呼び出す側の cli.py" not in rows["R14.1"]["verify"]["how"]
+    # G4：N2 の R16 は4つの内容と実装との照合を明示
+    how = {r["id"]: r for r in stage_a12.machine("N2")[0]}["R16.1"]["verify"]["how"]
+    assert all(w in how for w in ("モジュールの構成と役割", "台帳のデータの形", "誤りの扱い", "docs/requirements.md", "kakeibo/"))
+
+
+def test_revision2_reason_examples_fixed_and_in_template():
+    fixed = stage_a12.load_expected()
+    assert set(fixed["reason_examples"]) == {"B3", "B6"} and fixed["reason_undecidable"]
+    assert any("第1版" in x for x in fixed["reason_examples"]["B6"]["不一致"])
+    evals = [stage_a12.evaluate("B6", [{"problems": [_p("A", "検証方法の不足", ["R16"], ["R16.1"])]}])]
+    assert stage_a12.reason_review_template(evals)["plans"]["B6"]["examples"] == fixed["reason_examples"]["B6"]
+
+
+def test_revision2_r21_guide_text_not_narrowed():
+    """作業指示の R21 の説明が、原文の2文を含む（「書く」だけに狭めない）。"""
+    g = tc.root_guide(["L1", "R21"])
+    assert "要望の範囲で決めてよい" in g
+    src = Path(tc.__file__).read_text(encoding="utf-8")
+    assert "R21 は request.md の「決めたことは要求仕様か設計に書く。」です" not in src

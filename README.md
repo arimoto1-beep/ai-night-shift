@@ -37,6 +37,8 @@ PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku
 | [Phase 1 模擬実装](docs/design/POC_PHASE1_MOCK.md) | 模擬実装の設計、確認結果、再現手順 |
 | [予備実験 QT-P01](docs/research/QUICK_THINKING_PILOT_01.md) | クイック思考の研究の最初の比較実験の計画。仮説、題材、3方式、評価、上限 |
 | [予備実験 QT-P01 の結果](docs/research/QUICK_THINKING_PILOT_01_RESULTS.md) | 12実行の結果、分解・検証の事例、仮説の考察、改善候補 |
+| [PoC の成果の整理](docs/POC_OUTCOMES.md) | QT-P01〜QT-P12 の目的・結果、有効だった方式・確認できなかった方式、知見、原則、未解決の問題、製品版の条件、研究候補 |
+| [PoC の実装の調査](docs/POC_IMPLEMENTATION_SURVEY.md) | 現在のコードの構造の静的な調査。改修と新規の利点・課題 |
 
 ## リポジトリとライセンス
 

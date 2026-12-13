@@ -122,7 +122,7 @@ STAGE_A12_USD = 1.0   # 段階A の費用の上限（API 換算。事前確認�
 # 予備の残りは13回。QT-P12 全体の上限（480回・6 USD・8時間）は変えない。上限の変更で、実験の開始の承認ではない
 STAGE_A12_TOTAL_CALLS = 47
 STAGE_A12_USED = {"calls": 20, "usd": 0.31780, "folder": "results/qt-pilot-12/20261213-stage-a"}
-STAGE_A12_RERUN_USED = {"calls": 21, "usd": 0.33731, "folder": "results/qt-pilot-12/20261214-stage-a2"}  # 再実験（記録。累計 41／47回・0.655／1 USD）
+STAGE_A12_RERUN_USED = {"calls": 21, "usd": 0.33734, "folder": "results/qt-pilot-12/20261214-stage-a2"}  # 再実験（記録。累計 41／47回・0.655／1 USD）
 STAGE_A12_RERUN_USD = 0.682  # 再実験の費用の上限（1 − 0.3178 を、上限が増えない向きに丸めた値。人間の指示の数値）
 STAGE_A12_RESERVE = {"reserve": 20, "to_stage_a": 7, "left": 13}  # QT-P12 全体の予備の割り当て（記録。480回に含まれる）
 # 再実験の最悪の起動の数：事前確認 3 ＋ 正常2件の最初の検証 4（抽出と割り当て）＋ 欠陥入り4件（B3〜B6）の検証 8 ＋

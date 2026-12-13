@@ -69,7 +69,7 @@ EXPECTED_CLI_VERSION = "2.1.302"
 MAX_OUTPUT_TOKENS = 32000
 EXPECTED_TOOLS = sorted(fm.TOOLS.split(","))
 APPROVED_CAPS = {"calls": 250, "usd": 6.0, "seconds": 8 * 3600}  # QT-P11 の実験全体の上限（人間の承認 2026-12-13。段階A と段階B で共有）
-LIVE_APPROVED = False  # QT-P11 の段階B（CRF・AF の開発実験）は未承認。承認されたら、承認の日付とともに変える
+LIVE_APPROVED = "2026-12-13"  # 段階B（CRF・AF の開発実験）を承認（2026-12-13、5回目の指示。最小限の修正と模擬試験で問題がなければ）
 STAGE_A_APPROVED = "2026-12-13"  # 人間の承認：事前確認（3回）と段階A の実機実験（35回、再試行を含む）。費用は合わせて 2 USD まで
 CAPS = APPROVED_CAPS
 BUDGET = {"crf": 0.2, "af": 1.0, "sf": 1.0, "fv": 0.3}  # 1回の起動の予算（--max-budget-usd）。fv は最終検証の判定（QT-P11）
@@ -615,7 +615,8 @@ def mock_backend(flags=None):
     fv_suggest（改善提案を書く）、fv_checked_missing（最初の判定で、照合する項目を1つ書かない）、
     fv_checked_absent（最初の判定で、照合で1つを「なし」としたまま達成とする）。
     未解決の場面（2026-12-13、4回目）：deep_split（N.C1 を深さ3まで分ける）、fail_deep_leaf（深さ3の N.C1.C2.C1 の検証を
-    毎回不合格にする）、fail_integ_c1（N.C1 の統合の検証を毎回不合格にする）。"""
+    毎回不合格にする）、fail_integ_c1（N.C1 の統合の検証を毎回不合格にする）、fail_integ_root（全体の統合の検証を
+    毎回不合格にする）。引き継ぎの場面（5回目）：fv_carried_open、fv_carried_bad_quote（mock_carried）。"""
     flags = set(flags or ())
     files = k1.ideal_deliverable()
     seen = {}
@@ -632,7 +633,9 @@ def mock_backend(flags=None):
             path.write_text(text, encoding="utf-8", newline="\n")
 
         mine = [r for r in opts["allowed"]["files"] if not r.startswith("deliverable/")]
-        if kind == "final_verify":
+        if kind == "final_verify" and opts["key"].endswith("/U"):  # 引き継いだ未解決の指摘の判定（5回目の指示）
+            write(mine[0], json.dumps(mock_carried(work, opts["key"], flags), ensure_ascii=False))
+        elif kind == "final_verify":
             write(mine[0], json.dumps(mock_judgement(work, opts["key"], flags, seen), ensure_ascii=False))
         elif kind.startswith("decide"):
             plan = mock_plan(node)
@@ -656,7 +659,8 @@ def mock_backend(flags=None):
             fail = ("fail_once" in flags and node.endswith(".C1") and count == 1) or \
                    ("fail_c1_always" in flags and node.endswith(".C1")) or conflict or \
                    ("fail_deep_leaf" in flags and node == "N.C1.C2.C1") or \
-                   ("fail_integ_c1" in flags and node == "N.C1" and "/verify/i" in opts["key"])
+                   ("fail_integ_c1" in flags and node == "N.C1" and "/verify/i" in opts["key"]) or \
+                   ("fail_integ_root" in flags and node == "N" and "/verify/i" in opts["key"])
             write(mine[0], json.dumps({"pass": not fail, "problems": [
                 {"requirement_id": "K1", "cause": "矛盾" if conflict else "内容", "file": "docs/requirements.md",
                  "detail": "模擬の指摘"}] if fail else []}))
@@ -670,6 +674,19 @@ def mock_backend(flags=None):
                   "tier_extra_usd": 0.0}
         return record, None
     return backend
+
+
+def mock_carried(work, key, flags):
+    """引き継いだ未解決の指摘の判定の模擬：既定は README.md の1行目を根拠に「解消」。fv_carried_open なら「未解消」、
+    fv_carried_bad_quote なら、ファイルにない引用で「解消」とする（Python が判断不能に置き換える）。"""
+    n = key.split("/")[1][len("judge-"):]
+    text = (work / "final" / f"carried-{n}.instruction.md").read_text(encoding="utf-8")
+    ids = re.findall(r"^- (U\d+)（", text, re.M)
+    first = next(ln for ln in (work / "deliverable" / "README.md").read_text(encoding="utf-8").splitlines() if len(ln.strip()) >= 4)
+    quote = "この文は成果物にない" if "fv_carried_bad_quote" in flags else first
+    status = "未解消" if "fv_carried_open" in flags else "解消"
+    return {"items": [{"id": u, "status": status, "evidence": [{"file": "README.md", "quote": quote}], "reason": "模擬"}
+                      for u in ids]}
 
 
 def mock_judgement(work, key, flags, seen):
@@ -775,8 +792,12 @@ def run_one(session, run_id, method, test_fn=tester):
             trace = getattr(engine, "trace", None)
         # 終了の共通処理（QT-P11）：工程の結果とは独立に、最終検証を必ず起動する。工程の起動の上限とは別に回数を取っておく
         runner.call_limit += fv.FV_CALL_RESERVE
+        # 工程の未解決を最終検証に引き継ぎ、解消を根拠付きで確かめる（人間の指示 2026-12-13、5回目）。AF には未解決がない
+        carried = [{"node": k, "requirement_ids": list(v.get("requirement_ids") or []), "files": list(v.get("files") or []),
+                    "problems": [str(x) for x in v.get("problems") or []]}
+                   for k, v in sorted((getattr(engine, "unresolved", {}) or {}).items())]
         try:
-            final = fv.FinalVerification(task, runner, k1_fv, fixer=engine.fv_fix).run()
+            final = fv.FinalVerification(task, runner, k1_fv, fixer=engine.fv_fix, carried=carried).run()
         except fm.CallLimit as exc:
             failure = f"{failure}; " if failure else ""
             status, failure = "call_limit", failure + f"final:{exc}"
@@ -796,23 +817,32 @@ def run_one(session, run_id, method, test_fn=tester):
                replayed=runner.replayed, new_started=runner.new_started, new_accepted=runner.new_accepted,
                calls_after=session.calls, usd_after=round(session.cost, 6))
     dump(run_dir / "runner" / "meta.json", meta)
-    # 最終検証の差し戻しで直らなかった工程の未解決（人間の指示 2026-12-13：検証に不合格の成果物を合格済みとしない。
-    # 最終検証で解決できなければ、仕事全体を未完了とする）。全体（N）の検証の不合格は、同じ範囲の最終検証で決める
-    process_unresolved = sorted(getattr(engine, "unresolved", {}) or {}) if "engine" in locals() else []
+    # 工程の未解決（人間の指示 2026-12-13：検証に不合格の成果物を合格済みとしない。全体の統合の不合格も含む）。
+    # 解除するのは、差し戻しの後の再検証に合格した場合（工程）か、最終検証が同じ指摘の解消を根拠付きで確かめた場合だけ。
+    # 最終検証の合格だけを理由に解除しない。必須の要望に関係する未解決が残れば、仕事全体を未完了とする（5回目の指示）
+    left = dict(getattr(engine, "unresolved", {}) or {}) if "engine" in locals() else {}
+    resolved_by_fv = sorted(c["node"] for c in ((final or {}).get("carried") or {}).values() if c.get("status") == "解消")
+    required_ids = set((final or {}).get("items") or [])
+    process_unresolved = sorted(k for k in left if k not in resolved_by_fv)
+    required_unresolved = [k for k in process_unresolved if set(left[k].get("requirement_ids") or []) & required_ids]
     if trace is not None:
         trace["unresolved_after_fv"] = process_unresolved
+        trace["resolved_by_fv"] = resolved_by_fv
     fv_complete = (final or {}).get("completion") == "complete"
     record = {"run_id": run_id, "task": "K1", "method": method, "status": status, "failure": failure,
               "trace": trace, "segments": meta["segments"],
               # 仕事全体の完了は、最終検証の結果で決める（各工程の完了をもって全体の完了としない）。
               # 工程の未解決が最後まで残った場合も、未完了とする（2026-12-13）
               "process_completion": (trace or {}).get("completion"),
-              "process_unresolved": process_unresolved,
+              "process_unresolved": process_unresolved, "required_unresolved": required_unresolved,
+              "unrelated_unresolved": [k for k in process_unresolved if k not in required_unresolved],
+              "resolved_by_fv": resolved_by_fv,
               "fv_completion": (final or {}).get("completion", "incomplete"),
-              "completion": "complete" if fv_complete and not process_unresolved else "incomplete",
+              "completion": "complete" if fv_complete and not required_unresolved else "incomplete",
               "completion_reasons": ([] if fv_complete else ["final_verification"])
-              + [f"unresolved:{u}" for u in process_unresolved],
-              "final": None if not final else {k: final[k] for k in ("completion", "reasons", "final_status", "request")}}
+              + [f"unresolved:{u}" for u in required_unresolved],
+              "final": None if not final else {**{k: final[k] for k in ("completion", "reasons", "final_status", "request")},
+                                               "carried": final.get("carried")}}
     dump(run_dir / "run.json", record)
     if status in ("completed", "call_limit") and test_fn:
         files, irregular = work.deliverable()
@@ -1130,6 +1160,12 @@ def final_stats(run_dir, calls):
         "met_to_unmet": [r["item"] for r in table if r["grade_pre"] and r["grade_post"] is False],
         "job_complete": complete, "fv_complete": final["completion"] == "complete",
         "process_unresolved": run_rec.get("process_unresolved", []),
+        "required_unresolved": run_rec.get("required_unresolved", []), "resolved_by_fv": run_rec.get("resolved_by_fv", []),
+        # 最終検証の前からすべての要望を満たしていた場合：品質を保ったまま完了したか（5回目の指示）
+        "already_met_maintained": None if not (pre and pre.get("all_requirements_met")
+                                               and pre["extra_checks"]["R21"]["met"]) else (
+            complete and not [r["item"] for r in table if r["grade_pre"] and r["grade_post"] is False]
+            and not sorted(post_failed - pre_failed)),
     }
     return {
         "criteria_b": criteria_b,
@@ -1794,6 +1830,11 @@ def summarize(out):
         "met_to_unmet": {r["run_id"]: r["final"]["criteria_b"]["met_to_unmet"] for r in staged if r["final"]},
         "hidden_newly_failed": {r["run_id"]: r["final"]["criteria_b"]["hidden"]["newly_failed"] for r in staged if r["final"]},
         "unnecessary_sendbacks": {r["run_id"]: r["final"]["criteria_b"]["unnecessary_sendbacks"] for r in staged if r["final"]},
+        # 仕事全体の完了・必須の要望に関わる未解決・品質の維持（5回目の指示 2026-12-13）
+        "job_complete": {r["run_id"]: r["final"]["criteria_b"]["job_complete"] for r in staged if r["final"]},
+        "required_unresolved": {r["run_id"]: r["final"]["criteria_b"]["required_unresolved"] for r in staged if r["final"]},
+        "resolved_by_fv": {r["run_id"]: r["final"]["criteria_b"]["resolved_by_fv"] for r in staged if r["final"]},
+        "already_met_maintained": {r["run_id"]: r["final"]["criteria_b"]["already_met_maintained"] for r in staged if r["final"]},
         "interventions": len(summary["interventions"])}
     dump(out / "summary.json", summary)
     for r in rows:

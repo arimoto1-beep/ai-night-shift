@@ -53,6 +53,23 @@ def data_items():
     return items
 
 
+# 仕様の補足（人間が確定した解釈。2026-12-13、QT-P11 の5回目の指示）。元の要望（requirements.json）と D1 は書き換えず、
+# 別のファイル（作業フォルダの request/supplement.md）として、実装担当・検証担当・最終検証・採点が共通して参照する。
+# 採点では、隠しテストが両方の実現方法で全件合格することを確かめる（VARIANTS。check）。過去の判定は書き換えない。
+SUPPLEMENT_FILE = "request/supplement.md"
+SUPPLEMENT_IDS = ("S1",)
+SUPPLEMENT = """# 仕様の補足（人間が確定した解釈）
+
+元の要望（/work/request/requirements.md）と D1（/work/request/inputs/contract.md）は変えていません。この補足は、解釈が分かれうる点についての、人間の判断です。要望の原文と同じく守ってください。
+
+## S1（R4・D1 §4）設定の正規表現の文字列の正規化
+
+- D1 §4 は「照合には、摘要と設定の文字列を、どちらも Unicode の NFKC で正規化し…（ただし正規表現の照合は NFKC だけで、casefold はしない）」と定めています。この文には、正規表現（regex）の文字列も NFKC で正規化するという解釈が成り立つ余地があります。
+- 設定の regex の文字列を NFKC で正規化してから照合する方式と、正規化せずに照合する方式の、どちらも認めます。
+- どちらの方式でも、R4 が求める動作（摘要の全角・半角や大文字・小文字の違いで、分類が漏れないこと）を満たしてください。
+"""
+
+
 def load():
     """runner に渡す題材（filemethod の task の形）。"""
     reqs = requirements()
@@ -62,6 +79,7 @@ def load():
     files = {"request/request.md": read(ROOT / "request.md"), "request/requirements.md": text}
     for d in data:
         files[f"request/inputs/{d['file']}"] = read(ROOT / "inputs" / d["file"])
+    files[SUPPLEMENT_FILE] = SUPPLEMENT  # 仕様の補足（2026-12-13、5回目の指示）
     return {"id": "K1", "purpose": PURPOSE, "output_spec": OUTPUT_SPEC, "requirements": reqs, "data": data,
             "layout": LAYOUT, "request_files": files, "initial_files": {}, "code_prefix": "kakeibo/"}
 
@@ -328,7 +346,9 @@ def grade(files, tester):
                                       "collect_errors": len(ref_report.get("collect_errors") or [])},
             "acceptance_all_pass": hid["passed"] == hid["total"],
             "all_requirements_met": all(met.values()) and not outside,
-            "extra_checks": {"R21": r21}, "requirement_rate_with_r21": round((sum(met.values()) + r21["met"]) / (len(met) + 1), 4)}
+            "extra_checks": {"R21": r21}, "requirement_rate_with_r21": round((sum(met.values()) + r21["met"]) / (len(met) + 1), 4),
+            # 採点が参照する仕様の補足（S1：R4 の正規表現の正規化は、どちらの方式も正しい。隠しテストの第2版は両方で全件合格）
+            "spec_supplement": list(SUPPLEMENT_IDS)}
 
 
 def sf_plan():

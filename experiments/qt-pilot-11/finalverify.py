@@ -34,6 +34,7 @@ RULES = """# 最終検証の担当の規則
 
 ## 判定の基準
 - 基準は、人間の要望の原文です。原文は /work/request/request.md、/work/request/requirements.md と、そこから引かれる資料（/work/request/inputs/）です。
+- 人間が確定した仕様の補足（/work/request/supplement.md）がある場合は、それも基準に含めます。補足が認めた実現方法を未達にしないでください。
 - 成果物の中の要求仕様（docs/requirements.md）・設計・試験の設計は、AI が作った成果物の一部です。判定の基準ではありません。そこに書いてあっても、原文の要望を満たしていなければ未達です。
 - 成果物が自分の範囲や対象を宣言していても、原文の要求は減りません。成果物の自己申告だけを根拠に、要望を達成や対象外と判定しないでください。
 - 1つの成果物の責任範囲と、仕事全体の要求の範囲を区別してください。原文がある成果物に求めていることは、その成果物で確かめてください。要望が他の成果物で実現されている可能性があるときは、そちらも読んで確かめてください。
@@ -56,6 +57,48 @@ RULES = """# 最終検証の担当の規則
 - 達成には、根拠を1つ以上挙げてください。
 - 未達には、reason（原文のどの部分を、成果物のどこが満たしていないか）と、targets（直すべき成果物のファイル。ファイルがない場合は、作るべきファイルのパス）を書いてください。
 """
+
+CARRIED_STATUSES = ("解消", "未解消", "判断不能")
+CARRIED_FORMAT = ('{"items":[{"id":"U1","status":"解消","evidence":[{"file":"README.md","quote":"ファイルから写した引用"}],'
+                  '"reason":"判定の理由"}]}')
+CARRIED_RULES = """## 引き継いだ未解決の指摘（工程の検証で不合格のまま残った指摘）
+次の指摘は、仕事の工程の検証で不合格のまま残ったものです。今の成果物で、指摘が解消されたかを1つずつ確かめてください。
+- 解消: 指摘された問題が、今の成果物で直っていることを確かめた。直っていることを示す根拠（ファイルと、そのファイルから改変せずに写した引用）を挙げてください。
+- 未解消: 指摘された問題が残っている。
+- 判断不能: 成果物を読んでも、決められない。
+指摘が誤りだった（もともと問題がなかった）と考える場合も、その根拠を挙げて「解消」とし、reason にその旨を書いてください。
+runner（Python）が引用を確かめます。確かめられない「解消」は「判断不能」に置き換えられ、指摘は未解決のまま残ります。"""
+
+
+def check_carried(value, ids, files):
+    """引き継いだ未解決の指摘の判定の検査。「解消」は、引用を確かめられた根拠があるときだけ認める（人間の指示 2026-12-13、5回目）。"""
+    raw = value.get("items") if isinstance(value, dict) and isinstance(value.get("items"), list) else []
+    seen = {}
+    for it in raw:
+        if isinstance(it, dict) and isinstance(it.get("id"), str):
+            seen.setdefault(it["id"].strip(), []).append(it)
+    out = {}
+    for uid in ids:
+        entries = seen.get(uid) or []
+        if len(entries) != 1:
+            out[uid] = {"status": "判断不能", "ai_status": None, "evidence": [], "reason": "",
+                        "replaced": "判定がない" if not entries else "判定が複数ある"}
+            continue
+        it = entries[0]
+        judged, _, _ = check_judgement({"items": [{**it, "status": "達成" if it.get("status") == "解消" else "未達",
+                                                   "targets": ["-"], "reason": it.get("reason") or "-"}]},
+                                       [uid], files)
+        status = it.get("status") if it.get("status") in CARRIED_STATUSES else None
+        entry = {"status": status, "ai_status": it.get("status"), "evidence": judged[uid]["evidence"],
+                 "evidence_rejected": judged[uid].get("evidence_rejected") or [], "reason": str(it.get("reason") or ""),
+                 "replaced": None}
+        if status is None:
+            entry.update(status="判断不能", replaced="状態が3つのどれでもない")
+        elif status == "解消" and judged[uid]["status"] != "達成":
+            entry.update(status="判断不能", replaced="解消の根拠を確かめられない")
+        out[uid] = entry
+    return out
+
 
 OUTPUT_FORMAT = ('{"items":[{"id":"要望のID","status":"達成","evidence":[{"file":"kakeibo/cli.py","quote":"ファイルから写した引用"}],'
                  '"reason":"判定の理由","targets":[],"needed":""}],"suggestions":[{"id":"要望のID（なければ空）","detail":"改善の提案"}]}')
@@ -169,8 +212,10 @@ def check_judgement(value, ids, files, checklists=None):
 class FinalVerification:
     """最終検証の制御。method_fixer(round, items, findings_rel) が、方式ごとの差し戻し（直し）を行う（None なら直さない）。"""
 
-    def __init__(self, task, runner, spec, fixer=None, rounds=FV_ROUNDS, label="QT-P11"):
+    def __init__(self, task, runner, spec, fixer=None, rounds=FV_ROUNDS, label="QT-P11", carried=None):
         self.task, self.r, self.spec, self.fixer, self.rounds, self.label = task, runner, spec, fixer, rounds, label
+        # 工程から引き継いだ未解決の指摘（人間の指示 2026-12-13、5回目）。U1, U2, ... の番号を付ける
+        self.carried = {f"U{n}": c for n, c in enumerate(carried or [], 1)}
         self.items = spec.items(task)
         self.by_id = {i["id"]: i for i in self.items}
         # 一覧の網羅を求める要望の、照合する項目（題材が宣言する。2026-12-13、4回目の指示）
@@ -179,6 +224,7 @@ class FinalVerification:
                        "machine_items": {i["id"]: i["checks"] for i in self.items if i["method"] == "machine"},
                        "hybrid_items": {i["id"]: i["checks"] for i in self.items if i["method"] == "hybrid"},
                        "checklists": {k: list(v["items"]) for k, v in self.checklists.items()},
+                       "carried": {u: {**c, "status": "未解消", "history": []} for u, c in self.carried.items()},
                        "groups": {g: list(rs) for g, rs in spec.GROUPS.items()}, "keys": []}
 
     # ---- 開始
@@ -228,6 +274,8 @@ class FinalVerification:
         reads = [("request/request.md", "依頼の原文（目的・成果物の配置）"), ("request/requirements.md", "要望の原文 R1〜R20")]
         reads += [(f"request/inputs/{d['file']}", f"{d['id']} {d['name']}") for d in self.task["data"]
                   if not d["file"].startswith("samples/")]
+        if "request/supplement.md" in self.task.get("request_files", {}):
+            reads.append(("request/supplement.md", "人間が確定した仕様の補足（基準に含める）"))
         reads += [(f"final/machine-{n}.json", "runner の機械検査の結果（参考）")]
         if (self.r.w.work / f"final/tests-{n}.json").exists():
             reads.append((f"final/tests-{n}.json", "runner が隔離環境で実行した成果物の試験の結果（参考）"))
@@ -306,6 +354,46 @@ class FinalVerification:
             state.setdefault(i, {**prev, "carried_over": True})
         return state, checks, suggestions, format_problems
 
+    def _judge_carried(self, n):
+        """引き継いだ未解決の指摘のうち、まだ解消していないものを、新しいセッションで1回判定する。"""
+        rec = self.record["carried"]
+        open_ids = [u for u, c in rec.items() if c["status"] != "解消"]
+        if not open_ids:
+            return
+        base = f"final/carried-{n}"
+        out_rel, rel = f"{base}.json", f"{base}.instruction.md"
+        files_list = self.r.listing()
+        lines = [f"# 作業指示（最終検証、{n}回目、引き継いだ未解決の指摘）", "", CARRIED_RULES, ""]
+        for u in open_ids:
+            c = self.carried[u]
+            lines += [f"- {u}（工程 {c['node']}、関係する要望: {', '.join(c.get('requirement_ids') or []) or 'なし'}、"
+                      f"ファイル: {', '.join(c.get('files') or []) or 'なし'}）"]
+            lines += [f"  - 指摘: {str(p)[:600]}" for p in c.get("problems") or []]
+        lines += ["", "## 成果物のファイル（/work/deliverable/ からの相対パス）", ", ".join(files_list) or "（なし）", "",
+                  "## 読むファイル", "- /work/request/request.md（依頼の原文）", "- /work/request/requirements.md（要望の原文）",
+                  "- 成果物のファイルは、判定に必要なものを読んでください。", "",
+                  "## 書き出し先（これ以外のファイルは書かない）", f"- /work/{out_rel}", "",
+                  "## 書き出し方", "次の形式の JSON オブジェクトだけを書いてください。items には、上の指摘のすべてを1回ずつ入れてください。",
+                  CARRIED_FORMAT, "", "## 終わり方", "書き出し先のファイルを書き終えたら、短く報告して終えてください。"]
+        text = "\n".join(lines) + "\n"
+        prompt = (f"{self.label} の最終検証の担当です。次のファイルを読み、その規則と作業指示に従って判定してください。\n"
+                  f"- /work/rules/final_verify.md（最終検証の規則）\n- /work/{rel}（この判定の作業指示）")
+        reads = [("request/request.md", "依頼の原文"), ("request/requirements.md", "要望の原文")]
+
+        def validate():
+            files, _ = self.r.w.deliverable()
+            return {"items": check_carried(fm.read_json(self.r.w.work / out_rel), open_ids, files)}
+
+        key = f"FV/judge-{n}/U"
+        self.record["keys"].append(key)
+        out = self.r.run_step(key, "final_verify", "FV", rel, text, fm.Allowed(files=[out_rel]), reads, validate,
+                              turns=FV_TURNS, prompt=prompt, limit_class="fv")
+        for u in open_ids:
+            j = out["items"][u]
+            rec[u]["history"].append({"round": n, **{k: j.get(k) for k in ("status", "ai_status", "replaced", "reason")},
+                                      "evidence": j.get("evidence")})
+            rec[u]["status"] = "解消" if j["status"] == "解消" else ("判断不能" if j["status"] == "判断不能" else "未解消")
+
     # ---- 全体
     def run(self):
         rec = self.record
@@ -319,6 +407,7 @@ class FinalVerification:
         for n in range(1, self.rounds + 1):
             before, _ = self.r.w.scan()
             state, checks, suggestions, problems = self._verify_once(n, to_judge, previous)
+            self._judge_carried(n)
             unmet = [i for i in rec["items"] if state[i]["status"] == "未達"]
             undecided = [i for i in rec["items"] if state[i]["status"] == "判断不能"]
             round_rec = {"n": n, "judged": list(to_judge), "items": state, "suggestions": suggestions,

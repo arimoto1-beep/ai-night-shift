@@ -304,8 +304,9 @@ def test_restart_after_safety_stop_needs_approval():
     assert run.restart_check({"stop": "overage_not_allowed", "revision": "a"}, "b")
 
 
-def test_live_refused_until_approved():
-    assert run.LIVE_APPROVED is False  # 段階B（CRF・AF の開発実験）は未承認
+def test_live_approved_with_date():
+    # 段階B は 2026-12-13（5回目の指示）に承認。承認の日付を記録する
+    assert run.LIVE_APPROVED == "2026-12-13"
 
 
 def test_foreign_folder_not_overwritten(tmp_path):
@@ -627,8 +628,8 @@ def test_stage_a_call_cap_includes_retries(tmp_path):
     assert progress["stop"] == "total_calls"
 
 
-def test_stage_b_still_refused():
-    assert run.LIVE_APPROVED is False and run.STAGE_A_APPROVED
+def test_stage_b_approval_recorded():
+    assert run.LIVE_APPROVED == "2026-12-13" and run.STAGE_A_APPROVED
 
 
 # ---------------------------------------------------------------- 段階A の後の修正（2026-12-13 の3回目の指示）
@@ -699,7 +700,7 @@ def _crf(tmp_path, flags):
 def test_max_depth_leaf_failing_is_unresolved_not_accepted(tmp_path):
     """深さの上限の実行のノードが、修正の後も不合格：未解決として親へ渡し、ほかの独立した作業は続け、
     最終検証で直らなければ、最終検証が完了でも仕事全体は未完了。"""
-    rec, nodes = _crf(tmp_path, {"deep_split", "fail_deep_leaf"})
+    rec, nodes = _crf(tmp_path, {"deep_split", "fail_deep_leaf", "fv_carried_open"})
     leaf = nodes["N.C1.C2.C1"]
     assert leaf["depth"] == fm.C_MAX_DEPTH and leaf["retries"] == 1 and leaf.get("unresolved")
     assert not any(n.get("accepted_unverified") for n in rec["trace"]["nodes"])
@@ -713,7 +714,7 @@ def test_max_depth_leaf_failing_is_unresolved_not_accepted(tmp_path):
 
 def test_forced_split_with_invalid_plan_is_unresolved(tmp_path):
     """直接実行と修正の後も不合格で、強制分割の計画が2回とも無効：直接実行への切り替えと再試行の上限は変えず、未解決とする。"""
-    rec, nodes = _crf(tmp_path, {"fail_c1_always"})
+    rec, nodes = _crf(tmp_path, {"fail_c1_always", "fv_carried_open"})
     c1 = [n for n in rec["trace"]["nodes"] if n["id"] == "N.C1"]
     assert c1[0]["resplit"] and c1[-1]["forced_split"] and c1[-1]["fallback"] == "invalid_decision"
     assert c1[-1].get("unresolved") and not any(n.get("accepted_unverified") for n in rec["trace"]["nodes"])
@@ -833,3 +834,56 @@ def test_stage_a_recheck2_dry_criteria(tmp_path):
     assert c["recheck2"]["3_no_machine_false_fail"] is True and "独立した実験結果として扱わない" in s["note"]
     s2 = run.summarize_stage_a(out, "stage-a-3", "stage_a_eval_v1.json", "stage_a_recheck2_summary_v2.json")
     assert "recheck2" not in s2["criteria"] and s2["criteria"]["known_detected"] == "3/5"
+
+
+# ---- 全体の統合の不合格と、最終検証への未解決の引き継ぎ（人間の指示 2026-12-13、5回目）
+
+def test_root_integration_failure_is_unresolved_and_carried(tmp_path):
+    """全体の統合の検証が、やり直しの後も不合格：未解決として記録し、最終検証に引き継ぐ。最終検証が合格しても、
+    同じ指摘の解消を根拠付きで確かめられなければ解除せず、仕事全体は未完了。"""
+    rec, nodes = _crf(tmp_path, {"fail_integ_root", "fv_carried_open"})
+    assert nodes["N"]["root_failed"] and nodes["N"]["unresolved"]
+    assert rec["fv_completion"] == "complete" and rec["completion"] == "incomplete"
+    assert rec["required_unresolved"] == ["N"] and rec["resolved_by_fv"] == []
+    carried = rec["final"]["carried"]["U1"]
+    assert carried["node"] == "N" and carried["status"] == "未解消" and carried["history"][0]["round"] == 1
+    text = (tmp_path / "K1-CRF" / "work" / "final" / "carried-1.instruction.md").read_text(encoding="utf-8")
+    assert "## 引き継いだ未解決の指摘" in text and "- U1（工程 N、" in text and "模擬の指摘" in text
+
+
+def test_carried_resolved_only_with_verified_evidence(tmp_path):
+    """引用を確かめられた根拠付きの「解消」だけで解除する。引用を確かめられない「解消」は判断不能で、解除しない。"""
+    rec, _ = _crf(tmp_path / "ok", {"fail_integ_root"})
+    assert rec["resolved_by_fv"] == ["N"] and rec["completion"] == "complete"
+    assert rec["final"]["carried"]["U1"]["status"] == "解消" and rec["final"]["carried"]["U1"]["history"][0]["evidence"]
+    rec, _ = _crf(tmp_path / "bad", {"fail_integ_root", "fv_carried_bad_quote"})
+    h = rec["final"]["carried"]["U1"]["history"][0]
+    assert h["status"] == "判断不能" and h["replaced"] == "解消の根拠を確かめられない"
+    assert rec["resolved_by_fv"] == [] and rec["completion"] == "incomplete"
+
+
+def test_af_has_nothing_carried(tmp_path):
+    """AF には工程の未解決がなく、引き継ぎの判定を起動しない（両方式に同じ最終検証の条件）。"""
+    session = run.Session(tmp_path, run.mock_backend())
+    session.mock = True
+    assert run.run_one(session, "K1-AF", "AF", test_fn=no_tests) == "completed"
+    rec = fm.read_json(tmp_path / "K1-AF" / "run.json")
+    assert rec["final"]["carried"] == {} and rec["completion"] == "complete"
+    assert not (tmp_path / "K1-AF" / "work" / "final" / "carried-1.instruction.md").exists()
+
+
+def test_spec_supplement_reaches_every_role(tmp_path):
+    """仕様の補足 S1 を、実装担当・検証担当（base_reads）・AF・最終検証・採点が共通して参照する。原文は変えない。"""
+    import k1
+    task = k1.load()
+    assert task["request_files"]["request/supplement.md"] == k1.SUPPLEMENT
+    assert "S1" in k1.SUPPLEMENT and "どちらも認めます" in k1.SUPPLEMENT
+    assert "supplement" not in task["request_files"]["request/requirements.md"]
+    assert ("request/supplement.md" in [r for r, _ in fm.base_reads(task)])
+    session = run.Session(tmp_path, run.mock_backend())
+    session.mock = True
+    assert run.run_one(session, "K1-AF", "AF", test_fn=no_tests) == "completed"
+    work = tmp_path / "K1-AF" / "work"
+    assert (work / "request" / "supplement.md").read_text(encoding="utf-8") == k1.SUPPLEMENT
+    fv_text = "".join(f.read_text(encoding="utf-8") for f in (work / "final").glob("*.instruction.md"))
+    assert "/work/request/supplement.md" in fv_text

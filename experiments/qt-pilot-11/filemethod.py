@@ -45,7 +45,10 @@ CR の判断の規則（終了条件 T の4つの質問、深さ3、子2〜5、�
   問題と未解決の要件を nodes/<id>/unresolved.json に書いて親の統合に渡し、差し戻しで直って検証に合格すれば解決とする。
   最後まで解決しなければ、実行を未完了（trace の completion が incomplete）とする。
   2026-12-13（人間の指示）：深さの上限のノード、強制分割の計画が無効なノード、統合の検証に通らないノードも、
-  未検証のまま受け入れず、未解決とする（全体の統合は、記録に残して最終検証で決める）。
+  未検証のまま受け入れず、未解決とする。
+  2026-12-13（5回目の指示）：全体の統合（N）の不合格も未解決とする（record の root_failed）。未解決は最終検証に
+  引き継ぎ、同じ指摘の解消が根拠付きで確かめられた場合だけ解除する（最終検証の合格だけを理由に解除しない）。
+  人間が確定した仕様の補足（request/supplement.md）は、要件の原文とともに各工程が読む（base_reads）。
 
 モデルの呼び出しは call(prompt, opts) として外から渡す（run.py の Session）。opts は工程の種類・ノード・
 書いてよいファイル・読むファイル・ターンの上限・セッションの指定を持つ。
@@ -684,7 +687,10 @@ def derived_ids(child):
 
 
 def base_reads(task):
-    return [("request/request.md", "依頼の全体（目的・成果物の配置）"), ("request/requirements.md", "要件の原文")]
+    reads = [("request/request.md", "依頼の全体（目的・成果物の配置）"), ("request/requirements.md", "要件の原文")]
+    if "request/supplement.md" in task.get("request_files", {}):  # 人間が確定した仕様の補足（QT-P11、2026-12-13）
+        reads.append(("request/supplement.md", "人間が確定した仕様の補足（要件の原文と同じく守る）"))
+    return reads
 
 
 class CRF:
@@ -1115,11 +1121,10 @@ class CRF:
                 n += 1
                 continue
             # 統合の検証に、差し戻しと統合のやり直しの後も不合格（人間の指示 2026-12-13：合格済みとしない）。
-            # 全体（N）は、記録（root_not_verified）に残し、同じ範囲の最終検証で決める。それ以外は未解決として親の統合に渡す
+            # 未解決として記録する。全体（N）も未解決とし、最終検証に引き継いで解消を根拠付きで確かめる（5回目の指示）
             if node["id"] == "N":
                 record["root_failed"] = True
-            else:
-                self.mark_unresolved(node, record, problems)
+            self.mark_unresolved(node, record, problems)
             return
 
     def recheck_unresolved(self, node, record, child_files):
@@ -1332,6 +1337,8 @@ class AF:
         allowed = Allowed(prefixes=[f"deliverable/{p}" for p in self.task["layout"]])
         reads = base_reads(self.task) + _data_reads(self.task, [d["id"] for d in self.task["data"]])
         prompt = AF_PROMPT
+        if "request/supplement.md" in self.task.get("request_files", {}):  # 仕様の補足（QT-P11、2026-12-13）
+            prompt += "人間が確定した仕様の補足が /work/request/supplement.md にあります。要件の原文と同じく守ってください。"
         for round_ in range(1, AF_TEST_ROUNDS + 2):
             session = {"id": self.session_id, "resume": round_ > 1}
             out = self.r.run_step(f"N/af/{round_}", "af", "N", None, prompt, allowed, [p for p, _ in reads],

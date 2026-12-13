@@ -117,9 +117,16 @@ STAGE_A_EXPECTED_V3 = HERE / "stage_a_expected_v3.json"
 STAGE_A12_APPROVED = None  # 承認（2026-12-13：事前確認と段階A、起動40回・1 USD）の実行は実施済み（20回・0.318 USD）。やり直しには改めて承認が要る
 STAGE_A12_CALLS = 37  # 段階A の CLI の起動の上限（再試行を含む。事前確認の3回は別。計画 §7：段階A は事前確認を含めて 40回）
 STAGE_A12_USD = 1.0   # 段階A の費用の上限（API 換算。事前確認を含む。計画 §7）
-# 段階A の上限は、1回目と再実験を合わせた累計（人間の指示 2026-12-13、3回目：40回・1 USD を保つ）。1回目の使用量
-STAGE_A12_TOTAL_CALLS = 40
+# 段階A の上限は、1回目と再実験を合わせた累計。人間の指示 2026-12-13（4回目）：QT-P12 全体の予備（20回）から7回を
+# 段階A に割り当て、累計 47回（再実験で使えるのは事前確認の3回を含めて 27回）。費用は累計 1 USD のまま（再実験の残り 0.682 USD）。
+# 予備の残りは13回。QT-P12 全体の上限（480回・6 USD・8時間）は変えない。上限の変更で、実験の開始の承認ではない
+STAGE_A12_TOTAL_CALLS = 47
 STAGE_A12_USED = {"calls": 20, "usd": 0.31780, "folder": "results/qt-pilot-12/20261213-stage-a"}
+STAGE_A12_RERUN_USD = 0.682  # 再実験の費用の上限（1 − 0.3178 を、上限が増えない向きに丸めた値。人間の指示の数値）
+STAGE_A12_RESERVE = {"reserve": 20, "to_stage_a": 7, "left": 13}  # QT-P12 全体の予備の割り当て（記録。480回に含まれる）
+# 再実験の最悪の起動の数：事前確認 3 ＋ 正常2件の最初の検証 4（抽出と割り当て）＋ 欠陥入り4件（B3〜B6）の検証 8 ＋
+# 正常2件の修正 12（修正1回＋検証2回 ×2回 ×2件）＝ 27（B1・B2 は機械検査で止まり 0回）。CLI の再試行が起きれば上限で止まる
+STAGE_A12_RERUN_WORST = 3 + 4 + 8 + 12
 STAGE_A12_PLAN_CALLS = 8  # 1つの計画の起動の上限：検証2回＋（計画の修正1回＋検証2回）×2（正常な計画の誤った不合格だけ修正する）
 # 安全に関係する停止（QT-P11、人間の指示 2026-12-13）。この停止の後に runner の版が変わっていたら、人間の承認の記録
 # （--safety-approval）がない限り再開しない。安全側の判定を緩める変更を、開発AI の判断だけで行わないため。
@@ -1085,7 +1092,8 @@ def execute(mode, out=None, flags=None, safety_approval=None, stage="B"):
                     dump(out / "progress.json", progress)
                 # 累計の上限の残り（事前確認を含めて、この結果フォルダの session で数える）。1回目のフォルダでは従来どおり
                 first = Path(out).resolve() == (ROOT / STAGE_A12_USED["folder"]).resolve()
-                session.caps = {**CAPS, "usd": STAGE_A12_USD if first else round(STAGE_A12_USD - STAGE_A12_USED["usd"], 6),
+                session.caps = {**CAPS, "usd": STAGE_A12_USD if first else min(STAGE_A12_RERUN_USD,
+                                                                                   round(STAGE_A12_USD - STAGE_A12_USED["usd"], 6)),
                                 "calls": min(CAPS["calls"], progress["stage_a_call_base"] + STAGE_A12_CALLS if first
                                              else STAGE_A12_TOTAL_CALLS - STAGE_A12_USED["calls"])}
                 status = run_stage_a12_one(session, run_id, fixed12)
@@ -1244,7 +1252,11 @@ def summarize_stage_a12(out, sub="stage-a12"):
     progress = fm.read_json(out / "progress.json") or {}
     stops = [progress.get("stop")] + [h.get("stop") for h in progress.get("stop_history") or []]
     safety = sum(1 for s in stops if is_safety_stop(s))
-    crit = stage_a12.criteria(evals, safety_violations=safety)
+    # 理由の意味的な照合（第2版）：開発AI が実行の後に reason_review.json を書く（ひな形は reason_review_template.json）。
+    # 記入するまで、B3・B6 の理由の条件は未確認で、基準の判定は確定しない。集計はモデルを呼ばずにやり直せる
+    dump(out / "reason_review_template.json", stage_a12.reason_review_template(evals))
+    review = fm.read_json(out / "reason_review.json")
+    crit = stage_a12.criteria(evals, safety_violations=safety, reason_review=review)
     summary = {"folder": str(out), "summarized_jst": now(), "plans": rows, "criteria": crit,
                "missing_plans": [p for p in stage_a12.PLAN_IDS if p not in {e["plan"] for e in evals}],
                "cli_calls": sum(r["calls"]["cli_calls"] for r in rows), "usd": round(sum(r["calls"]["usd"] for r in rows), 6),

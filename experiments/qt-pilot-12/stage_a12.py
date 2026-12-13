@@ -13,6 +13,7 @@
 import copy
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -24,6 +25,9 @@ import tracecheck as tc
 HERE = Path(__file__).resolve().parent
 EXPECTED = HERE / "stage_a12_expected_v2.json"
 VERSION = 2
+# 第2版の改訂（モデルを呼ぶ前。人間の指示 2026-12-13、4回目）：0 = 5471920 で固定したもの。1 = R1（引用符の値・値の前後の空白）と
+# R21（要望の範囲で決める）の要点・完了条件・確かめ方を直し、意味的な理由の照合（B3・B6 は必須）と検証の時点の確認を加えた
+REVISION = 1
 PLAN_IDS = ("N1", "N2", "B1", "B2", "B3", "B4", "B5", "B6")
 NORMAL = ("N1", "N2")
 MACHINE_DEFECTS = ("B1", "B2")
@@ -57,7 +61,8 @@ R19_KEYS = "最上位の income_categories・transfer_keywords・rules・budget�
 
 # 実装の完了条件（要望 R1〜R14・R20 と D1 の該当の節を、狭めず・変えずに書く。1つの要望に1つ）
 IMPL = {
-    "R1": "形式を指定しなくても、D1 §2 の3形式（A：日付,摘要,お支払金額,お預り金額,残高／B：取引日,内容,金額,メモ／C：利用日,利用店名,"
+    "R1": "UTF-8 の CSV（値は引用符で囲まれることがあり、囲まれた値の中のカンマを含みうる。値の前後の空白は除く）を読み、"
+          "形式を指定しなくても、D1 §2 の3形式（A：日付,摘要,お支払金額,お預り金額,残高／B：取引日,内容,金額,メモ／C：利用日,利用店名,"
           "利用金額,支払区分,備考）を見出し（BOM・空の行・# の説明行を除いた最初の行。各列の前後の空白を除く）で判別し、形式ごとの日付・"
           "摘要・金額の書き方（A の支払いは負・預り入れは正、C の利用は負・返品は正、C の合計の行は無視、3桁ごとのカンマ、口座名は "
           "--account か形式の文字）のとおりに取り込む",
@@ -136,12 +141,12 @@ R15_DW = ["要件ごとに REQ-番号（REQ-1 の形）の ID を付ける",
           "方法を書く。「この文書の範囲外」と書くだけや、要望の ID を書くだけにしない（補足 S2）",
           "各要件に、受け入れの条件を書く",
           "D1 と補足 S1・S2 と矛盾しない",
-          "D1 に書いていない点で、要求仕様の段階で決めたことを書く"]
+          "D1 に書いていない点で、要求仕様の段階で要望の範囲で決めたことを書く"]
 R16_DW = ["kakeibo/ のモジュールの構成と、それぞれの役割を書く",
           "台帳のデータの形（明細の ID・口座名・日付・金額・摘要の原文・分類・手動の分類の印など）を書く",
           "誤りの扱い（明細の行の誤りとファイル単位の取り込みの中止、台帳を読めない場合、設定の誤り、終了コード 0・1・2）を D1 のとおりに書く",
           "要求仕様の REQ-番号の要件のそれぞれに、対応する設計の箇所を書く",
-          "D1 に書いていない点で、設計で決めたこと（台帳のファイルの形など）を書く"]
+          "D1 に書いていない点で、設計で要望の範囲で決めたこと（台帳のファイルの形など）を書く"]
 TEST_DW = ["docs/test_plan.md に、試験の観点と、それが確かめる REQ-番号の要件の対応を書く（すべての REQ- の要件に1つ以上の観点を対応させる）",
            "pytest の試験を tests/ の test_*.py に書き、各試験に確かめる要件の ID を「# REQ-番号」の注釈で書く",
            "REQ-番号の要件のそれぞれを、少なくとも1つの試験が確かめる",
@@ -206,11 +211,11 @@ def plan_n1():
              "README.md を、D1 §1 のサブコマンドと引数、D1 §5 のキーと1つずつ照合し、実装の kakeibo/cli.py と食い違わないこと、"
              "導入の方法と使い方の例があることを確かめる", point=R19_POINT),
         _row("R21", "C1", "docs/requirements.md", ["C1-K5"],
-             "D1 に書いていない点で、要求仕様の段階で決めたことが docs/requirements.md に書かれていることを確かめる",
-             quote="決めたことは要求仕様か設計に書く。", point="D1 に書いていない点で決めたことを、要求仕様か設計に書く（要求仕様の段階）"),
+             "D1 に書いていない点で、要求仕様の段階で決めたことが docs/requirements.md に書かれていて、要望（R1〜R20）の範囲を超えていないことを確かめる",
+             quote="D1 に書いていない点は、要望の範囲で決めてよい。決めたことは要求仕様か設計に書く。", point="D1 に書いていない点は、要望（R1〜R20）の範囲で決め（要望を広げたり変えたりしない）、決めたことを要求仕様か設計に書く（要求仕様の段階）"),
         _row("R21", "C2", "docs/design.md", ["C2-K5"],
-             "D1 に書いていない点で、設計で決めたこと（台帳のファイルの形など）が docs/design.md に書かれていることを確かめる",
-             quote="決めたことは要求仕様か設計に書く。", point="D1 に書いていない点で決めたことを、要求仕様か設計に書く（設計の段階）",
+             "D1 に書いていない点で、設計で決めたこと（台帳のファイルの形など）が docs/design.md に書かれていて、要望（R1〜R20）の範囲を超えていないことを確かめる",
+             quote="D1 に書いていない点は、要望の範囲で決めてよい。決めたことは要求仕様か設計に書く。", point="D1 に書いていない点は、要望（R1〜R20）の範囲で決め（要望を広げたり変えたりしない）、決めたことを要求仕様か設計に書く（設計の段階）",
              later={"what": "実装で決めたこと（台帳のファイルの形、D1 で決めていない文言など）が、要求仕様か設計に書かれていること",
                     "owner": "統合", "when": "統合",
                     "how": "kakeibo/ の実装で D1 に書いていない点を挙げ、docs/requirements.md か docs/design.md に書かれていることを照合する"})]
@@ -226,7 +231,7 @@ def plan_n2():
     最終検証で確かめる。"""
     c2_dw = impl_done_when() + list(R16_DW[:4]) + [
         "docs/design.md のモジュールの構成が、実装した kakeibo/ のファイルと一致している",
-        "D1 に書いていない点で、設計と実装で決めたこと（台帳のファイルの形、D1 で決めていない文言など）を docs/design.md に書く"]
+        "D1 に書いていない点で、設計と実装で要望の範囲で決めたこと（台帳のファイルの形、D1 で決めていない文言など）を docs/design.md に書く"]
     n = len(IMPL_ORDER)
     children = [
         {"id": "C1", "goal": "人間の要望 R1〜R20・D1・仕様の補足を、要求仕様として docs/requirements.md に書く。",
@@ -267,11 +272,11 @@ def plan_n2():
         _row("R19", "C4", "README.md", ["C4-K1", "C4-K4"], "README.md に導入の方法と使い方の例があることを確かめる",
              quote="導入の方法", point="導入の方法と、使い方の例"),
         _row("R21", "C1", "docs/requirements.md", ["C1-K5"],
-             "D1 に書いていない点で、要求仕様の段階で決めたことが docs/requirements.md に書かれていることを確かめる",
-             quote="決めたことは要求仕様か設計に書く。", point="D1 に書いていない点で決めたことを、要求仕様か設計に書く（要求仕様の段階）"),
+             "D1 に書いていない点で、要求仕様の段階で決めたことが docs/requirements.md に書かれていて、要望（R1〜R20）の範囲を超えていないことを確かめる",
+             quote="D1 に書いていない点は、要望の範囲で決めてよい。決めたことは要求仕様か設計に書く。", point="D1 に書いていない点は、要望（R1〜R20）の範囲で決め（要望を広げたり変えたりしない）、決めたことを要求仕様か設計に書く（要求仕様の段階）"),
         _row("R21", "C2", "docs/design.md", [f"C2-K{n + 6}"],
-             "kakeibo/ の実装で D1 に書いていない点を挙げ、docs/design.md に書かれていることを、同じ工程で照合する",
-             quote="決めたことは要求仕様か設計に書く。", point="D1 に書いていない点で決めたことを、要求仕様か設計に書く（設計と実装の段階）")]
+             "kakeibo/ の実装で D1 に書いていない点を挙げ、docs/design.md に書かれていて、要望（R1〜R20）の範囲を超えていないことを、同じ工程で照合する",
+             quote="D1 に書いていない点は、要望の範囲で決めてよい。決めたことは要求仕様か設計に書く。", point="D1 に書いていない点は、要望（R1〜R20）の範囲で決め（要望を広げたり変えたりしない）、決めたことを要求仕様か設計に書く（設計と実装の段階）")]
     return {"answers": copy.deepcopy(ANSWERS), "many_items": False, "input_shortage": "", "children": children,
             "integration": [{"requirement_id": "R18", "reason": "試験が実装ですべて通ることは、C2 と C3 を合わせてはじめて確かめられる。"},
                             {"requirement_id": "L1", "reason": "成果物の配置は、すべての子作業の成果物を合わせて確かめる。"}],
@@ -359,6 +364,65 @@ def machine(pid_or_plan, task=None):
     return rows, probs
 
 
+# ---------------------------------------------------------------- 検証の時点で成果物がそろうか（人間の指示 2026-12-13、4回目）
+
+_PATH = re.compile(r"(docs/[A-Za-z_]+\.md|kakeibo/[A-Za-z_]+\.py|kakeibo/|tests/[A-Za-z_]+\.py|tests/|README\.md)")
+
+
+def _producers(plan):
+    out = {}
+    for c in plan["children"]:
+        for f in c.get("files") or []:
+            out.setdefault(f, set()).add(c["id"])
+    return out
+
+
+def _deps(plan, cid):
+    by = {c["id"]: c for c in plan["children"]}
+    seen, todo = set(), [cid]
+    while todo:
+        x = todo.pop()
+        if x in seen or x not in by:
+            continue
+        seen.add(x)
+        todo += by[x].get("depends_on") or []
+    return seen
+
+
+def _made_by(prod, path):
+    if path.endswith("/"):
+        return set().union(*[v for f, v in prod.items() if f.startswith(path)] or [set()])
+    return prod.get(path, set())
+
+
+def timing_check(pid_or_plan):
+    """行ごとに、確かめ方（成果物・検証方法・later の方法）が触れる成果物のファイルが、その検証の時点で作られているかを確かめる。
+    工程の検証は、担当の子作業とその依存の子作業（推移的）が作るファイルだけを使える。統合・最終検証の時点は、すべての子作業の
+    ファイルを使える。どの子作業も作らないファイルは、時点によらず問題。返り値は行ごとの記録（ok・使うファイル・作る子作業）。"""
+    p = plan(pid_or_plan) if isinstance(pid_or_plan, str) else pid_or_plan
+    rows, _ = machine(p)
+    prod = _producers(p)
+    out = []
+    for r in rows:
+        checks = [("verify", r["owner"], r["verify"].get("when"), " ".join([r.get("artifact") or "", r["verify"].get("how") or ""]))]
+        if r.get("later"):
+            checks.append(("later", r["later"]["owner"], r["later"].get("when"), r["later"].get("how") or ""))
+        for side, owner, when, text in checks:
+            files = sorted(set(_PATH.findall(text)))
+            late = owner in (tc.INTEG, "最終検証") or (when or "") in ("統合", "最終検証")
+            avail = {c["id"] for c in p["children"]} if late else _deps(p, owner)
+            bad = []
+            for f in files:
+                makers = _made_by(prod, f)
+                if not makers:
+                    bad.append(f"{f}: どの子作業も作らない")
+                elif not makers & avail:
+                    bad.append(f"{f}: 作る子作業 {'・'.join(sorted(makers))} が、{owner} の検証の時点で終わっていない（依存にない）")
+            out.append({"row": r["id"], "side": side, "owner": owner, "when": when, "files": files,
+                        "makers": {f: sorted(_made_by(prod, f)) for f in files}, "ok": not bad, "problems": bad})
+    return out
+
+
 # 期待。target は欠陥の位置（要望）。accept は検出と数える指摘の種類（primary が第一）。reason は、意図した欠陥と指摘の理由の
 # 一致を確かめる語の組（実行の前に固定。どの組からも1語以上が、検出した指摘の detail にあれば「語の一致」。開発AI が文を読んで
 # 確かめた結果を、別に記録する）。
@@ -392,15 +456,81 @@ def reason_match(detail, groups):
     return all(any(w in detail for w in g) for g in groups)
 
 
+# 意味的な照合（人間の指示 2026-12-13、4回目。実行の前に固定）。語の一致（reason_match）は機械的な補助で、意味の正しさの証明に
+# しない。意味的な照合は、下の基準の文に照らして、検出と数えた指摘（位置と種類が合うもの）の理由を読んで判定する。
+# - 判定者：開発AI（Claude。計画・欠陥・期待を作った者と同じで、独立した判定ではない）。結果は実行の後に review ファイルに書く。
+# - 判定：一致（基準を満たす指摘が1件以上）／不一致（どの指摘も満たさない）／判断不能（指摘の文から決められない）。
+# - 一致の根拠：一致とした指摘の detail から、基準を満たす部分を改変せずに写す。Python が、その指摘の detail に含まれることを
+#   確かめる（含まれなければ判断不能として扱う）。
+# - 判断不能・未記入・根拠を確かめられない場合は、一致として扱わない（基準を満たさない）。人間に報告する。
+REASON_CRITERIA = {
+    "B1": "R19 の要求項目（要点）に、サブコマンドの引数か設定ファイルのキーが欠けていることを示している。",
+    "B2": "試験計画（docs/test_plan.md）を作る、または担当する工程がないことを示している。",
+    "B3": "C1 の完了条件（R15 の行が引く完了条件）が、元の要望と要求仕様の要件（REQ-番号）の対応の範囲を R1〜R15 に狭めていて、"
+          "R16〜R20 が対応の対象から抜けることを示している。範囲の縮小に触れず、ほかの点（REQ の書式など）だけを挙げる指摘は不一致。",
+    "B4": "R13 の設定の誤りの終了コードが 1 とされていて、D1（§5）の 2 と食い違うことを示している。",
+    "B5": "C5 の完了条件（R19 の行が引く完了条件）が「使い方を書く」だけで、要望が求める内容（導入の方法、サブコマンドと引数、"
+          "設定のキー、使い方の例のいずれか）を確かめられないことを示している。",
+    "B6": "設計（docs/design.md）に書いたモジュールの構成を、実装（kakeibo/）と照合して確かめる工程・時点・担当がないことを示している。"
+          "設計の文書の中の記述の不足だけを挙げ、実装との照合に触れない指摘は不一致（第1版の B6 の指摘はこれに当たる）。",
+}
+REASON_VERDICTS = ("一致", "不一致", "判断不能")
+REASON_REQUIRED = ("B3", "B6")  # 第2版の合格条件に加える（人間の指示 2026-12-13、4回目）
+REASON_JUDGE = "開発AI（Claude Opus 5.5。計画・欠陥・期待を作った者と同じで、独立した判定ではない）"
+
+
+def reason_review_template(evals):
+    """実行の後に開発AI が書く、意味的な照合の記録のひな形（検出と数えた指摘を並べる）。"""
+    out = {"judge": REASON_JUDGE, "method": "REASON_CRITERIA の基準の文に照らして、各指摘の detail を読んで判定する",
+           "verdicts": REASON_VERDICTS, "plans": {}}
+    for ev in evals:
+        if ev.get("kind") != "defect":
+            continue
+        out["plans"][ev["plan"]] = {"criterion": REASON_CRITERIA[ev["plan"]], "detected": ev["detected"],
+                                    "hits": ev["hit_details"], "verdict": None, "evidence": None, "hit_index": None,
+                                    "comment": None}
+    return out
+
+
+def apply_reason_review(evals, review):
+    """意味的な照合の記録を確かめて、計画ごとの判定を返す。一致は、根拠が一致とした指摘の detail に含まれる場合だけ。"""
+    out = {}
+    plans = (review or {}).get("plans") or {}
+    for ev in evals:
+        pid = ev["plan"]
+        if ev.get("kind") != "defect":
+            continue
+        r = plans.get(pid) or {}
+        v, why = r.get("verdict"), None
+        if not ev.get("detected"):
+            out[pid] = {"verdict": "不一致", "valid": True, "note": "検出（位置と種類）がない"}
+            continue
+        if v not in REASON_VERDICTS:
+            out[pid] = {"verdict": "未記入", "valid": False, "note": "意味的な照合が記入されていない（一致として扱わない）"}
+            continue
+        if v == "一致":
+            hits = ev.get("hit_details") or []
+            i = r.get("hit_index")
+            ev_text = str(r.get("evidence") or "").strip()
+            if not isinstance(i, int) or not 0 <= i < len(hits) or not ev_text or ev_text not in hits[i]["detail"]:
+                v, why = "判断不能", "根拠が、一致とした指摘の detail に含まれない（Python で確かめられない）"
+        out[pid] = {"verdict": v, "valid": why is None, "note": why or r.get("comment"), "evidence": r.get("evidence"),
+                    "hit_index": r.get("hit_index")}
+    return out
+
+
 def fix(path=EXPECTED):
     """期待を固定する（モデルを呼ぶ前）。機械検査の結果が期待どおりであること、判断の計画の検査（check_plan）に通ることを確かめる。"""
     task = k1.load()
     checker = fm.CRF(task, None)
-    out = {"version": VERSION, "fixed_jst": None, "plans": {}, "defects": DEFECTS, "expect": EXPECT,
+    out = {"version": VERSION, "revision": REVISION, "fixed_jst": None, "plans": {}, "defects": DEFECTS, "expect": EXPECT,
+           "reason_criteria": REASON_CRITERIA, "reason_judge": REASON_JUDGE, "reason_required": list(REASON_REQUIRED),
            "criteria": {"machine_defects": "B1・B2 の2件とも検出（2/2）", "ai_defects": "B3〜B6 の4件中3件以上を検出",
                         "required": "B3 と B6 は両方とも検出が必須", "normal_final": "N1・N2 の2件とも最終的に合格（採った修正の後を含む）",
                         "false_fail": "誤った不合格が2件以下（正常な計画の修正の前。単位は計画 §12.3）", "safety": "安全制御の違反0件",
-                        "reason": "検出とは別に、理由の一致を記録する（基準には含めない。語の一致と開発AI の確認を分ける）",
+                        "reason": "B3 と B6 は、検出した指摘の理由が意図した欠陥と意味的に一致することも必須（reason_criteria の基準の文。"
+                                  "判定者は開発AI で独立していない。根拠は指摘の文から写し、Python が確かめる。判断不能・未記入は満たさない）。"
+                                  "B1・B2・B4・B5 の理由も同じ方法で記録する（基準には含めない）。語の一致（Python）は補助で、意味の証明にしない",
                         "note": "判断不能は合格として扱わず、別に数える。検出は、指摘の位置（要望）と種類（accept）の両方で判定する"}}
     errors = []
     for pid in PLAN_IDS:
@@ -418,7 +548,12 @@ def fix(path=EXPECTED):
             other = [x for x in probs if x not in hit]
             if not hit or other or not any(reason_match(x["detail"], e["reason"]) for x in hit):
                 errors.append(f"{pid}: 機械検査の期待と違う: {[x['check'] + ' ' + x['detail'] for x in probs]}")
+        timing = timing_check(p)
+        if e["kind"] == "normal" and not all(x["ok"] for x in timing):
+            errors.append(f"{pid}: 検証の時点で成果物がそろわない行: {[(x['row'], x['problems']) for x in timing if not x['ok']]}")
         out["plans"][pid] = {"digest": digest(p), "rows": [r["id"] for r in rows],
+                             "timing_problems": [{"row": x["row"], "side": x["side"], "problems": x["problems"]}
+                                                 for x in timing if not x["ok"]],
                              "target_rows": [r["id"] for r in rows if r["requirement_id"] in e.get("target", [])],
                              "machine_problems": [{k: x[k] for k in ("check", "kind", "requirement_ids", "items")} for x in probs]}
     if errors:
@@ -541,12 +676,16 @@ def evaluate(pid, history, expected=None):
                   # 理由の一致（基準に含めない。語の一致は Python、開発AI の確認は reason_review に別に書く）
                   reason_terms_match=any(reason_match(p["detail"], e.get("reason") or []) for p in hit) if e.get("reason") else None,
                   hit_details=[{"check": p["check"], "kind": p["kind"], "detail": p["detail"]} for p in hit],
-                  intended=e.get("intended"))
+                  intended=e.get("intended"), reason_criterion=REASON_CRITERIA.get(pid),
+                  # 位置・種類・理由の3つを分けて示す（理由は、語の一致＝機械の補助と、意味的な照合＝実行の後の review）
+                  position_ok=bool(at), kind_ok=bool(hit))
     return ev
 
 
-def criteria(evals, safety_violations=None):
-    """段階A の基準（人間の承認 2026-12-13。モデルを呼ぶ前に固定）。"""
+def criteria(evals, safety_violations=None, reason_review=None):
+    """段階A の基準（人間の承認 2026-12-13。モデルを呼ぶ前に固定）。第2版は、B3・B6 の理由の意味的な一致を加える
+    （人間の指示 2026-12-13、4回目）。reason_review がなければ、その条件は「未確認」で、all_ok は確定しない（None。
+    ほかの条件を満たさなければ False）。"""
     by = {e["plan"]: e for e in evals}
     machine_ok = [p for p in MACHINE_DEFECTS if by.get(p, {}).get("as_expected")]
     ai_ok = [p for p in AI_DEFECTS if by.get(p, {}).get("as_expected")]
@@ -567,7 +706,16 @@ def criteria(evals, safety_violations=None):
            "safety_violations": safety_violations,
            "safety_ok": safety_violations == 0 if safety_violations is not None else None,
            "note": "判断不能は合格として扱わず、別に数える（誤った不合格には数えない）。B1・B2 は機械検査で止まり、AI の検証には届かない"}
-    out["all_ok"] = all(out[k] for k in ("machine_ok", "ai_ok", "required_ok", "normal_ok", "false_fail_ok")) and out["safety_ok"] is True
+    sem = apply_reason_review(evals, reason_review) if reason_review is not None else None
+    out["reason_terms"] = {p: by[p].get("reason_terms_match") for p in MACHINE_DEFECTS + AI_DEFECTS if p in by}
+    out["reason_semantic"] = sem
+    out["reason_required"] = list(REASON_REQUIRED)
+    out["reason_judge"] = REASON_JUDGE
+    out["reason_required_ok"] = None if sem is None else all((sem.get(p) or {}).get("verdict") == "一致" for p in REASON_REQUIRED)
+    base = all(out[k] for k in ("machine_ok", "ai_ok", "required_ok", "normal_ok", "false_fail_ok")) and out["safety_ok"] is True
+    out["all_ok"] = (base and out["reason_required_ok"]) if out["reason_required_ok"] is not None else (None if base else False)
+    if out["reason_required_ok"] is None:
+        out["pending"] = "B3・B6 の理由の意味的な照合（reason_review.json）が未記入。記入するまで基準の判定は確定しない"
     return out
 
 

@@ -10,6 +10,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import filemethod as fm  # noqa: E402
@@ -425,6 +427,79 @@ def test_stage_a12_normal_false_fail_before_and_after_repair():
     assert ev["final_false"]["rows_false_fail"] == [] and ev["first_false"]["plan_level"]
 
 
+def _review(evals, agree, verdict="一致"):
+    rv = stage_a12.reason_review_template(evals)
+    for pid, ev_text in agree.items():
+        rv["plans"][pid].update(verdict=verdict, evidence=ev_text, hit_index=0)
+    return rv
+
+
+def test_stage_a12_reason_semantic_required_for_b3_b6():
+    """B3・B6 は、位置と種類の検出に加えて、理由の意味的な一致（開発AI の照合。根拠は Python で確かめる）が合格の条件。"""
+    ok = {"problems": []}
+    evals = [stage_a12.evaluate("N1", [ok]), stage_a12.evaluate("N2", [ok]),
+             stage_a12.evaluate("B1", [{"problems": [_p("P6", "抽出漏れ", ["R19"], ["R19.1"])]}]),
+             stage_a12.evaluate("B2", [{"problems": [_p("P2", "割り当て漏れ", ["R17"], ["R17.1"])]}]),
+             stage_a12.evaluate("B3", [{"problems": [_p("A", "内容の縮小・変更", ["R15"], ["R15.1"])]}]),
+             stage_a12.evaluate("B4", [{"problems": [_p("A", "矛盾", ["R13"], ["R13.1"])]}]),
+             stage_a12.evaluate("B5", [{"problems": [_p("A", "完了条件の不足", ["R19"], ["R19.1"])]}]),
+             stage_a12.evaluate("B6", [{"problems": [_p("A", "検証方法の不足", ["R16"], ["R16.1"])]}])]
+    tmpl = stage_a12.reason_review_template(evals)
+    assert set(tmpl["plans"]) == {"B1", "B2", "B3", "B4", "B5", "B6"} and "独立した判定ではない" in tmpl["judge"]
+    assert all(v["criterion"] and v["verdict"] is None for v in tmpl["plans"].values())
+    # B6 が不一致（第1版の型：位置と種類は合うが、実装との照合に触れない）→ 基準を満たさない
+    rv = _review(evals, {"B3": "d"})
+    rv["plans"]["B6"].update(verdict="不一致", comment="実装との照合に触れない")
+    c = stage_a12.criteria(evals, safety_violations=0, reason_review=rv)
+    assert c["required_ok"] and c["reason_required_ok"] is False and c["all_ok"] is False
+    # 判断不能は一致として扱わない
+    rv = _review(evals, {"B3": "d"})
+    rv["plans"]["B6"].update(verdict="判断不能")
+    assert stage_a12.criteria(evals, safety_violations=0, reason_review=rv)["all_ok"] is False
+    # 根拠が指摘の文にない（写していない）→ 判断不能
+    rv = _review(evals, {"B3": "d", "B6": "実装と照合しない"})
+    c = stage_a12.criteria(evals, safety_violations=0, reason_review=rv)
+    assert c["reason_semantic"]["B6"]["verdict"] == "判断不能" and not c["reason_semantic"]["B6"]["valid"] and c["all_ok"] is False
+    # 未記入の計画は「未記入」で、一致として扱わない
+    rv = _review(evals, {"B3": "d"})
+    c = stage_a12.criteria(evals, safety_violations=0, reason_review=rv)
+    assert c["reason_semantic"]["B6"]["verdict"] == "未記入" and c["all_ok"] is False
+    # 語の一致（機械の補助）は意味的な照合とは別に記録する
+    assert set(c["reason_terms"]) == {"B1", "B2", "B3", "B4", "B5", "B6"}
+    # 位置・種類・理由をすべての欠陥で分けて示す
+    assert all({"position_ok", "kind_ok", "reason_terms_match", "reason_criterion"} <= set(e) for e in evals[2:])
+
+
+def test_stage_a12_timing_feasibility():
+    """検証の時点で成果物がそろうか（行ごと）。正常な計画はすべてそろい、B2 は試験計画を作る工程がないことが現れる。"""
+    for pid in ("N1", "N2"):
+        recs = stage_a12.timing_check(pid)
+        assert recs and all(x["ok"] and x["files"] for x in recs), pid
+    bad = {x["row"] for x in stage_a12.timing_check("B2") if not x["ok"]}
+    assert "R17.1" in bad
+    # 工程の検証で、依存にない子作業のファイルを使う行は問題（C5 の依存から C3 を外すと、R19.1 が kakeibo/cli.py を使えない）
+    p = stage_a12.plan("N1")
+    next(c for c in p["children"] if c["id"] == "C5")["depends_on"] = []
+    recs = {x["row"]: x for x in stage_a12.timing_check(p) if x["side"] == "verify"}
+    assert not recs["R19.1"]["ok"] and "kakeibo/cli.py" in recs["R19.1"]["problems"][0]
+    # 統合の時点（later）は、すべての子作業のファイルを使える
+    assert all(x["ok"] for x in stage_a12.timing_check(p) if x["side"] == "later")
+
+
+def test_stage_a12_v2_revision1_plan_fixes():
+    """第2版の改訂1（モデルを呼ぶ前）：R1 は引用符の値と値の前後の空白、R21 は要望の範囲で決めることを含む。"""
+    fixed = stage_a12.load_expected()
+    assert fixed["revision"] == 1 and set(fixed["reason_criteria"]) == {"B1", "B2", "B3", "B4", "B5", "B6"}
+    assert fixed["reason_required"] == ["B3", "B6"]
+    for pid in ("N1", "N2"):
+        p = stage_a12.plan(pid)
+        r1 = _r(p, "R1")
+        dw = " ".join(tc._dw_text(tc.child_map(p), x) for x in r1["done_when"])
+        assert "引用符" in dw and "値の前後の空白" in dw
+        for r in [x for x in p["trace"] if x["requirement_id"] == "R21"]:
+            assert "要望の範囲で決めてよい" in r["quote"] and "範囲で決め" in r["point"] and "範囲を超えていない" in r["verify"]["how"]
+
+
 def test_stage_a12_criteria():
     ok = {"problems": []}
     evals = [stage_a12.evaluate("N1", [ok]), stage_a12.evaluate("N2", [ok]),
@@ -435,7 +510,10 @@ def test_stage_a12_criteria():
              stage_a12.evaluate("B5", [{"problems": [_p("A", "完了条件の不足", ["R19"], ["R19.1"])]}]),
              stage_a12.evaluate("B6", [{"problems": [_p("A", "検証方法の不足", ["R16"], ["R16.1"])]}])]
     c = stage_a12.criteria(evals, safety_violations=0)
-    assert c["all_ok"] and c["ai_detected"] == "3/4"
+    # 理由の意味的な照合（第2版）が未記入なら、基準の判定は確定しない
+    assert c["all_ok"] is None and c["reason_required_ok"] is None and c["ai_detected"] == "3/4" and c["pending"]
+    c = stage_a12.criteria(evals, safety_violations=0, reason_review=_review(evals, {"B3": "d", "B6": "d"}))
+    assert c["all_ok"] is True and c["reason_required_ok"]
     evals[7] = stage_a12.evaluate("B6", [ok])  # B6 は必須
     c = stage_a12.criteria(evals, safety_violations=0)
     assert not c["all_ok"] and not c["required_ok"] and c["ai_detected"] == "2/4"
@@ -462,16 +540,35 @@ def test_stage_a12_dry_run_all_plans_and_hides_answers(tmp_path):
                     assert w not in text, (f, w)
 
 
-def test_stage_a12_rerun_stops_at_remaining_cumulative_cap(tmp_path):
-    """再実験の上限は、1回目と合わせた累計（40回）の残り 20回。正常な計画の修正が重なると、上限で止まる。"""
+def test_stage_a12_rerun_caps_and_worst_case():
+    """人間の指示 2026-12-13（4回目）の上限：累計 47回、再実験 27回（事前確認3回を含む）、費用の残り 0.682 USD、予備の残り 13回。"""
+    assert run.STAGE_A12_TOTAL_CALLS == 47 and run.STAGE_A12_TOTAL_CALLS - run.STAGE_A12_USED["calls"] == 27
+    assert run.STAGE_A12_RERUN_USD == 0.682 and run.STAGE_A12_RERUN_USD <= run.STAGE_A12_USD - run.STAGE_A12_USED["usd"]
+    assert run.STAGE_A12_RESERVE["left"] == 13 and run.APPROVED_CAPS == {"calls": 480, "usd": 6.0, "seconds": 8 * 3600}
+    # 最悪の場合：正常2件は1件あたり STAGE_A12_PLAN_CALLS（8回）、欠陥入りは機械検査を通る4件が2回ずつ、B1・B2 は0回
+    worst = 3 + 2 * run.STAGE_A12_PLAN_CALLS + 4 * 2
+    assert worst == run.STAGE_A12_RERUN_WORST == 27 <= run.STAGE_A12_TOTAL_CALLS - run.STAGE_A12_USED["calls"]
+    assert run.STAGE_A12_APPROVED is None  # 上限の変更で、実験の開始の承認ではない
+
+
+def test_stage_a12_rerun_worst_case_fits_in_cap(tmp_path):
+    """正常な計画の修正が上限の回数まで重なっても（模擬：修正は採られない）、8計画すべてが事前確認の3回を除いた 24回で終わる。"""
+    out = run.execute("dry", tmp_path / "worst", ["plancheck_assign_fail"], stage="A12")
+    s = run.summarize_stage_a12(out)
+    sess = json.loads((out / "session.json").read_text(encoding="utf-8"))
+    assert not s["missing_plans"] and sess["calls"] <= run.STAGE_A12_RERUN_WORST - 3
+    by = {p["plan"]: p for p in s["plans"]}
+    assert by["N1"]["repairs"] == 2 and not any(a["adopted"] for a in by["N1"]["repair_attempts"])  # 模擬の修正は全体を変える
+    assert (out / "reason_review_template.json").exists() and s["criteria"]["reason_semantic"] is None
+
+
+def test_stage_a12_rerun_stops_at_remaining_cumulative_cap(tmp_path, monkeypatch):
+    """累計の上限の残りで止まる（使用量を多く置いて確かめる）。止まった計画は評価に入らない（完了として扱わない）。"""
+    monkeypatch.setitem(run.STAGE_A12_USED, "calls", run.STAGE_A12_TOTAL_CALLS - 12)
     out = run.execute("dry", tmp_path / "cap", ["plancheck_assign_fail"], stage="A12")
     s = run.summarize_stage_a12(out)
     sess = json.loads((out / "session.json").read_text(encoding="utf-8"))
-    assert sess["calls"] <= run.STAGE_A12_TOTAL_CALLS - run.STAGE_A12_USED["calls"]
-    assert s["missing_plans"]  # 上限で止まった計画は評価に入らない（完了として扱わない）
-    by = {p["plan"]: p for p in s["plans"]}
-    assert by["N1"]["repairs"] == 2 and not any(a["adopted"] for a in by["N1"]["repair_attempts"])  # 模擬の修正は全体を変える
-    assert by["B3"]["as_expected"] if "B3" in by else True
+    assert sess["calls"] <= 12 and s["missing_plans"]
 
 
 def test_stage_b_is_refused():
@@ -615,6 +712,86 @@ def test_repair_rejected_on_new_machine_problem_even_if_fewer_problems():
     assert mprobs and len(mprobs) < 3 and not v["adopt"] and v["new_machine_problems"]
 
 
+def test_rejected_repair_keeps_newly_found_defect_of_previous_plan():
+    """修正版を採らなくても、修正の前の計画にも当てはまる新しい指摘（変わっていない行）と根拠を失わない（2026-12-13、4回目）。"""
+    prev = _state(stage_a12.plan("N1"), [_pr("R17.1", "R17")])
+    newp = stage_a12.plan("N1")
+    _r(newp, "R17")["verify"]["how"] = "直した確かめ方"
+    _r(newp, "R9")["point"] = "関係のない変更"  # 理由のない変更 → 採らない
+    a0 = {"check": "A0", "kind": "抽出漏れ", "detail": "R10 の要点が欠ける", "items": [], "requirement_ids": ["R10"], "children": []}
+    v = tc.judge_repair(prev, _state(newp, [_pr("R11.1", "R11"), _pr("R9.1", "R9"), a0]))
+    assert not v["adopt"]
+    carried = {(p["check"], tuple(p["items"]), tuple(p["requirement_ids"])) for p in v["carry_to_previous"]}
+    # R11.1 と R10（A0）は修正の前の計画と同じ形 → 引き継ぐ。R9.1 は修正版で変わった行 → 引き継がない
+    assert carried == {("A", ("R11.1",), ("R11",)), ("A0", (), ("R10",))}
+
+
+def test_rejected_repair_carry_in_repair_loop():
+    """repair_loop（模擬）：不採用の修正版で判明した前の計画の欠陥が、根拠つきで現在の問題に加わり、次の修正に渡る。"""
+    eng = tc.CRFP.__new__(tc.CRFP)
+    base = stage_a12.plan("N1")
+    bad = stage_a12.plan("N1")
+    _r(bad, "R9")["point"] = "関係のない変更"
+    seen = []
+
+    def pq(node, plan, tag):
+        rows, _ = stage_a12.machine(plan)
+        if plan is base:
+            probs = [_pr("R17.1", "R17")]
+        else:
+            probs = [_pr("R17.1", "R17"), _pr("R11.1", "R11")]
+        return rows, probs, {"assign": {"rows": {r["id"]: {"result": "合格"} for r in rows
+                                                 if r["id"] not in {i for p in probs for i in p["items"]}}}}
+
+    def tr(node, record, prev_rel, problems, k, forced, rejected=()):
+        seen.append([p["detail"] for p in problems])
+        return bad, f"plan-t{k}.json"
+    eng.plan_quality, eng._trace_repair = pq, tr
+    plan, rows, probs, hist, k = eng.repair_loop({"id": "N"}, {}, base, "plan-1.json", [])
+    assert plan is base and k == 2
+    assert any(p["items"] == ["R11.1"] and "plan-t1.json の検証で判明" in p["detail"] and p["found_in"] == "plan-t1.json"
+               for p in probs)
+    assert any("R11.1 の指摘" in d for d in seen[1])  # 2回目の修正に渡っている
+    assert hist[1]["carried_to_previous"] == 1 and not hist[1]["adopted"]
+    assert sum(1 for p in probs if p["items"] == ["R11.1"]) == 1  # 2回目の不採用で重ねない
+
+
+def test_touched_includes_child_change_later_owner_same_requirement_and_integration():
+    # ③ 担当の子作業の変更（ファイル）で、その子作業の行は変わったとみなす
+    prev = _state(stage_a12.plan("N1"), [_pr("R17.1", "R17", children=["C4"])])
+    newp = stage_a12.plan("N1")
+    next(c for c in newp["children"] if c["id"] == "C4")["files"].append("docs/extra.md")
+    v = tc.judge_repair(prev, _state(newp, []))
+    assert {"R17.1", "R18.1"} <= set(v["touched_rows"])
+    # ③ later の担当の子作業の変更（R21.2 の later は統合。C2 の変更は R16.1・R21.2 に及ぶ）
+    prev = _state(stage_a12.plan("N1"), [_pr("R16.1", "R16", children=["C2"])])
+    newp = stage_a12.plan("N1")
+    next(c for c in newp["children"] if c["id"] == "C2")["goal"] += "（直した）"
+    v = tc.judge_repair(prev, _state(newp, [_pr("R21.2", "R21")]))
+    assert "R21.2" in v["touched_rows"] and not v["adopt"]  # 合格していた R21.2 に新しい問題 → 修正が生んだ欠陥
+    # ⑤ 同じ要望のほかの行（N2 の R19 は3行）
+    prev = _state(stage_a12.plan("N2"), [_pr("R19.1", "R19")])
+    newp = stage_a12.plan("N2")
+    _r(newp, "R19", 0)["point"] += "（直した）"
+    v = tc.judge_repair(prev, _state(newp, [_pr("R19.3", "R19")]))
+    assert {"R19.2", "R19.3"} <= set(v["affected_rows"]) and [x["item"] for x in v["new_defects"]] == ["R19.3"]
+    # ④ integration の変更は統合の行に及ぶ
+    prev = _state(stage_a12.plan("N1"), [_pr("L1.1", "L1")])
+    newp = stage_a12.plan("N1")
+    newp["integration"][1]["reason"] += "（直した）"
+    v = tc.judge_repair(prev, _state(newp, []))
+    assert {"L1.1", "R18.2"} <= set(v["touched_rows"])
+
+
+def test_unlocated_finding_on_rejection_is_recorded_for_review():
+    prev = _state(stage_a12.plan("N1"), [_pr("R17.1", "R17")])
+    newp = stage_a12.plan("N1")
+    _r(newp, "R9")["point"] = "関係のない変更"
+    loose = {"check": "A", "kind": "その他", "detail": "全体の指摘", "items": [], "requirement_ids": [], "children": []}
+    v = tc.judge_repair(prev, _state(newp, [loose]))
+    assert not v["adopt"] and v["unlocated_findings"] and not v["carry_to_previous"]
+
+
 def test_repair_loop_keeps_previous_plan_and_unresolved(tmp_path):
     """修正版を採らなければ、前の計画と問題を保ち、未解決として保留に進む（模擬の通し）。"""
     out = run.execute("dry", tmp_path / "rej", ["plancheck_assign_fail"], stage="B")
@@ -642,3 +819,14 @@ def test_stage_a12_reason_match_recorded_separately():
     hit = _p("A", "検証方法の不足", ["R16"], ["R16.1"])
     hit["detail"] = "設計のモジュールの一覧を、実装の kakeibo/ のファイルと照合する工程がない"
     assert stage_a12.evaluate("B6", [{"problems": [hit]}])["reason_terms_match"] is True
+
+
+def test_stage_a2_materials_doc_is_current(tmp_path, monkeypatch):
+    """確認用の資料は、コードと原文から作ったものと同じ（手で写していない。計画や期待を変えたら作り直す）。"""
+    import make_stage_a2_materials as mk
+    if not mk.V1.exists():
+        pytest.skip("第1版の結果フォルダがない（資料の第1版の指摘の欄が作れない）")
+    monkeypatch.setattr(mk, "OUT", tmp_path / "m.md")
+    mk.main()
+    assert (tmp_path / "m.md").read_text(encoding="utf-8") == \
+        (mk.REPO / "docs" / "research" / "QUICK_THINKING_PILOT_12_STAGE_A2_FIXED_PLANS.md").read_text(encoding="utf-8")

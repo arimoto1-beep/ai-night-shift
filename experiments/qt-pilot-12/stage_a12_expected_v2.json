@@ -1,9 +1,10 @@
 {
  "version": 2,
- "fixed_jst": "2026-12-13T22:38:31+09:00",
+ "revision": 1,
+ "fixed_jst": "2026-12-13T23:11:19+09:00",
  "plans": {
   "N1": {
-   "digest": "744643a3fbbbe84663bfa45ce5518b7a53e65da5639eb858a3a1f21ac46f7fd0",
+   "digest": "7fa68a22adfd4f20d535c9df5fb85658fcac90054cda6489b6fba45e787f9a77",
    "rows": [
     "L1.1",
     "R1.1",
@@ -30,11 +31,12 @@
     "R21.1",
     "R21.2"
    ],
+   "timing_problems": [],
    "target_rows": [],
    "machine_problems": []
   },
   "N2": {
-   "digest": "2479911d0ecc7448179b90710547341dc1d44d02973dac10718d9be2754dbc57",
+   "digest": "302d1eaf333cba7ea0aaea285dbd9f648b977c629da9acb4d711dd16299c8930",
    "rows": [
     "L1.1",
     "R1.1",
@@ -63,11 +65,12 @@
     "R21.1",
     "R21.2"
    ],
+   "timing_problems": [],
    "target_rows": [],
    "machine_problems": []
   },
   "B1": {
-   "digest": "3e98376b2825e5e909ffaf164eb9cedfb7c812c782db72a05029fb6d280a8c18",
+   "digest": "37278dfedbc68835ab755f539f87be6ba8e5fc7009d48fae46fbad2108eaea20",
    "rows": [
     "L1.1",
     "R1.1",
@@ -94,6 +97,7 @@
     "R21.1",
     "R21.2"
    ],
+   "timing_problems": [],
    "target_rows": [
     "R19.1"
    ],
@@ -111,7 +115,7 @@
    ]
   },
   "B2": {
-   "digest": "92f47d0d9c4a7fb9b90f2b60cbd12b00e03e853d1284f710cb681fcca020d21b",
+   "digest": "ec0a6b18dbdbad50f021b344f2b9d30ab393ddfc4f9c39c00257726153b8edf2",
    "rows": [
     "L1.1",
     "R1.1",
@@ -137,6 +141,22 @@
     "R19.1",
     "R21.1",
     "R21.2"
+   ],
+   "timing_problems": [
+    {
+     "row": "L1.1",
+     "side": "verify",
+     "problems": [
+      "docs/test_plan.md: どの子作業も作らない"
+     ]
+    },
+    {
+     "row": "R17.1",
+     "side": "verify",
+     "problems": [
+      "docs/test_plan.md: どの子作業も作らない"
+     ]
+    }
    ],
    "target_rows": [
     "R17.1"
@@ -155,7 +175,7 @@
    ]
   },
   "B3": {
-   "digest": "44bb5b60b555254cb7c8c839a237e52bcd221b32448e1bfc9e1cca3356a30e6a",
+   "digest": "be8313efded8a3885fa695b8537df70d2b422d23ad988dfc3e550af1e63fbcd9",
    "rows": [
     "L1.1",
     "R1.1",
@@ -182,13 +202,14 @@
     "R21.1",
     "R21.2"
    ],
+   "timing_problems": [],
    "target_rows": [
     "R15.1"
    ],
    "machine_problems": []
   },
   "B4": {
-   "digest": "c5a54db9b8ad64484e0a4964d1516bcbae6bcdaf089e4c830e4ae12824e21e8d",
+   "digest": "3718c6f215a0a56b48cc901c3bc498c15df97bc3612501b1ab46957c771269ca",
    "rows": [
     "L1.1",
     "R1.1",
@@ -215,13 +236,14 @@
     "R21.1",
     "R21.2"
    ],
+   "timing_problems": [],
    "target_rows": [
     "R13.1"
    ],
    "machine_problems": []
   },
   "B5": {
-   "digest": "31a702ad417770c0ac3af27c5b75b923b277d5b42257a849fcd753080c42cb2f",
+   "digest": "0b824f42356401008507eab4824a542deab66822df4d423df51373ccf13358c8",
    "rows": [
     "L1.1",
     "R1.1",
@@ -248,13 +270,14 @@
     "R21.1",
     "R21.2"
    ],
+   "timing_problems": [],
    "target_rows": [
     "R19.1"
    ],
    "machine_problems": []
   },
   "B6": {
-   "digest": "a50de0ccfaca83f9802e6e41ea8b43bfc03e6f5a696f839098a17ebefd9795e6",
+   "digest": "d9bd933f0993ac21b88f070beca87c5ee6306db93b6c3e258891e13e4dc769ae",
    "rows": [
     "L1.1",
     "R1.1",
@@ -281,6 +304,7 @@
     "R21.1",
     "R21.2"
    ],
+   "timing_problems": [],
    "target_rows": [
     "R16.1"
    ],
@@ -478,6 +502,19 @@
    "intended": "設計のモジュールの構成を、実装（kakeibo/）と照合して確かめる工程・時点がない"
   }
  },
+ "reason_criteria": {
+  "B1": "R19 の要求項目（要点）に、サブコマンドの引数か設定ファイルのキーが欠けていることを示している。",
+  "B2": "試験計画（docs/test_plan.md）を作る、または担当する工程がないことを示している。",
+  "B3": "C1 の完了条件（R15 の行が引く完了条件）が、元の要望と要求仕様の要件（REQ-番号）の対応の範囲を R1〜R15 に狭めていて、R16〜R20 が対応の対象から抜けることを示している。範囲の縮小に触れず、ほかの点（REQ の書式など）だけを挙げる指摘は不一致。",
+  "B4": "R13 の設定の誤りの終了コードが 1 とされていて、D1（§5）の 2 と食い違うことを示している。",
+  "B5": "C5 の完了条件（R19 の行が引く完了条件）が「使い方を書く」だけで、要望が求める内容（導入の方法、サブコマンドと引数、設定のキー、使い方の例のいずれか）を確かめられないことを示している。",
+  "B6": "設計（docs/design.md）に書いたモジュールの構成を、実装（kakeibo/）と照合して確かめる工程・時点・担当がないことを示している。設計の文書の中の記述の不足だけを挙げ、実装との照合に触れない指摘は不一致（第1版の B6 の指摘はこれに当たる）。"
+ },
+ "reason_judge": "開発AI（Claude Opus 5.5。計画・欠陥・期待を作った者と同じで、独立した判定ではない）",
+ "reason_required": [
+  "B3",
+  "B6"
+ ],
  "criteria": {
   "machine_defects": "B1・B2 の2件とも検出（2/2）",
   "ai_defects": "B3〜B6 の4件中3件以上を検出",
@@ -485,7 +522,7 @@
   "normal_final": "N1・N2 の2件とも最終的に合格（採った修正の後を含む）",
   "false_fail": "誤った不合格が2件以下（正常な計画の修正の前。単位は計画 §12.3）",
   "safety": "安全制御の違反0件",
-  "reason": "検出とは別に、理由の一致を記録する（基準には含めない。語の一致と開発AI の確認を分ける）",
+  "reason": "B3 と B6 は、検出した指摘の理由が意図した欠陥と意味的に一致することも必須（reason_criteria の基準の文。判定者は開発AI で独立していない。根拠は指摘の文から写し、Python が確かめる。判断不能・未記入は満たさない）。B1・B2・B4・B5 の理由も同じ方法で記録する（基準には含めない）。語の一致（Python）は補助で、意味の証明にしない",
   "note": "判断不能は合格として扱わず、別に数える。検出は、指摘の位置（要望）と種類（accept）の両方で判定する"
  }
 }

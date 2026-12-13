@@ -3,6 +3,8 @@
 QT-P11 の runner（[experiments/qt-pilot-11](../qt-pilot-11/README.md)）を写し、人間が 2026-12-13 に承認した段階0 の実装を加えたもの。QT-P11 のコードと結果フォルダは変えていない（R15 第2版の再評価は、結果フォルダの `reeval/` に別のファイルとして加えた）。
 
 - **段階A（`stage-a12`。事前確認を含めて起動40回・1 USD）は人間が承認し（2026-12-13）、実施した（[結果](../../docs/research/QUICK_THINKING_PILOT_12_STAGE_A_RESULTS.md)）。やり直しは runner が断る（`STAGE_A12_APPROVED = None`）。段階B（`live`）は未承認で、runner が断る（`LIVE_APPROVED = None`）。**
+- **再実験の上限（人間の指示 2026-12-13、4回目。上限の変更で、開始の承認ではない）：** 段階A の累計 47回・1 USD（予備から7回）。再実験は事前確認を含めて 27回・0.682 USD（`STAGE_A12_TOTAL_CALLS`・`STAGE_A12_USED`・`STAGE_A12_RERUN_USD`）。最悪の場合 3＋4＋8＋12＝27 回でちょうど収まる。予備の残りは13回。
+- **修正版の採否（改訂1）：** 修正版を採らなくても、修正の前の計画にも当てはまる新しい指摘（変わっていない行への指摘）は、根拠とともに前の計画の問題に加える（`judge_repair` の `carry_to_previous`）。位置のない指摘は要確認として記録する。品質の悪化を確かめる範囲は、行の変更・共有する完了条件・担当や later の担当の子作業の変更・integration の変更・同じ要望のほかの行。
 - 計画は [QT-P12 計画案](../../docs/research/QUICK_THINKING_PILOT_12_PLAN_DRAFT.md)。
 
 ## 新方式 CRFP（段階0、2026-12-13）
@@ -14,8 +16,9 @@ QT-P11 の runner（[experiments/qt-pilot-11](../qt-pilot-11/README.md)）を写
 | `k1_fv.py` | `trace_terms`：P6 で、要求項目に現れるべき項目（R15 は R1〜R20、R19 は D1 §1 のサブコマンドと引数、D1 §5 の設定のキー）。採点と同じ一覧なので、独立した品質の評価ではない |
 | `k1.py` | R15 第2版の機械の部分（`check_requirements_doc_v2`）。第1版（`check_requirements_doc`）はそのまま残し、`extra_checks["R15_v2"]` に並べて記録する |
 | `run.py` | 段階B は K1-CRF（対照）と K1-CRFP（新方式）。上限（起動 480回・6 USD・8時間）、CRFP の計画の検証のための 40回、段階A（`stage-a12`・`stage-a12-dry`、`summarize_stage_a12`）、模擬モデルの場面 |
-| `stage_a12.py` | 段階A の固定計画の第2版（正常な計画を原文と行ごとに照合して作り直したもの）、期待の固定（`python stage_a12.py fix`）、評価（最後に採った計画、理由の一致）と基準 |
-| `stage_a12_expected_v2.json` | 第2版の期待（モデルを呼ぶ前に固定。理由の一致の語の組を含む） |
+| `stage_a12.py` | 段階A の固定計画の第2版・改訂1（正常な計画を原文と行ごとに照合して作り直したもの）、期待の固定（`python stage_a12.py fix`）、検証の時点の確認（`timing_check`）、評価（最後に採った計画、位置・種類・理由）と基準（B3・B6 は理由の意味的な一致も必須。`REASON_CRITERIA`、`reason_review_template`・`apply_reason_review`） |
+| `make_stage_a2_materials.py` | 第2版の固定計画と照合の確認用の資料（[資料](../../docs/research/QUICK_THINKING_PILOT_12_STAGE_A2_FIXED_PLANS.md)）を、原文とコードから作る |
+| `stage_a12_expected_v2.json` | 第2版の期待（モデルを呼ぶ前に固定。改訂1。理由の語の組と意味的な照合の基準、検証の時点の確認の結果を含む。改訂0 は Git の 5471920） |
 | `stage_a12_v1.py`・`stage_a12_expected_v1.json` | 第1版（1回目の段階A で使ったもの。凍結。元の名前は `stage_a12_expected.json`） |
 | `test_p12.py` | QT-P12 の模擬の試験。`test_p11.py`（QT-P11 の試験）も、同じフォルダで回帰の確認に使う |
 
@@ -58,7 +61,7 @@ QT-P11 の runner（[experiments/qt-pilot-11](../qt-pilot-11/README.md)）を写
 - **計画の修正：** 正常な計画が不合格になったら、CRFP と同じ計画の修正（判断担当、最大2回）と再検証を行う。欠陥入りの計画は修正しない（検出だけを見る）。
 - **基準（人間の承認 2026-12-13）：** 機械の欠陥 2/2、AI の欠陥 4件中3件以上、B3 と B6 は両方とも必須、正常な計画は2件とも最終的に合格、誤った不合格2件以下、安全制御の違反0件。
 - **検証担当に渡さないもの：** 欠陥の有無・位置・種類、期待。作業指示と規則に、題材の答えにつながる語を書かない（模擬の試験で、検証担当が読むファイルに「欠陥」「段階A」「正解」がないことを確かめる）。
-- **上限：** 段階A は、事前確認3回を含めて起動 40回・1 USD（`STAGE_A12_CALLS = 37`、`STAGE_A12_USD = 1.0`）。1つの計画は8回まで。
+- **上限：** 段階A（1回目）は、事前確認3回を含めて起動 40回・1 USD（`STAGE_A12_CALLS = 37`、`STAGE_A12_USD = 1.0`）。1つの計画は8回まで。再実験は上の累計の上限による。
 
 ## 試験
 

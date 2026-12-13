@@ -477,14 +477,45 @@ def judge_repair(prev, new):
     unexplained = [i for i in changed_rows + removed_rows + added_rows if not row_in_scope(i) and i not in notes]
     unexplained += [c for c in changed_children if not whole and c not in f_children and c not in notes]
     passed = {i for i, v in ((prev.get("assign") or {}).get("rows") or {}).items() if v.get("result") == "合格"} - f_rows
-    # 修正で変わった行：行そのものの変更と、引く完了条件の文の変化（子作業の変更の影響）
+    # 修正で変わった行（品質の悪化を確かめる対象。人間の指示 2026-12-13、4回目）：
+    #  ① 行そのものの変更（要点・成果物・完了条件の引用・検証方法・later）
+    #  ② 引く完了条件の文の変化（共有する完了条件の変更）
+    #  ③ 担当の子作業か、later の担当の子作業の変更（成果物のファイル・依存関係・目的など。検証の時点の成果物に影響する）
+    #  ④ 統合が担当する行は、integration・common の変更
+    #  ⑤ ①〜④の行と同じ要望の、ほかの行（間接に影響を受ける要求）
+    integ_changed = json.dumps([prev["plan"].get("integration"), prev["plan"].get("common")], ensure_ascii=False, sort_keys=True) != \
+        json.dumps([new["plan"].get("integration"), new["plan"].get("common")], ensure_ascii=False, sort_keys=True)
     touched = set(changed_rows) | {i for i in nfull if i in pfull and nfull[i] != pfull[i]}
+    for i, r in nrow.items():
+        owners = {r["owner"]} | ({r["later"]["owner"]} if r.get("later") else set())
+        if owners & set(changed_children) or (r["owner"] == INTEG and integ_changed):
+            touched.add(i)
+    reqs = {nrow[i]["requirement_id"] for i in touched if i in nrow} | {prow[i]["requirement_id"] for i in removed_rows}
+    touched |= {i for i, r in nrow.items() if r["requirement_id"] in reqs}
     new_items = {}
     for p in new["problems"]:
         for i in p.get("items") or []:
             new_items.setdefault(i, []).append(p)
     caused = sorted(i for i in new_items if (i in passed and i in touched) or (i in added_rows and not row_in_scope(i)))
     discovered = sorted(i for i in new_items if i in passed and i not in touched)
+    # 修正の前の計画にも同じ形である箇所への指摘（修正版を採らなくても失わない）：行の内容（引く完了条件の文を含む）が
+    # 修正の前と同じで、修正の影響を受けていない行だけを指す指摘。分解の検証（A0）の指摘は、その要望の行がすべてそうなら含める
+    same = {i for i in nfull if i in pfull and nfull[i] == pfull[i] and i not in touched}
+    old_keys = {(p["check"], p["kind"], tuple(p.get("items") or []), tuple(p.get("requirement_ids") or [])) for p in probs}
+
+    def applies_to_previous(p):
+        if p["check"].startswith("P") or p.get("children"):
+            return False
+        if p.get("items"):
+            return set(p["items"]) <= same
+        rows_of = {i for i, r in nrow.items() if r["requirement_id"] in set(p.get("requirement_ids") or [])}
+        return bool(p.get("requirement_ids")) and rows_of <= same and \
+            {i for i, r in prow.items() if r["requirement_id"] in set(p["requirement_ids"])} == rows_of
+    carry = [p for p in new["problems"] if applies_to_previous(p)
+             and (p["check"], p["kind"], tuple(p.get("items") or []), tuple(p.get("requirement_ids") or [])) not in old_keys]
+    # 位置のない指摘（行・要望・子作業のどれも示さない）は、修正の前の計画にも当てはまるかを機械では決められない。要確認として記録する
+    unlocated = [p for p in new["problems"] if not p.get("items") and not p.get("requirement_ids") and not p.get("children")
+                 and not p["check"].startswith("P")]
     pm = {(p["check"], p["detail"]) for p in probs if p["check"].startswith("P")}
     machine_new = [p for p in new["problems"] if p["check"].startswith("P") and (p["check"], p["detail"]) not in pm]
     adopt = not unexplained and not caused and not machine_new
@@ -494,7 +525,10 @@ def judge_repair(prev, new):
                                                      for p in new_items[i]]} for i in caused],
             "new_machine_problems": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]} for p in machine_new],
             "discovered": [{"item": i, "problems": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]}
-                                                    for p in new_items[i]]} for i in discovered]}
+                                                    for p in new_items[i]]} for i in discovered],
+            "carry_to_previous": carry,
+            "unlocated_findings": [{"check": p["check"], "kind": p["kind"], "detail": p["detail"]} for p in unlocated],
+            "touched_rows": sorted(touched)}
 
 
 REPAIR_GUIDE = """## 直し方（計画の修正の規則）
@@ -574,6 +608,15 @@ class CRFP(fm.CRF):
             if verdict["adopt"]:
                 cur = {"plan": new, "rows": rows, "problems": probs, "assign": detail.get("assign"), "rel": rel}
             else:
+                # 修正版を採らなくても、修正の前の計画にも当てはまる新しい指摘（と根拠）は失わない（人間の指示 2026-12-13、4回目）
+                carried = [dict(p, detail=f"{p['detail']}（修正版 {rel} の検証で判明。修正の前の計画の同じ箇所にも当てはまる）",
+                                found_in=rel) for p in verdict["carry_to_previous"]]
+                if carried:
+                    cur = {**cur, "problems": cur["problems"] + carried}
+                    history[-1]["carried_to_previous"] = len(carried)
+                if verdict["unlocated_findings"]:
+                    history[-1]["needs_review"] = [dict(x, note="位置のない指摘。修正の前の計画にも当てはまるかは機械で決められない（要確認）")
+                                                   for x in verdict["unlocated_findings"]]
                 why = ([f"理由のない変更 {', '.join(verdict['unexplained_changes'])}"] if verdict["unexplained_changes"] else []) + \
                       ([f"合格していた行への新しい問題 {', '.join(x['item'] for x in verdict['new_defects'])}"]
                        if verdict["new_defects"] else []) + \

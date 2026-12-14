@@ -197,7 +197,8 @@ class Organizer:
             raise BudgetStop("送信内容に機密の疑いがあるため、送信しませんでした")
         if time.time() - self.t0 > self.policy.get("max_run_seconds", 900):
             raise BudgetStop("今回の実行の全体の時間の上限に達しました")
-        qstate = self.ledger.gate(self.policy, self.run_id, len(prompt), self.profile, unattended=getattr(self, "unattended", False))
+        qstate = self.ledger.gate(self.policy, self.run_id, len(prompt), self.profile, unattended=getattr(self, "unattended", False),
+                                 first_call=getattr(self, "first_call", None))
         cid = self.ledger.intent(self.profile, purpose, len(prompt), self.run_id, quota_state=qstate)
         try:
             res = self.adapter.invoke(Request(self.profile, purpose, prompt, context))

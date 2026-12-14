@@ -5,12 +5,14 @@ import sys
 from pathlib import Path
 
 from . import __version__, fsutil, gitx
+from datetime import datetime
+
 from .fsutil import StoreError
 from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
             "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify",
-            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export"]
+            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export", "night"]
 
 
 def _out(s=""):
@@ -540,6 +542,52 @@ def cmd_resume(args, box):
     return 0
 
 
+def cmd_night(args, box):
+    """夜勤の 1 回分（S6-2）。無人の起動（有効化の記録・夜勤の許可）は S6-3 で、今は --attended（人間が見ている間）だけ。"""
+    from . import night
+    from .ledger import Ledger, load_policy
+    from .inbox import package_dir
+    d = box.data
+    if args.halt:
+        night.set_halt(d, "manual", args.halt)
+        _out("HALT にしました。解除するまで、夜勤は何もしません")
+        return 0
+    if args.clear_halt is not None:
+        try:
+            h = night.clear_halt(d, args.clear_halt, args.regrant_first_call)
+        except ValueError as e:
+            raise StoreError(str(e))
+        _out("HALT と停止の依頼を解除しました" + (f"（原因：{h['code']}）" if h else "（HALT はありませんでした）"))
+        return 0
+    if args.status:
+        h, st = night.halt_state(d), night.load_state(d)
+        _out("HALT：" + (f"{h['code']}（{h['reason']}）" if h else "なし"))
+        _out("停止の依頼（STOP）：" + ("あり" if (d / "STOP").exists() else "なし"))
+        _out("次に開始できる時刻：" + (datetime.fromtimestamp(st["not_before"]).astimezone().strftime("%Y-%m-%d %H:%M") if st.get("not_before") else "制限なし"))
+        _out("初回呼び出しの枠：" + ("使用済み" if night.FirstCallGrant(d).used() else "未使用"))
+        obs = Ledger(d).observations()
+        _out("直近の利用枠の信号：" + (datetime.fromtimestamp(obs[-1][0]).astimezone().strftime("%Y-%m-%d %H:%M") + " に観測" if obs else "なし"))
+        return 0
+    if not args.attended:
+        raise StoreError("無人の起動には、有効化の記録と夜勤の許可（ans allow --night）が必要です。まだ実装されておらず、HD-3 の判断も済んでいません。人間が見ている間に試すなら --attended")
+    lock = fsutil.Lock(d)
+    try:
+        lock.acquire(timeout=0)
+    except StoreError:
+        _out("他の実行中のため、何もしませんでした（ロック）")
+        return 0
+    try:
+        r = _runner(args, box)
+        rec = night.run_night(r, unattended=False, until=args.until, preflight=None)
+    finally:
+        lock.release()
+    for line in rec["log"]:
+        _out(line)
+    s = rec["stop"]
+    _out(f"夜勤の記録 {rec['id']}：{s['kind']}" + (f"（{s['code']}）" if s["code"] else "") + (f" {s['reason']}" if s["reason"] else "") + f"。呼び出し {rec['calls']} 回")
+    return 0
+
+
 def cmd_stop(args, box):
     (box.data / "STOP").write_text("stop", encoding="utf-8")
     _out("停止を依頼しました。実行中なら、次の区切りで状態を保存して止まります（続きは ans resume）")
@@ -713,16 +761,45 @@ def cmd_result(args, box):
     return 0
 
 
+class _read_lock:
+    """朝の確認用。ロックが取れれば通常どおり。夜勤の実行中で取れなければ、書き込まない読み取り専用で続ける（待たずに失敗しない）。"""
+
+    def __init__(self, box):
+        self.box, self.lock, self.readonly = box, fsutil.Lock(box.data), False
+
+    def __enter__(self):
+        try:
+            self.lock.acquire(timeout=0.3)
+        except StoreError:
+            self.readonly = True
+        return self
+
+    def __exit__(self, *a):
+        if not self.readonly:
+            self.lock.release()
+
+
 def cmd_review(args, box):
+    from .review import Versions
+    with _read_lock(box) as rl:
+        return _review(box, rl.readonly)
+
+
+def _review(box, readonly):
     from .review import Versions
     bl = _bl(box)
     vs = Versions(box.data)
     n = 0
+    if readonly:
+        _out("（夜勤が実行中のため、読み取り専用で表示しています。版の取り込みはしていません）")
     for it in bl.items():
         if it["state"] not in ("accepted", "in_review", "adopted"):
             continue
-        st = vs.ensure(it)
+        st = vs.state(it["id"]) if readonly else vs.ensure(it)
         if not st:
+            if readonly:
+                n += 1
+                _out(f"{it['id']} {it['title']} — 確認待ち（版は未取り込み。夜勤の終了後に ans result {it['id']}）")
             continue
         n += 1
         mark = "採用済み" if st["adopted"] == st["current"] else ("要確認（人の確認が必須）" if it["state"] == "in_review" else "確認待ち")
@@ -733,14 +810,26 @@ def cmd_review(args, box):
 
 
 def cmd_morning(args, box):
+    with _read_lock(box) as rl:
+        return _morning(box, rl.readonly)
+
+
+def _morning(box, readonly):
+    from .night import halt_state
     from .review import Versions
     bl = _bl(box)
     vs = Versions(box.data)
     items = bl.items()
-    waiting = [i for i in items if i["state"] in ("accepted", "in_review") and vs.ensure(i)]
+    waiting = [i for i in items if i["state"] in ("accepted", "in_review") and ((vs.state(i["id"]) or True) if readonly else vs.ensure(i))]
     held = [i for i in items if i["state"] == "held"]
     asks = bl.decisions("open")
     _out("おはようございます。")
+    h = halt_state(box.data)
+    if h:
+        _out(f"■ 夜勤は HALT 中です（{h['code']}）：{h['reason']}")
+        _out("  原因を確認してから ans night --clear-halt \"理由\"（確認するまで、夜勤は何もしません）")
+    if readonly:
+        _out("（夜勤が実行中のため、読み取り専用で表示しています）")
     if waiting:
         _out(f"■ 確認してほしい成果物 {len(waiting)} 件")
         for i in waiting:
@@ -957,6 +1046,16 @@ def build():
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")
     p.add_argument("--reference", help="確認済みの事実を書いたファイル（参考情報として実行に渡す。利用者の原文ではない）")
+    p = sub.add_parser("night", help="夜勤の 1 回分（外部スケジューラから何度起動しても安全。今は --attended のみ）")
+    p.add_argument("--attended", action="store_true", help="人間が見ている間の実行")
+    p.add_argument("--until", help="HH:MM。この時刻までに終える")
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
+    p.add_argument("--reference")
+    p.add_argument("--status", action="store_true", help="HALT・次に開始できる時刻などを表示（AI は呼ばない）")
+    p.add_argument("--halt", metavar="理由", help="HALT にする（解除するまで夜勤は何もしない）")
+    p.add_argument("--clear-halt", metavar="理由", nargs="?", const="", help="原因を確認した後に HALT と停止の依頼を解除する（理由は必須）")
+    p.add_argument("--regrant-first-call", action="store_true", help="解除と同時に、初回呼び出しの枠を戻す（人間が明示したときだけ）")
     p = sub.add_parser("resume", help="途中で止まった実行を続ける")
     p.add_argument("--reference")
     p.add_argument("--profile")
@@ -1005,7 +1104,7 @@ def build():
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export", "review", "morning"}
+LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export"}      # review・morning は、夜勤の実行中でも読めるよう、自分で短く試す（_read_lock）
 
 
 def main(argv=None):

@@ -208,6 +208,7 @@ class Runner(Organizer):
         self.store = RunStore(box.data)
         self.stop_file = Path(box.data) / "STOP"
         self.discovered = 0
+        self.last_stop = None      # 全体を止めた BudgetStop（QuotaPause・Halt を含む）。夜勤セッションが停止の種類を見分けるのに使う
         self.log = []          # 利用者に見せる報告（1行ずつ）
 
     # ---- 許可・停止の確認（選択・着手・呼び出し直前・段階の境界・受け入れ前） ----
@@ -572,9 +573,9 @@ class Runner(Organizer):
         return new_ids, blocks and bool(new_ids)
 
     # ---- 全体の実行 ----
-    def run_all(self, ids=None):
-        if self.stop_file.exists():
-            self.stop_file.unlink()          # 前の停止の依頼は引き継がない
+    def run_all(self, ids=None, keep_stop=False):
+        if self.stop_file.exists() and not keep_stop:
+            self.stop_file.unlink()          # 前の停止の依頼は引き継がない（定時起動の夜勤は keep_stop=True：人間の停止の依頼を消さない）
         tried = set()
         for _ in range(5):                      # 先に必要な仕事が終わって、続きが実行できるようになった分も、同じ実行で続ける
             todo, skipped = self.select(ids)
@@ -615,6 +616,7 @@ class Runner(Organizer):
                 self.log.append("停止の依頼があったため、状態を保存して止まりました。続きは ans resume")
                 return True
             except BudgetStop as b:
+                self.last_stop = b
                 self.log.append(f"{iid}: 停止しました（{b.reason}）。状態を保存しました。続きは ans resume")
                 return True
         return False

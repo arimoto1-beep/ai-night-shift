@@ -54,7 +54,12 @@ DEFAULT_POLICY = {
     "quota_resume_margin_seconds": 120,   # 枠のリセット時刻の後に置く余裕
     "quota_five_hour_stop_at": None,      # 5 時間枠の使用割合がこれ以上なら新規呼び出しを止める（アカウント全体の値）
     "quota_week_ceiling": None,           # 週間枠の使用割合がこれ以上なら止める。普段使い用の枠を残す（アカウント全体の値）
-    "quota_own_week_share": None,         # AI夜勤自身の週間消費（推定）がこれ以上なら止める
+    "quota_own_week_share": None,         # AI夜勤自身の週間消費（推定。正確な値でも保証された上限でもない）がこれ以上なら止める
+    # ---- S6-2：夜勤セッション ----
+    "night_windows": [],                  # 稼働してよい時間帯（現地時刻）。例：["23:00-06:30"]。空なら終日（夜間限定にしない）
+    "night_retry_seconds": 3600,          # 利用上限で止まり、回復の時刻が不明なときに、次に試すまでの待ち
+    "night_max_consecutive_errors": 3,    # 続けてエラーになったら HALT
+    "night_max_resumes_per_item": 2,      # 1 つの仕事が、上限で中断された回数（許可後 24 時間）の上限
 }
 
 QUOTA_WINDOWS = ("five_hour", "seven_day")
@@ -214,7 +219,22 @@ class Ledger:
             prev = (t, u, rs)
         return {"share": round(total, 6), "unattributed_calls": unattr}
 
-    def quota_check(self, policy, unattended=False, now=None):
+    def error_streak(self):
+        """直近の結果が、続けて `error` だった回数（利用上限・認証・安全停止は含めない。成功で 0 に戻る）。"""
+        n = 0
+        for r in reversed(self.records()):
+            if r.get("type") != "result":
+                continue
+            if r.get("status") != "error":
+                break
+            n += 1
+        return n
+
+    def quota_known(self, policy, now=None):
+        """5 時間枠と週間枠の両方の信号が、確認できる状態か（単位・古さ・範囲・リセット後を含む）。"""
+        return all(self.window_state(policy, n, now)[0] == "ok" for n in QUOTA_WINDOWS)
+
+    def quota_check(self, policy, unattended=False, now=None, first_call=None):
         """呼び出しの前の利用枠の判定。戻り値は状態の文字列（ok／off／unknown:理由）。止めるべきときは例外。"""
         now = now if now is not None else self._now().timestamp()
         obs = self.observations()
@@ -242,11 +262,16 @@ class Ledger:
         if unknown:
             # 取れない・古い・単位が未確認の信号は「余裕あり」として扱わない。無人の運用では続けない
             if unattended:
+                # J8(a)：信号が不明な状態での、実際の仕事の最初の 1 回だけを許す（呼び出す前に、使った記録を保存する）。確認のためだけの呼び出しはしない
+                if first_call is not None and first_call.take():
+                    return "unknown:" + unknown + "（初回の呼び出し）"
                 raise Halt(f"利用枠の信号を確認できないため、無人では続けません（{unknown}）", code="quota_unknown")
             return "unknown:" + unknown
+        if states and first_call is not None:
+            first_call.reset()        # 信号が確認できる状態に戻った：次に不明になったときの初回の許可を、改めて 1 回だけ認める
         return "ok" if states else "off"
 
-    def gate(self, policy, run_id, input_chars, profile=None, unattended=False, now=None):
+    def gate(self, policy, run_id, input_chars, profile=None, unattended=False, now=None, first_call=None):
         cap = policy.get("max_calls_total_by_profile", {}).get(profile)
         if cap is not None and self.count_profile(profile) >= cap:
             raise BudgetStop(f"{profile} の合計呼び出し回数の上限（{cap} 回）に達しました")
@@ -259,7 +284,7 @@ class Ledger:
         wk = policy.get("max_calls_per_week")
         if wk is not None and self.count_calls(since=self._now() - timedelta(days=7)) >= wk:
             raise QuotaPause(f"直近 7 日の呼び出し回数の上限（{wk} 回）に達しました", scope="internal_week")
-        return self.quota_check(policy, unattended=unattended, now=now)
+        return self.quota_check(policy, unattended=unattended, now=now, first_call=first_call)
 
     def summary(self):
         recs = self.records()

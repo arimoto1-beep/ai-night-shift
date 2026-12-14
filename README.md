@@ -41,6 +41,7 @@ PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku
 | [PoC の実装の調査](docs/POC_IMPLEMENTATION_SURVEY.md) | 現在のコードの構造の静的な調査。改修と新規の利点・課題 |
 | [製品版の要求整理の引き継ぎ資料](docs/PRODUCT_REQUIREMENTS_HANDOFF.md) | 新規設計の担当AI向け。人間の要求・PoC の事実・知見・安全条件・未解決・研究候補・要判断を区別 |
 | [製品版の実行環境の整理（ENV-01〜05）](docs/PRODUCT_ENVIRONMENT_OPTIONS.md) | 各要求の選択肢・利点・課題・推奨案。実行環境は未決定 |
+| [設計担当AIへの初回指示文](docs/PRODUCT_DESIGN_KICKOFF_PROMPT.md) | 新しいセッションで製品版を新規設計する担当AI に最初に渡す指示 |
 
 ## リポジトリとライセンス
 

@@ -9,7 +9,7 @@ from .fsutil import StoreError
 from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
-            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke"]
+            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify"]
 
 
 def _out(s=""):
@@ -149,17 +149,27 @@ def cmd_init(args, box):
 
 
 KIND_JA = {"develop": "開発", "investigate": "調査", "verify": "確認", "other": "その他"}
-STATE_JA = {"organized": "整理済み", "ready": "整理済み・実行は未許可", "needs_human": "ご回答待ち", "cancelled": "取り消し", "merged": "統合済み"}
+STATE_JA = {"organized": "整理済み", "ready": "整理済み・実行は未許可", "needs_human": "ご回答待ち", "cancelled": "取り消し", "merged": "統合済み",
+            "running": "実行中", "accepted": "実行済み・AI の確認済み（人の確認と採用はまだ）", "in_review": "実行済み・人間のレビュー待ち", "held": "保留"}
 
 
 def _permit_label(item, permits):
     s = permits.status(item)
     if item["state"] in ("cancelled", "merged"):
         return STATE_JA.get(item["state"], item["state"])
-    if s == "valid":
+    if item["state"] in ("accepted", "in_review", "running"):
+        return STATE_JA[item["state"]]
+    if s == "valid" and item["state"] != "held":
         return "実行許可済み"
+    if item["state"] == "held":
+        h = item.get("hold") or {}
+        from .run import CATEGORY_JA
+        why = {"direct_incomplete": "直接実行では完了できませんでした：" + CATEGORY_JA.get(h.get("category"), "原因を判断できない"),
+               "blocked": "先に必要な仕事を待っています：" + ", ".join(item.get("blocked_by", [])),
+               "capability": "必要な環境能力が確認されていません"}.get(h.get("kind"), "")
+        return "保留（" + why + "）"
     if s == "stale":
-        return "許可が外れました（内容が変わったため。もう一度許可してください）"
+        return "許可が外れました（" + (permits.stale_reason(item) or "内容が変わったため") + "。もう一度許可してください）"
     return STATE_JA.get(item["state"], item["state"])
 
 
@@ -292,7 +302,7 @@ def cmd_item(args, box):
         mark = "（取り下げ済み）" if c.get("dropped") else ""
         extra = "  ※取りこぼし確認で追加" if c.get("from_audit") else ("  ※あなたの修正で追加" if c.get("from_correction") else ("  ※あなたの修正で直した" if c.get("revised_by") else ""))
         _out(f"  {c['id']}. {mark}{c['text']}{extra}")
-        for f in c["fragments"]:
+        for f in c.get("fragments", []):
             _out(f"       原文 {f['id']}: 「{f['text']}」")
     if it.get("depends_on"):
         _out("先にやること: " + ", ".join(it["depends_on"]))
@@ -302,7 +312,30 @@ def cmd_item(args, box):
         _out(f"確認済み: {c['question']} → {c['answer']}")
     for c in it.get("corrections", []):
         _out(f"あなたの修正（{c['id']}）: 「{c['text']}」")
+    if it.get("needs"):
+        _out(f"実行に必要な能力（AI の判断）: {it['needs']}")
+    if it.get("origin") == "ai_discovered":
+        d = it.get("discovered_from", {})
+        _out(f"※ AI が実行中に見つけた仕事です（{d.get('item')} の実行 {d.get('run')} で。理由: {d.get('reason')}）")
+    from .run import CATEGORY_JA, RunStore
+    last = RunStore(box.data).last_for(it["id"])
+    if last:
+        _out(f"最後の実行 {last['id']}: " + _run_line(last))
+        if last.get("result") and last["result"].get("deliverable"):
+            _out("  成果物: " + str(last["result"]["deliverable"])[:600])
     return 0
+
+
+def _run_line(r):
+    from .run import CATEGORY_JA
+    if r.get("outcome") in ("accepted", "in_review"):
+        return "実行した（" + ("別の AI も確認" if r.get("basis") == "independent_ai" else "AI の自己申告のみ") + "。人の確認と採用はまだ）" + ("人間のレビュー待ち" if r["outcome"] == "in_review" else "")
+    if r.get("outcome") == "incomplete":
+        return f"直接実行では完了できず保留（{CATEGORY_JA.get(r.get('category'), '?')}／{r.get('confidence')}）: {r.get('reason', '')[:200]}"
+    if r.get("outcome") == "blocked":
+        return "先に必要な仕事を待っている（" + ", ".join(r.get("discovered", [])) + "）"
+    i = r.get("interrupted")
+    return "途中（続きは ans resume）" + (f"：{i['reason']}" if i else "")
 
 
 def _corrector(args, box):
@@ -380,9 +413,117 @@ def cmd_allow(args, box):
     for i, why in refused:
         _out(f"許可できません {i}: {why}")
     if rec:
+        for g in rec["items"]:
+            it = bl.get_item(g["item"])
+            if it["state"] == "held":      # 完了できなかった仕事を、許可し直して、もう一度実行できる状態に戻す（理由は記録に残る）
+                it.setdefault("hold_history", []).append(it.pop("hold", {}))
+                it["state"] = "ready"
+                bl.save_item(it)
         _out(f"実行を許可しました（{rec['id']}）: " + ", ".join(g["item"] for g in rec["items"]))
         _out("※許可は、仕事の内容が変わると外れます。許可された仕事の中の細かい作業ごとの確認は求めません")
     return 0 if rec else 1
+
+
+def _runner(args, box):
+    from .ai import RuleFake
+    from .inbox import package_dir
+    from .ledger import Ledger, load_policy
+    from .run import Runner
+    if not args.fake and not args.profile:
+        raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した範囲のみ）／--fake（試験用。何も実行しません）")
+    policy = load_policy(package_dir())
+    if args.profile:
+        ad = _real_adapter(args.profile)
+        _preflight_or_stop(ad)
+        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile)
+    return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
+
+
+def _show_prompts(args, box, what):
+    from .ai import RuleFake
+    from .inbox import package_dir
+    from .ledger import Ledger, load_policy
+    from .run import Runner, classify_prompt, run_prompt
+    bl = _bl(box)
+    r = Runner(box, bl, Ledger(box.data), load_policy(package_dir()), RuleFake(), profile="fake")
+    if what == "classify":
+        todo = [i for i in bl.items() if i["state"] not in ("cancelled", "merged") and not i.get("needs")]
+        if not todo:
+            _out("判断が必要な仕事はありません")
+            return 0
+        p = classify_prompt(todo)
+        _out(f"=== 送信する内容（{len(p)} 文字）。AI は呼んでいません ===")
+        _out(p)
+        return 0
+    ids = [bl.resolve_item(x) for x in args.ids] or None
+    todo, skipped = r.select(ids)
+    for iid in todo:
+        p = run_prompt(r.context(bl.get_item(iid)))
+        _out(f"=== {iid} の実行で送信する内容（{len(p)} 文字）。AI は呼んでいません。実行後の独立した確認（R0 以外）では、成果物の本文と完了条件だけを別に送ります ===")
+        _out(p)
+    for iid, why, _ in skipped:
+        _out(f"{iid}: {why}")
+    return 0
+
+
+def cmd_run(args, box):
+    bl = _bl(box)
+    if args.show_prompt:
+        return _show_prompts(args, box, "run")
+    ids = [bl.resolve_item(x) for x in args.ids] or None
+    r = _runner(args, box)
+    for line in r.run_all(ids):
+        _out(line)
+    if not r.log:
+        _out("実行できる仕事はありません（実行を許可した仕事だけが対象です。ans allow）")
+    return 0
+
+
+def cmd_resume(args, box):
+    r = _runner(args, box)
+    ids = sorted(set(r.resumable()))
+    if not ids:
+        _out("途中の実行はありません")
+        return 0
+    for line in r.run_all(ids):
+        _out(line)
+    return 0
+
+
+def cmd_stop(args, box):
+    (box.data / "STOP").write_text("stop", encoding="utf-8")
+    _out("停止を依頼しました。実行中なら、次の区切りで状態を保存して止まります（続きは ans resume）")
+    return 0
+
+
+def cmd_runs(args, box):
+    from .run import CATEGORY_JA, RunStore
+    rs = RunStore(box.data).all()
+    if not rs:
+        _out("（実行の記録はありません）")
+        return 0
+    cats = {}
+    for r in rs:
+        _out(f"{r['id']} {r['item']} 呼び出し{r.get('calls', 0)}回: " + _run_line(r))
+        if r.get("outcome") == "incomplete":
+            cats[r["category"]] = cats.get(r["category"], 0) + 1
+    if cats:
+        _out("完了できなかった理由の内訳: " + "、".join(f"{CATEGORY_JA[k]} {v}件" for k, v in sorted(cats.items())))
+    return 0
+
+
+def cmd_classify(args, box):
+    if args.show_prompt:
+        return _show_prompts(args, box, "classify")
+    r = _runner(args, box)
+    out = r.classify()
+    if not out:
+        _out("判断が必要な仕事はありません")
+    for iid, n in out:
+        _out(f"{iid}: 実行に必要な能力 = {n}（AI の判断です。実際に使えるかは別に確認します）")
+    if out:
+        _out("※すでに許可した仕事は、必要な能力が付いたため許可が外れることがあります。ans backlog で確認してください")
+    return 0
 
 
 def cmd_revoke(args, box):
@@ -516,12 +657,26 @@ def build():
     p.add_argument("--note")
     p = sub.add_parser("revoke", help="実行の許可を取り消す")
     p.add_argument("id")
+    p = sub.add_parser("run", help="実行を許可した仕事を実行する")
+    p.add_argument("ids", nargs="*")
+    p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
+    p = sub.add_parser("resume", help="途中で止まった実行を続ける")
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
+    sub.add_parser("stop", help="実行中の実行を、次の区切りで止める")
+    sub.add_parser("runs", help="実行の記録と、完了できなかった理由の内訳")
+    p = sub.add_parser("classify", help="仕事に必要な能力を AI に判断させる（利用者は指定しない）")
+    p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
     p = sub.add_parser("ai-check", help="実 AI の疎通確認（1回・固定の入力）")
     p.add_argument("--profile", required=True)
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke"}
+LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify"}
 
 
 def main(argv=None):

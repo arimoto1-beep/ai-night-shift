@@ -66,6 +66,20 @@ class RuleFake:
             else:
                 return Result("ok", json.dumps({"ops": [], "clarify": "どの仕事のことか（例：T002）と、どうしたいかを教えてください"}, ensure_ascii=False), model="fake")
             return Result("ok", json.dumps({"ops": ops, "clarify": ""}, ensure_ascii=False), model="fake")
+        if req.purpose == "classify":
+            return Result("ok", json.dumps({"needs": [{"item": i["id"], "needs": "text_only" if i["kind"] in ("investigate", "verify") else "workspace_files"}
+                                                      for i in req.context["items"]]}, ensure_ascii=False), model="fake")
+        if req.purpose == "verify":       # 試験用：すべて合格
+            c = req.context["ctx"]
+            return Result("ok", json.dumps({"results": [{"id": x["id"], "pass": True, "reason": "（試験用）"} for x in c["item"]["criteria"]],
+                                           "global": [{"item": g["id"], "criterion": x["id"], "pass": True, "reason": "（試験用）"}
+                                                      for g in c["global"] for x in g["criteria"]]}, ensure_ascii=False), model="fake")
+        if req.purpose == "run":          # 試験用：すべての条件を「満たした」として返す。意味の理解も実行もしない
+            c = req.context["ctx"]
+            return Result("ok", json.dumps({"status": "done", "summary": "（試験用の結果）", "deliverable": "（試験用の成果物）",
+                                           "criteria": [{"id": x["id"], "met": True, "evidence": "（試験用）"} for x in c["item"]["criteria"]],
+                                           "global": [{"item": g["id"], "criterion": x["id"], "met": True, "evidence": "（試験用）"}
+                                                      for g in c["global"] for x in g["criteria"]]}, ensure_ascii=False), model="fake")
         if req.purpose == "audit":
             return Result("ok", json.dumps({"missed": []}), model="fake")
         items = []
@@ -73,7 +87,7 @@ class RuleFake:
             if not frs:
                 continue
             title = frs[0]["text"][:30]
-            items.append({"ref": f"n{i}", "action": "create", "title": title, "purpose": frs[0]["text"], "kind": "develop",
+            items.append({"ref": f"n{i}", "action": "create", "title": title, "purpose": frs[0]["text"], "kind": "develop", "needs": "workspace_files",
                           "criteria": [{"text": f["text"], "fragments": [f["id"]]} for f in frs],
                           "depends_on": [], "relates_to": [], "questions": []})
         return Result("ok", json.dumps({"items": items, "dispositions": []}, ensure_ascii=False), model="fake")

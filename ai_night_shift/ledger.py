@@ -25,6 +25,8 @@ DEFAULT_POLICY = {
     "max_user_questions_per_run": 5,
     "max_calls_total_by_profile": {},     # 例：{"haiku": 4}（全期間の合計。試験運用の上限）
     "max_run_seconds": 900,               # 1回の実行の全体の時間
+    "max_calls_per_item": 3,              # S4：1つの仕事に使える呼び出し（実行1＋形式の不備のやり直し1＋独立した確認1）
+    "max_discoveries_per_run": 3,         # S4：1回の実行で、発見した仕事として追加できる件数
 }
 
 

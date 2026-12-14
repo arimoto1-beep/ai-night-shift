@@ -7,6 +7,7 @@ from . import fsutil
 from .fsutil import StoreError, append_event, iso, read_json, utc_now, write_json_atomic
 
 KINDS = ("develop", "investigate", "verify", "other")
+NEEDS = ("text_only", "external_info", "file_survey", "workspace_files", "code_exec")   # 仕事に必要な能力（AI の判断。権限の付与ではない）
 USER_CATEGORIES = ("purpose", "usage", "expectation", "constraint", "priority")  # 利用者が答えられる内容
 
 
@@ -80,8 +81,12 @@ class Backlog:
         return d
 
     def refresh_state(self, item):
-        if item["state"] in ("cancelled", "merged"):
+        if item["state"] in ("cancelled", "merged", "running"):
             return
+        if item["state"] == "held" and (item.get("hold") or {}).get("kind") != "direct_incomplete":
+            return
+        if item["state"] in ("held", "accepted", "in_review"):    # 内容を直した：もう一度実行できる状態に戻す（過去の結果は実行の記録に残る）
+            item.setdefault("hold_history", []).append(item.pop("hold", {"kind": item["state"]}))
         opens = [d for d in self.decisions("open") if d["item"] == item["id"]]
         has_criteria = any(not c.get("dropped") for c in item.get("criteria", [])) and bool(item.get("purpose"))
         item["state"] = "needs_human" if opens else ("ready" if has_criteria else "organized")

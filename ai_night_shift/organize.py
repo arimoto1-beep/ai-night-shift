@@ -5,7 +5,7 @@ import uuid
 
 from .ai import Request
 from . import fsutil
-from .backlog import KINDS, USER_CATEGORIES
+from .backlog import KINDS, NEEDS, USER_CATEGORIES
 from .fsutil import append_event, crash_point, iso, utc_now
 import time
 
@@ -66,6 +66,8 @@ def validate(obj, frs_by_id, existing, policy, entry_ids):
                     errs.append(f"{where}: {key} がありません")
             if it.get("kind") not in KINDS:
                 errs.append(f"{where}: kind は {KINDS} のどれかです")
+            if it.get("needs") not in (None, "") and it.get("needs") not in NEEDS:
+                errs.append(f"{where}: needs は {NEEDS} のどれかです")
         crit = it.get("criteria")
         if not isinstance(crit, list) or not crit:
             errs.append(f"{where}: criteria（完了の条件）がありません")
@@ -377,6 +379,8 @@ class Organizer:
                 "profile": self.profile}
         if audit_failed:
             item["audit_failed"] = True
+        if it.get("needs") in NEEDS:
+            item["needs"], item["needs_by"] = it["needs"], "ai"
         dup = [i["id"] for i in self.bl.items() if i["state"] not in ("cancelled", "merged") and norm(i["title"]) == norm(item["title"])]
         if dup:
             item["possible_dup_of"] = dup

@@ -204,7 +204,7 @@ class Permission(Base):
         self.cor([J({"ops": [{"op": "rewrite", "item": "T001", "add": ["高齢の方でも読める大きさの文字"]}]})]).fix("文字は大きくして")
         self.cor([J({"ops": [{"op": "drop_criteria", "item": "T002", "criteria": ["C2"]}]})]).fix("ここまではいらない")
         self.cor([J({"ops": [{"op": "scope", "item": "T003", "scope": "product_wide"}]})]).fix("全体に")
-        self.assertEqual([self.pm.status(self.bl.get_item(i)) for i in ("T001", "T002", "T003", "T004")], ["stale", "stale", "stale", "valid"])
+        self.assertEqual([self.pm.status(self.bl.get_item(i)) for i in ("T001", "T002", "T003", "T004")], ["stale", "stale", "stale", "stale"])   # T003 が全体に適用になったので、T004 も外れる（S4 の D-2）
 
     def test_permit_survives_reorder_and_relations_only(self):
         self.pm.grant([self.bl.get_item("T001")], [])

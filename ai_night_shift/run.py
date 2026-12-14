@@ -1,0 +1,576 @@
+"""S4：許可された仕事の直接実行。クイック思考（実行時の分解）は作らない（人間の指示）。
+
+流れ：選択 → 着手前の確認（AI を呼ばない）→ 直接実行（1仕事＝1回の実行。段階：started→executed→verified→終了）
+      → 検証（Python が機械的に）→ 合格(accepted)／完了できなかった仕事の記録・保留。発見した別の仕事は未許可のバックログに追加。
+許可は、選択・着手・AI 呼び出し直前・段階の境界・受け入れ前に毎回確認する。実行の記録は runs/R###.json（段階ごとに原子的に保存）。
+"""
+import hashlib
+import json
+import time
+from pathlib import Path
+
+from .backlog import KINDS, NEEDS
+from .fsutil import StoreError, append_event, crash_point, iso, read_json, utc_now, write_json_atomic
+from .ledger import BudgetStop
+from .organize import Organizer, norm
+from .permits import Permits, active_criteria, content_hash
+from .prompts import extract_json
+
+CATEGORY_JA = {
+    "budget": "利用上限に達した",
+    "capability": "必要な環境能力が確認されていない",
+    "granularity": "仕事が大きすぎる可能性",
+    "ai_ability": "AI が完了条件を満たせなかった",
+    "info_missing": "情報が足りない",
+    "missing_feature": "不足している機能が見つかった",
+    "verification_failed": "完了条件を満たしたと確かめられなかった",
+    "unknown": "原因を判断できない",
+}
+AI_KIND_TO_CATEGORY = {"too_large": "granularity", "missing_info": "info_missing", "cannot_do": "ai_ability",
+                       "missing_capability": "capability", "missing_feature": "missing_feature"}
+
+
+class PermitLost(Exception):
+    pass
+
+
+class StopRequested(Exception):
+    pass
+
+
+class BadResult(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- 指示文
+RUN_RULES = """あなたは「AI夜勤」の実行担当です。下の「仕事」を、文章だけで実行してください。ツールは使えません。外の情報やファイルは見られません。
+守ること：
+1. 成果物の本文（deliverable）に、利用者に渡す文章そのものを書く。利用者の役に立つ、具体的で読める内容にする。
+1a. 完了の条件（C1…）を1つずつ満たしたか確かめ、満たした根拠（何をどう確かめたか）を短く書く。満たせない条件は met を false にする。根拠のない true は付けない。これは自己申告で、別の担当が成果物だけを見て確かめ直す。
+2. 「製品全体に適用する条件」は、この仕事にも必ず当てはまる。それぞれ満たしたか、根拠とともに書く。
+3. 「利用者の修正」は利用者の意思なので、尊重する。矛盾する結果にしない。
+4. この仕事の範囲を超えることはしない。別の仕事が必要だと分かったら、その仕事を discoveries に書く（実行はしない）。この仕事を続けるために、その仕事が先に必要なら blocks_current を true にする。
+5. 完了できない時は、無理に埋めず status を incomplete にして、incomplete.kind と理由を書く。kind は：too_large（この仕事が1回で扱うには大きい）／missing_info（情報が足りない）／cannot_do（自分にはできない）／missing_capability（文章だけでは足りず、外の情報やファイルなどの能力が要る）／missing_feature（不足している機能がある）／other。原因が分からなければ other。
+6. 書く文は、IT の知識がない人が読んで分かる言葉にする。
+出力は JSON だけ：
+{"status":"done|incomplete","summary":"結果の短い要約","deliverable":"成果物の本文","criteria":[{"id":"C1","met":true,"evidence":"根拠"}],
+ "global":[{"item":"T001","criterion":"C1","met":true,"evidence":"根拠"}],
+ "incomplete":{"kind":"too_large|missing_info|cannot_do|missing_capability|missing_feature|other","reason":"理由"},
+ "discoveries":[{"title":"短い題名","purpose":"目的","kind":"develop|investigate|verify|other","needs":"text_only|external_info|file_survey|workspace_files|code_exec","criteria":["完了の条件"],"reason":"なぜ必要か（根拠）","blocks_current":false}]}
+"""
+
+
+def run_prompt(ctx, feedback=""):
+    it = ctx["item"]
+    L = [RUN_RULES, "\n## 仕事", f"{it['id']}: {it['title']}", f"目的: {it['purpose']}", "完了の条件:"]
+    L += [f"  {c['id']}: {c['text']}" for c in it["criteria"]]
+    for c in ctx["sources"]:
+        L.append(f"  （もとの言葉: 「{c}」）")
+    if ctx["corrections"]:
+        L.append("\n## 利用者の修正（尊重すること）")
+        L += [f"- {t}" for t in ctx["corrections"]]
+    if ctx["clarifications"]:
+        L.append("\n## 確認済みのこと")
+        L += [f"- {q} → {a}" for q, a in ctx["clarifications"]]
+    L.append("\n## 製品全体に適用する条件")
+    if ctx["global"]:
+        for g in ctx["global"]:
+            L.append(f"{g['id']}: {g['title']} — {g['purpose']}")
+            L += [f"    {c['id']}: {c['text']}" for c in g["criteria"]]
+            L += [f"    （利用者の修正: {t}）" for t in g["corrections"]]
+    else:
+        L.append("（なし）")
+    if ctx["deps"]:
+        L.append("\n## 先に終わった仕事の結果")
+        L += [f"{d['id']}: {d['title']} — {d['summary']}" for d in ctx["deps"]]
+    if feedback:
+        L.append("\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback)
+    return "\n".join(L)
+
+
+CLASSIFY_RULES = """次の仕事それぞれが、実行する時に必要とする能力を判断してください（利用者には聞きません）。
+text_only＝渡された文章だけで済む（考える・まとめる・文章を書く）／external_info＝ウェブなど外の情報が要る／file_survey＝手元のファイルを調べる必要がある／workspace_files＝ファイルを作る・直す／code_exec＝プログラムを動かして確かめる。迷ったら、必要な能力の多い方を選ぶ。
+これは判断で、権限の付与ではありません。出力は JSON だけ：{"needs":[{"item":"T001","needs":"text_only"}]}
+"""
+
+
+def classify_prompt(items):
+    L = [CLASSIFY_RULES, "\n## 仕事"]
+    for i in items:
+        L.append(f"{i['id']} ({i['kind']}): {i['title']} — {i['purpose']}")
+        L += [f"    {c['id']}: {c['text']}" for c in active_criteria(i)]
+    return "\n".join(L)
+
+
+VERIFY_RULES = """あなたは、成果物が完了の条件を満たしているかを、独立して確かめる担当です。作り手の説明や根拠は渡されていません。下の成果物の本文だけを見て、条件ごとに判定してください。
+厳しく見てください：条件を満たしていると成果物から読み取れない場合、具体性がなく役に立たない場合、確かめられない場合は pass を false にし、理由を書く。
+出力は JSON だけ：{"results":[{"id":"C1","pass":true,"reason":"理由"}],"global":[{"item":"T001","criterion":"C1","pass":true,"reason":"理由"}]}
+"""
+
+
+def verify_prompt(ctx, deliverable):
+    it = ctx["item"]
+    L = [VERIFY_RULES, "## 仕事", f"{it['title']} — {it['purpose']}", "完了の条件:"] + [f"  {c['id']}: {c['text']}" for c in it["criteria"]]
+    if ctx["global"]:
+        L.append("\n## 製品全体に適用する条件（この成果物にも当てはまること）")
+        for g in ctx["global"]:
+            L += [f"  {g['id']}/{c['id']}: {c['text']}" for c in g["criteria"]]
+    L += ["\n## 成果物の本文", deliverable]
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- 実行の記録
+class RunStore:
+    def __init__(self, data):
+        self.dir = Path(data) / "runs"
+
+    def all(self):
+        return [read_json(p) for p in sorted(self.dir.glob("R*.json"))] if self.dir.exists() else []
+
+    def new_id(self):
+        self.dir.mkdir(parents=True, exist_ok=True)
+        nums = [int(p.stem[1:]) for p in self.dir.glob("R*.json")]
+        return f"R{(max(nums) + 1 if nums else 1):03d}"
+
+    def save(self, rec):
+        write_json_atomic(self.dir / f"{rec['id']}.json", rec)
+
+    def open_for(self, item_id):
+        for r in reversed(self.all()):
+            if r["item"] == item_id and not r.get("outcome"):
+                return r
+        return None
+
+    def last_for(self, item_id):
+        rs = [r for r in self.all() if r["item"] == item_id]
+        return rs[-1] if rs else None
+
+
+def validate_result(obj):
+    errs = []
+    if not isinstance(obj, dict):
+        raise BadResult(["JSON のオブジェクトではありません"])
+    if obj.get("status") not in ("done", "incomplete"):
+        errs.append("status は done か incomplete です")
+    if obj.get("status") == "done" and not (str(obj.get("summary", "")).strip() and str(obj.get("deliverable", "")).strip()):
+        errs.append("summary（要約）と deliverable（成果物の本文）がありません")
+    for key in ("criteria", "global", "discoveries"):
+        if obj.get(key) is None:
+            obj[key] = []
+        elif not isinstance(obj[key], list):
+            errs.append(f"{key} は配列です")
+    if not errs:
+        if not all(isinstance(x, dict) for k in ("criteria", "global", "discoveries") for x in obj[k]):
+            errs.append("criteria／global／discoveries の要素はオブジェクトです")
+    if errs:
+        raise BadResult(errs)
+    return obj
+
+
+class Runner(Organizer):
+    """Organizer の呼び出しの保護（機密検査・上限・Ledger・保存・安全停止）をそのまま使う。"""
+
+    def __init__(self, box, backlog, ledger, policy, adapter, profile="fake", env=None, run_id=None):
+        super().__init__(box, backlog, ledger, policy, adapter, profile, run_id)
+        self.env = env
+        self.pm = Permits(box.data)
+        self.store = RunStore(box.data)
+        self.stop_file = Path(box.data) / "STOP"
+        self.discovered = 0
+        self.log = []          # 利用者に見せる報告（1行ずつ）
+
+    # ---- 許可・停止の確認（選択・着手・呼び出し直前・段階の境界・受け入れ前） ----
+    def _check(self, iid):
+        it = self.bl.get_item(iid)
+        why = self.pm.check_before_run(it)
+        if why:
+            raise PermitLost(why)
+        if self.stop_file.exists():
+            raise StopRequested("停止の依頼がありました")
+        return it
+
+    # ---- 選択 ----
+    def capability(self, it):
+        """AI が判断した必要な能力（needs）と、実際に使える環境能力は別。戻り値：(使える, 理由)"""
+        need = it.get("needs")
+        if not need:
+            return False, "必要な能力がまだ判断されていません（ans classify）"
+        if need == "text_only":
+            return True, ""
+        if self.env is not None and self.env.capabilities().get(need) == "verified":
+            return True, ""
+        return False, f"必要な環境能力（{need}）が確認されていないため、実行しません"
+
+    def eligible(self, it):
+        """(実行してよい, 理由, 保留にするか)。AI を使わない。"""
+        iid = it["id"]
+        if it["state"] in ("cancelled", "merged"):
+            return False, "取り消し・統合済みです", False
+        if it["state"] in ("accepted", "in_review"):
+            return False, "実行済みです", False
+        if it["state"] == "held":
+            h = it.get("hold") or {}
+            if h.get("kind") == "direct_incomplete":
+                return False, "完了できなかった仕事です。内容を直すか、許可し直すと、もう一度実行できます", False
+            if h.get("kind") == "blocked":
+                states = {b: self.bl.get_item(b)["state"] for b in it.get("blocked_by", [])}
+                if any(s not in ("accepted", "cancelled", "merged") for s in states.values()):
+                    return False, "先に必要な仕事（" + ", ".join(sorted(states)) + "）が終わっていません", False
+        elif it["state"] not in ("ready", "running"):
+            return False, "まだ準備ができていません", False
+        s = self.pm.status(it)
+        if s == "none":
+            return False, "実行が許可されていません", False
+        if s == "stale":
+            return False, "許可が外れています（" + (self.pm.stale_reason(it) or "内容が変わったため") + "）。もう一度許可してください", False
+        if any(d["item"] == iid for d in self.bl.decisions("open")):
+            return False, "ご回答待ちの質問があります", False
+        if it.get("stale_source"):
+            return False, "もとの文章が訂正されています", False
+        deps = [d for d in it.get("depends_on", []) if self.bl.get_item(d)["state"] not in ("accepted", "cancelled", "merged")]
+        if deps:
+            return False, "先にやること（" + ", ".join(deps) + "）が終わっていません", False
+        ok, why = self.capability(it)
+        if not ok:
+            return False, why, why.startswith("必要な環境能力")
+        return True, "", False
+
+    def select(self, ids=None):
+        order = self.bl.order()
+        want = order if not ids else [i for i in ids]
+        out, skipped = [], []
+        for iid in want:
+            it = self.bl.get_item(iid)
+            if not ids and it["state"] in ("cancelled", "merged", "accepted", "in_review"):
+                continue
+            ok, why, hold = self.eligible(it)
+            if ok:
+                out.append(iid)
+            else:
+                skipped.append((iid, why, hold))
+        return out, skipped
+
+    # ---- 文脈（補正と全体の条件の引き継ぎ。Python が組み立てる） ----
+    def context(self, it):
+        items = self.bl.items()
+        glob = [i for i in items if i.get("scope") == "product_wide" and i["state"] not in ("cancelled", "merged") and i["id"] != it["id"]]
+        deps = []
+        for d in it.get("depends_on", []):
+            r = self.store.last_for(d)
+            if r and r.get("outcome") in ("accepted", "in_review") and r.get("result"):
+                deps.append({"id": d, "title": self.bl.get_item(d)["title"], "summary": str(r["result"].get("summary", ""))[:600]})
+        return {"item": {"id": it["id"], "title": it["title"], "purpose": it["purpose"],
+                         "criteria": [{"id": c["id"], "text": c["text"]} for c in active_criteria(it)]},
+                "sources": sorted({f["text"] for c in active_criteria(it) for f in c.get("fragments", [])}),
+                "corrections": [c["text"] for c in it.get("corrections", [])],
+                "clarifications": [[c["question"], c["answer"]] for c in it.get("clarifications", [])],
+                "global": [{"id": g["id"], "title": g["title"], "purpose": g["purpose"],
+                            "criteria": [{"id": c["id"], "text": c["text"]} for c in active_criteria(g)],
+                            "corrections": [c["text"] for c in g.get("corrections", [])]} for g in glob],
+                "deps": deps}
+
+    # ---- 検証（Python が機械的に。意味の正しさは保証しない：R2 は人間のレビュー） ----
+    def verify(self, it, ctx, res):
+        cmap = {str(c.get("id")): c for c in res["criteria"]}
+        unmet = [c["id"] for c in ctx["item"]["criteria"]
+                 if not (cmap.get(c["id"]) and cmap[c["id"]].get("met") is True and str(cmap[c["id"]].get("evidence", "")).strip())]
+        gmap = {(str(g.get("item")), str(g.get("criterion"))): g for g in res["global"]}
+        unmet_g, applied = [], []
+        for g in ctx["global"]:
+            for c in g["criteria"]:
+                x = gmap.get((g["id"], c["id"]))
+                if x and x.get("met") is True and str(x.get("evidence", "")).strip():
+                    applied.append([g["id"], c["id"]])
+                else:
+                    unmet_g.append([g["id"], c["id"]])
+        return {"ok": not unmet and not unmet_g, "unmet": unmet, "global_unmet": unmet_g, "global_applied": applied}
+
+    # ---- 1仕事の直接実行 ----
+    def run_item(self, iid):
+        it = self._check(iid)
+        ctx = self.context(it)
+        ch = hashlib.sha256(json.dumps(ctx, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+        rec = self.store.open_for(iid)
+        if rec and rec.get("ctx") != ch:                 # 内容・条件が変わった：前の結果は使わず、最初から
+            rec.update(state="started", ctx=ch, result=None, calls=0, verification=None, interrupted=None)
+        if not rec:
+            rec = {"id": self.store.new_id(), "item": iid, "state": "started", "ts": iso(utc_now()), "ctx": ch, "calls": 0,
+                   "outcome": None, "permit": (self.pm.current(iid) or [{}])[0].get("id"), "profile": self.profile}
+            append_event(self.box.data, "run_started", id=rec["id"], item=iid)
+        rec["interrupted"] = None
+        self.store.save(rec)
+        crash_point("run:after_start")
+        it["state"] = "running"
+        self.bl.save_item(it)
+        try:
+            return self._run(it, ctx, rec)
+        except (PermitLost, StopRequested, BudgetStop) as e:
+            cat = "permit" if isinstance(e, PermitLost) else ("stop" if isinstance(e, StopRequested) else "budget")
+            reason = str(e.reason if isinstance(e, BudgetStop) else e)
+            if isinstance(e, BudgetStop) and reason.startswith("安全停止"):
+                cat = "safety"
+            rec["interrupted"] = {"category": cat, "reason": reason, "ts": iso(utc_now())}
+            self.store.save(rec)
+            cur = self.bl.get_item(iid)
+            if cur["state"] == "running":      # 状態は元に戻す（実行の記録が途中であることを示す。再開できる）
+                cur["state"] = "ready"
+                self.bl.save_item(cur)
+            append_event(self.box.data, "run_interrupted", id=rec["id"], item=iid, category=cat)
+            raise
+
+    def _run(self, it, ctx, rec):
+        iid, cap = it["id"], self.policy.get("max_calls_per_item", 2)
+        res = rec.get("result") if rec["state"] in ("executed", "verified") else None
+        if res is None:
+            feedback, tries = "", 0
+            while res is None:
+                self._check(iid)
+                if rec["calls"] >= cap or tries >= 2:          # 実行の試行は2回まで（形式の不備のやり直し1回）
+                    if feedback:
+                        return self._incomplete(it, rec, "ai_ability", "推定", "AI の出力が続けて正しい形式になりませんでした（" + feedback.replace("\n", " ")[:120] + "）", None)
+                    return self._incomplete(it, rec, "budget", "確定", f"この仕事に使える呼び出しの上限（{cap} 回）に達しました", None)
+                text, stop = self._execute(it, ctx, rec, feedback)
+                rec["calls"] += 1
+                tries += 1
+                self.store.save(rec)
+                try:
+                    res = validate_result(extract_json(text))
+                except (ValueError, BadResult) as e:
+                    feedback = "\n".join(f"- {x}" for x in (e.args[0] if isinstance(e, BadResult) else [str(e)])[:6])
+                    if stop in ("max_tokens", "length"):
+                        return self._incomplete(it, rec, "granularity", "推定", "出力が上限で途中で切れました。仕事が大きい可能性があります", None)
+                    res = None
+            rec.update(state="executed", result=res)
+            self.store.save(rec)
+        crash_point("run:after_exec")
+        self._check(iid)
+        ver = self.verify(it, ctx, res)
+        rec.update(state="verified", verification=ver)
+        self.store.save(rec)
+        crash_point("run:after_verify")
+        if res["status"] == "done" and ver["ok"] and it.get("assurance", "R1") != "R0":
+            ver = self._independent(it, ctx, rec, ver)             # R1・R2：独立した確認（新しいセッション。成果物だけを渡す）
+            crash_point("run:after_review")
+        new_ids, blocks = self._discoveries(it, rec, res)
+        it = self._check(iid)                                   # 受け入れる前に、もう一度
+        if blocks:
+            return self._block(it, rec, new_ids, res)
+        if res["status"] == "done" and ver["ok"]:
+            return self._accept(it, rec, new_ids)
+        if res["status"] == "done":
+            conf = "AI の判定" if ver.get("independent") == "fail" else "確定"
+            return self._incomplete(it, rec, "verification_failed", conf, ver.get("why") or self._unmet_text(ver), new_ids)
+        inc = res.get("incomplete") if isinstance(res.get("incomplete"), dict) else {}
+        cat = AI_KIND_TO_CATEGORY.get(inc.get("kind"), "unknown")
+        return self._incomplete(it, rec, cat, "AI の申告" if cat != "unknown" else "不明",
+                                str(inc.get("reason") or res.get("summary") or "").strip() or "理由は示されませんでした", new_ids)
+
+    def _independent(self, it, ctx, rec, ver):
+        """独立した AI の確認（作り手の根拠は渡さない）。AI の判定であり、人が内容を確かめたことではない。"""
+        ind = rec.get("independent")
+        if ind is None:
+            self._check(it["id"])
+            if rec["calls"] >= self.policy.get("max_calls_per_item", 3):
+                return {**ver, "ok": False, "independent": "skipped", "unmet": [], "global_unmet": [], "why": "この仕事に使える呼び出しの上限に達したため、独立した確認ができませんでした"}
+            r = self.call("verify", verify_prompt(ctx, str(rec["result"].get("deliverable", ""))), {"item": it["id"], "ctx": ctx})
+            rec["calls"] += 1
+            if r.status != "ok":
+                raise BudgetStop(f"AI の応答が得られませんでした（{r.status}）" if r.status != "limit" else "AI サービスの利用上限に達しました")
+            try:
+                obj = extract_json(r.text)
+                rs = {str(x.get("id")): x for x in obj.get("results", []) if isinstance(x, dict)}
+                gs = {(str(x.get("item")), str(x.get("criterion"))): x for x in obj.get("global", []) if isinstance(x, dict)}
+            except (ValueError, AttributeError):
+                rs, gs = {}, {}
+            good = lambda x: bool(x) and x.get("pass") is True and str(x.get("reason", "")).strip()
+            ind = {"unmet": [c["id"] for c in ctx["item"]["criteria"] if not good(rs.get(c["id"]))],
+                   "global_unmet": [[g["id"], c["id"]] for g in ctx["global"] for c in g["criteria"] if not good(gs.get((g["id"], c["id"])))],
+                   "reasons": {k: str(v.get("reason", ""))[:200] for k, v in rs.items()}}
+            rec["independent"] = ind
+            self.store.save(rec)
+        ok = not ind["unmet"] and not ind["global_unmet"]
+        return {**ver, "ok": ver["ok"] and ok, "independent": "pass" if ok else "fail", "unmet": ind["unmet"], "global_unmet": ind["global_unmet"]}
+
+    def _execute(self, it, ctx, rec, feedback):
+        if it.get("needs") == "text_only":
+            r = self.call("run", run_prompt(ctx, feedback), {"item": it["id"], "ctx": ctx})
+            if r.status != "ok":
+                raise BudgetStop(f"AI の応答が得られませんでした（{r.status}）" if r.status != "limit" else "AI サービスの利用上限に達しました")
+            return r.text, r.stop_reason
+        out = self.env.execute(it, ctx)          # 環境アダプタ（能力が verified の時だけ。S4 では Fake のみ）
+        return (out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)), "end_turn"
+
+    @staticmethod
+    def _unmet_text(ver):
+        parts = []
+        if ver["unmet"]:
+            parts.append("満たしたと確かめられなかった完了条件: " + ", ".join(ver["unmet"]))
+        if ver["global_unmet"]:
+            parts.append("製品全体の条件: " + ", ".join(f"{a}/{b}" for a, b in ver["global_unmet"]))
+        return " ／ ".join(parts)
+
+    # ---- 結果の確定 ----
+    def _finish(self, rec, outcome, **extra):
+        rec.update(outcome=outcome, finished=iso(utc_now()), **extra)
+        self.store.save(rec)
+        append_event(self.box.data, "run_finished", id=rec["id"], item=rec["item"], outcome=outcome)
+
+    def _accept(self, it, rec, new_ids):
+        r2 = it.get("assurance") == "R2"
+        it["state"] = "in_review" if r2 else "accepted"
+        it["last_run"] = rec["id"]
+        it.pop("hold", None)
+        self.bl.save_item(it)
+        basis = "independent_ai" if it.get("assurance", "R1") != "R0" else "ai_self_report"
+        self._finish(rec, "in_review" if r2 else "accepted", discovered=new_ids, basis=basis)
+        how = "別の AI の確認でも条件を満たしていました" if basis == "independent_ai" else "AI の自己申告で条件がそろっています（別の確認はしていません）"
+        self.log.append(f"{it['id']}: " + ("実行しました。" + how + "。人間のレビュー待ちです" if r2 else "実行しました。" + how + "。人が内容を確かめたわけではなく、採用もまだです"))
+        return rec
+
+    def _incomplete(self, it, rec, cat, conf, reason, new_ids):
+        it = self.bl.get_item(it["id"])
+        it["state"] = "held"
+        it["last_run"] = rec["id"]
+        it["hold"] = {"kind": "direct_incomplete", "category": cat, "confidence": conf, "reason": reason, "run": rec["id"]}
+        self.bl.save_item(it)
+        self._finish(rec, "incomplete", category=cat, confidence=conf, reason=reason, discovered=new_ids or [])
+        self.log.append(f"{it['id']}: 直接実行では完了できませんでした（{CATEGORY_JA[cat]}／{conf}）。保留にしました")
+        return rec
+
+    def _block(self, it, rec, new_ids, res):
+        it = self.bl.get_item(it["id"])
+        it["state"] = "held"
+        it["hold"] = {"kind": "blocked", "by": new_ids, "run": rec["id"]}
+        it["blocked_by"] = sorted(set(it.get("blocked_by", [])) | set(new_ids))     # 実行時の待ち。許可の内容の指紋に含めない
+        it["last_run"] = rec["id"]
+        self.bl.save_item(it)
+        self._finish(rec, "blocked", category="missing_feature", confidence="AI の申告", reason=str(res.get("summary", ""))[:300], discovered=new_ids)
+        self.log.append(f"{it['id']}: 先に必要な仕事（{', '.join(new_ids)}）が見つかったため、待ちにしました。その仕事を許可して実行すると、続けられます")
+        return rec
+
+    # ---- 発見した別の仕事の追加（常に実行未許可。上限つき。元の仕事の内容は変えない） ----
+    def _discoveries(self, it, rec, res):
+        new_ids, blocks = [], False
+        cap = self.policy.get("max_discoveries_per_run", 3)
+        for d in res.get("discoveries", []):
+            title, purpose, reason = (str(d.get(k, "")).strip() for k in ("title", "purpose", "reason"))
+            if not (title and purpose and reason):
+                continue
+            kind = d.get("kind") if d.get("kind") in KINDS else "develop"
+            crit = [str(c).strip() for c in (d.get("criteria") or []) if str(c).strip()][:3] or [purpose]
+            active = [i for i in self.bl.items() if i["state"] not in ("cancelled", "merged")]
+            dup = next((i for i in active if norm(i["title"]) == norm(title)), None)
+            if dup:
+                if dup["id"] != it["id"]:
+                    new_ids.append(dup["id"]) if d.get("blocks_current") else None
+                    cur = self.bl.get_item(it["id"])
+                    if dup["id"] not in cur.get("relates_to", []):
+                        cur["relates_to"] = sorted(set(cur.get("relates_to", [])) | {dup["id"]})
+                        self.bl.save_item(cur)
+            elif self.discovered < cap:
+                nid = self.bl.new_item_id()
+                item = {"id": nid, "title": title, "purpose": purpose, "kind": kind, "state": "organized",
+                        "criteria": [{"id": f"C{j}", "text": c, "fragments": [], "from_discovery": rec["id"]} for j, c in enumerate(crit, 1)],
+                        "sources": [], "depends_on": [], "relates_to": [it["id"]], "created_utc": iso(utc_now()), "rev": 1,
+                        "profile": self.profile, "origin": "ai_discovered",
+                        "discovered_from": {"item": it["id"], "run": rec["id"], "reason": reason}}
+                if d.get("needs") in NEEDS:
+                    item["needs"], item["needs_by"] = d["needs"], "ai"
+                self.bl.refresh_state(item)
+                self.bl.save_item(item)
+                self.discovered += 1
+                new_ids.append(nid)
+                append_event(self.box.data, "discovered", id=nid, by=it["id"], run=rec["id"])
+                self.log.append(f"{it['id']}: 新しい仕事 {nid}「{title}」を見つけて、バックログに追加しました（実行は未許可）")
+            else:
+                self.log.append(f"{it['id']}: 見つけた仕事「{title}」は、1回の実行で追加できる件数の上限のため、追加しませんでした")
+                continue
+            blocks = blocks or bool(d.get("blocks_current"))
+        rec["discovered"] = new_ids
+        self.store.save(rec)
+        return new_ids, blocks and bool(new_ids)
+
+    # ---- 全体の実行 ----
+    def run_all(self, ids=None):
+        if self.stop_file.exists():
+            self.stop_file.unlink()          # 前の停止の依頼は引き継がない
+        tried = set()
+        for _ in range(5):                      # 先に必要な仕事が終わって、続きが実行できるようになった分も、同じ実行で続ける
+            todo, skipped = self.select(ids)
+            todo = [i for i in todo if i not in tried]
+            if not todo:
+                break
+            if self._run_list(todo):
+                return self.log
+            tried.update(todo)
+        todo, skipped = self.select(ids)
+        for iid, why, hold in skipped:
+            if iid in tried:
+                continue
+            if hold:
+                it = self.bl.get_item(iid)
+                it["state"], it["hold"] = "held", {"kind": "capability", "need": it.get("needs"), "reason": why}
+                self.bl.save_item(it)
+            self.log.append(f"{iid}: {why}")
+        return self.log
+
+    def _run_list(self, todo):
+        """戻り値：True なら、全体を止める（上限・停止・安全）。"""
+        for iid in todo:
+            try:
+                cur = self.bl.get_item(iid)               # 前の仕事の結果（追加・補正）を踏まえて、毎回確かめ直す
+                ok, why, _ = self.eligible(cur)
+                if not ok:
+                    self.log.append(f"{iid}: {why}")
+                    continue
+                if cur["state"] == "held":                # 待ちが解けた
+                    cur["state"] = "ready"
+                    cur.pop("hold", None)
+                    self.bl.save_item(cur)
+                self.run_item(iid)
+            except PermitLost as e:
+                self.log.append(f"{iid}: 許可が外れました（{e}）。状態を保存して、この仕事は止めました")
+            except StopRequested:
+                self.log.append("停止の依頼があったため、状態を保存して止まりました。続きは ans resume")
+                return True
+            except BudgetStop as b:
+                self.log.append(f"{iid}: 停止しました（{b.reason}）。状態を保存しました。続きは ans resume")
+                return True
+        return False
+
+    def resumable(self):
+        return [r["item"] for r in self.store.all() if not r.get("outcome")]
+
+    # ---- 必要な能力の判断（AI が判断する。利用者には聞かない。権限の付与ではない） ----
+    def classify(self):
+        todo = [i for i in self.bl.items() if i["state"] not in ("cancelled", "merged") and not i.get("needs")]
+        if not todo:
+            return []
+        ids = {i["id"] for i in todo}
+        feedback = ""
+        for _ in (1, 2):
+            r = self.call("classify", classify_prompt(todo) + (("\n\n## 前回の出力の問題\n" + feedback) if feedback else ""),
+                          {"items": [{"id": i["id"], "kind": i["kind"]} for i in todo]})
+            if r.status != "ok":
+                raise StoreError(f"AI の応答が得られませんでした（{r.status}）。何も変更していません")
+            try:
+                rows = extract_json(r.text).get("needs")
+                if not isinstance(rows, list):
+                    raise ValueError("needs がありません")
+                bad = [x for x in rows if not isinstance(x, dict) or x.get("item") not in ids or x.get("needs") not in NEEDS]
+                if bad:
+                    raise ValueError(f"item または needs が不正です: {bad[:3]}")
+                break
+            except ValueError as e:
+                feedback, rows = str(e), None
+        if rows is None:
+            raise StoreError("AI の判断を検証で通せませんでした。何も変更していません: " + feedback)
+        out = []
+        for x in rows:
+            it = self.bl.get_item(x["item"])
+            it["needs"], it["needs_by"] = x["needs"], "ai"
+            it["rev"] = it.get("rev", 1) + 1
+            self.bl.save_item(it)
+            out.append((it["id"], x["needs"]))
+        append_event(self.box.data, "needs_classified", items=[i for i, _ in out])
+        return out

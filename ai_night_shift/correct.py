@@ -8,7 +8,8 @@ from .organize import Organizer
 from .permits import active_criteria
 from .prompts import extract_json
 
-OPS = ("cancel", "rewrite", "drop_criteria", "scope", "merge", "move")
+OPS = ("cancel", "rewrite", "drop_criteria", "scope", "merge", "move", "needs")
+from .backlog import NEEDS
 
 
 def fix_prompt(text, summary, hint):
@@ -21,6 +22,7 @@ def fix_prompt(text, summary, hint):
 - drop_criteria：{"op":"drop_criteria","item":"<仕事の番号>","criteria":["C2"]}（ここまでやらなくてよい）
 - scope：{"op":"scope","item":"<仕事の番号>","scope":"product_wide"}（これは製品全体に適用してほしい。個別に戻す時は "item"）
 - merge：{"op":"merge","from":"<仕事の番号>","into":"<仕事の番号>"}（これとこれは一緒でよい）
+- needs：{"op":"needs","item":"<仕事の番号>","needs":"text_only|external_info|file_survey|workspace_files|code_exec"}（仕事に必要な能力の判断を直す。利用者の言葉に、調べるだけ・文章だけで済む／ファイルを作る・直す／外の情報が要る、などの手がかりがある時だけ）
 - move：{"op":"move","item":"<仕事の番号>","where":"top|bottom|before|after","other":"<基準にする仕事の番号>"}（これを先にやってほしい）
 出力：{"ops":[…],"clarify":""}
 意図がはっきりしない・どの仕事か決められない時は、推測で変えず、ops を空にして、clarify に、利用者がふだんの言葉で答えられる短い質問を1つ書く。
@@ -55,7 +57,7 @@ class Corrector(Organizer):
     def _summary(self):
         out = []
         for i in self._active().values():
-            out.append({"id": i["id"], "kind": i["kind"], "state": i["state"], "scope": i.get("scope", "item"), "title": i["title"],
+            out.append({"id": i["id"], "kind": i["kind"], "state": i["state"], "scope": i.get("scope", "item"), "needs": i.get("needs", "未判断"), "title": i["title"],
                         "purpose": i["purpose"], "criteria": [{"id": c["id"], "text": c["text"]} for c in active_criteria(i)],
                         "corrections": [c["text"] for c in i.get("corrections", [])][-2:]})
         return out
@@ -106,6 +108,8 @@ class Corrector(Organizer):
                     errs.append(f"{w}: 取り下げる完了条件の id が不正です")
                 elif len(cids - set(dc)) == 0:
                     errs.append(f"{w}: すべての完了条件は取り下げられません（仕事を取り消してください）")
+            if kind == "needs" and op.get("needs") not in NEEDS:
+                errs.append(f"{w}: needs が不正です")
             if kind == "scope" and op.get("scope") not in ("product_wide", "item"):
                 errs.append(f"{w}: scope が不正です")
             if kind == "move":
@@ -207,6 +211,9 @@ class Corrector(Organizer):
             elif k == "scope":
                 it["scope"] = op["scope"]
                 lines.append(f"{it['id']} を" + ("製品全体に適用する仕事にしました" if op["scope"] == "product_wide" else "個別の仕事に戻しました"))
+            elif k == "needs":
+                it["needs"], it["needs_by"] = op["needs"], "ai"
+                lines.append(f"{it['id']} に必要な能力の判断を直しました（{op['needs']}）")
             elif k == "drop_criteria":
                 for c in it["criteria"]:
                     if c["id"] in op["criteria"]:

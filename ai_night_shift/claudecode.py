@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from .ai import Result
+from .ledger import quota_shape
 
 # 子プロセスへ渡す環境変数（許可リスト）。API キー・認証トークン・クラウド連携・親の Claude Code セッションの変数は渡さない。
 ENV_ALLOW = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "USERPROFILE", "HOME", "HOMEDRIVE",
@@ -66,7 +67,7 @@ def parse_quota(events):
             if name in ("five_hour", "seven_day") and isinstance(w, dict):
                 windows[name] = {"utilization": w.get("utilization"), "resets_at": w.get("resetsAt")}
     return {"statuses": sorted({str(i.get("status")) for i in infos}), "overage_in_use": any(i.get("isUsingOverage") is True for i in infos),
-            "windows": windows}
+            "windows": windows, "shape": [quota_shape(i) for i in infos[:5]]}
 
 
 class ClaudeCodeAdapter:

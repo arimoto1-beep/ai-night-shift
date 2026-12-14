@@ -1,6 +1,7 @@
 """Ledger（最小）：全 AI 呼び出しを、開始前に「意図」、完了後に「結果」で追記する。予算ゲートの判定もここ。"""
 import json
 import os
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -75,6 +76,41 @@ def load_policy(pkg):
     return pol
 
 
+_SHAPE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")
+
+
+def quota_shape(obj, depth=0):
+    """信号の「構造」だけを取り出す（項目名と型。値は含めない）。観測のためで、判定には使わない。
+    項目名は英数字と下線の短いものだけ（識別子らしいものは「<other>」にまとめる）。深さ 4・1 階層 30 項目まで。"""
+    if isinstance(obj, dict):
+        if depth >= 4:
+            return "dict"
+        out = {}
+        for k in sorted(obj, key=str)[:30]:
+            name = k if isinstance(k, str) and _SHAPE_NAME.match(k) else "<other>"
+            out[name] = quota_shape(obj[k], depth + 1)
+        return out
+    if isinstance(obj, bool):
+        return "bool"
+    if isinstance(obj, int):
+        return "int"
+    if isinstance(obj, float):
+        return "float"
+    if isinstance(obj, str):
+        return "str"
+    if isinstance(obj, list):
+        return "list"
+    return "null" if obj is None else "other"
+
+
+def _clean_shape(sh, depth=0):
+    """保存済み・受け取った構造を再び検査する（型名と項目名だけを通す）。"""
+    if isinstance(sh, dict) and depth < 5:
+        return {(k if isinstance(k, str) and _SHAPE_NAME.match(k) else "<other>"): _clean_shape(v, depth + 1)
+                for k, v in list(sh.items())[:30]}
+    return sh if sh in ("dict", "bool", "int", "float", "str", "list", "null", "other") else "other"
+
+
 def clean_quota(q):
     """信号から、判定に要る値だけを取り出す（数値・真偽・短い状態名のみ。アカウント情報は持たない）。"""
     if not isinstance(q, dict):
@@ -87,6 +123,8 @@ def clean_quota(q):
             u, r = w.get("utilization"), w.get("resets_at")
             out["windows"][name] = {"utilization": float(u) if isinstance(u, (int, float)) and not isinstance(u, bool) else None,
                                     "resets_at": float(r) if isinstance(r, (int, float)) and not isinstance(r, bool) and 1e9 < r < 1e10 else None}
+    if isinstance(q.get("shape"), list):      # 観測用（P1）。判定には使わない
+        out["shape"] = [_clean_shape(x) for x in q["shape"][:5]]
     return out
 
 

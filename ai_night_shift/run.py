@@ -414,7 +414,7 @@ class Runner(Organizer):
             return self._accept(it, rec, new_ids)
         if res["status"] == "done":
             conf = "AI の判定" if ver.get("independent") == "fail" else "確定"
-            return self._incomplete(it, rec, "verification_failed", conf, ver.get("why") or self._unmet_text(ver), new_ids)
+            return self._incomplete(it, rec, "verification_failed", conf, ver.get("why") or self._unmet_text(ver, res), new_ids)
         inc = res.get("incomplete") if isinstance(res.get("incomplete"), dict) else {}
         cat = AI_KIND_TO_CATEGORY.get(inc.get("kind"), "unknown")
         return self._incomplete(it, rec, cat, "AI の申告" if cat != "unknown" else "不明",
@@ -474,10 +474,12 @@ class Runner(Organizer):
         return (out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)), "end_turn"
 
     @staticmethod
-    def _unmet_text(ver):
+    def _unmet_text(ver, res=None):
         parts = []
         if ver["unmet"]:
-            parts.append("満たしたと確かめられなかった完了条件: " + ", ".join(ver["unmet"]))
+            ev = {str(c.get("id")): str(c.get("evidence", "")).strip() for c in (res or {}).get("criteria", []) if isinstance(c, dict)}
+            parts.append("AI が、満たしている（実装した）と言えない完了条件: " + ", ".join(f"{u}" + (f"（AI の説明：{ev[u][:60]}）" if ev.get(u) else "（説明なし）") for u in ver["unmet"])
+                         + "。独立した AI の確認には進んでいません")
         if ver["global_unmet"]:
             parts.append("製品全体の条件: " + ", ".join(f"{a}/{b}" for a, b in ver["global_unmet"]))
         return " ／ ".join(parts)

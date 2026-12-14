@@ -111,6 +111,74 @@ class NoExec(N1Base):
             r.adopt("T003")
 
 
+class CriteriaMeaning(N1Base):
+    """回帰：実 AI 確認（2026-12-14）で、no_exec では AI が「実行していないため未確認」として全条件を met false にし、独立した確認に進めず保留になった。"""
+    UNVERIFIED = [{"id": "C1", "met": False, "evidence": "コードを書いたが、実行していないため未確認"}]
+
+    def test_prompt_defines_met_as_implemented_not_verified(self):
+        self.produce()
+        sent = self.adapter.calls[0].prompt
+        self.assertIn("met は「実装した」の意味", sent)
+        self.assertIn("実行しないことを理由に false にしない", sent)
+        self.assertNotIn("確認コマンドの結果などの根拠で確かめて書く", sent)         # 実行しない環境で、実行結果を求める古い指示が残っていない
+        self.assertNotIn("コアが、隔離された環境で実行して", sent)
+
+    def test_executing_env_keeps_the_original_rule(self):
+        from ai_night_shift.env import FakeWorkspaceEnv
+        t = self.item("T003")
+        self.allow("T003")
+        r = self.runner([code([APP, TEST]), verdict(("C1",), glob=[("T001", "C1")])], env=FakeWorkspaceEnv(self.wsdir.name, run_results=[{"exit": 0, "stdout": "OK", "seconds": 0.1, "timed_out": False}]))
+        r.run_all(["T003"])
+        self.assertIn("確認コマンドの結果などの根拠で確かめて書く", self.adapter.calls[0].prompt)
+
+    def test_implemented_claim_proceeds_to_independent_check_with_states(self):
+        self.produce()                                                         # met true（実装した）→ 独立した確認まで進む（呼び出し 2 回）
+        self.assertEqual(self.rec()["calls"], 2)
+        c = self.rec()["result"]["code"]
+        self.assertEqual(c["criteria_state"], {"C1": "implemented_unverified"})
+        d = self.rec()["result"]["deliverable"]
+        self.assertIn("実装済み・実行未確認", d)
+        self.assertIn("要求を満たしたことの証明ではありません", d)
+        self.assertIn("要求を満たしたことの証明ではありません", self.adapter.calls[1].prompt)      # 独立した確認の AI にも、成果物の一部として伝わる
+
+    def test_ai_saying_not_implemented_still_holds_without_independent_check_and_explains(self):
+        self.go([code([APP, TEST], criteria=self.UNVERIFIED)])
+        it = self.item("T003")
+        self.assertEqual((it["state"], it["hold"]["category"]), ("held", "verification_failed"))
+        self.assertEqual(len(self.adapter.calls), 1)                          # AI 自身が未達と答えたものは、書き換えず、独立した確認に進まない
+        why = self.rec()["reason"]
+        self.assertIn("独立した AI の確認には進んでいません", why)
+        self.assertIn("コードを書いたが、実行していないため未確認", why)       # AI の説明が、利用者に見える
+        self.assertEqual(self.rec()["result"]["code"]["criteria_state"], {"C1": "not_implemented"})
+
+    def test_states_helper(self):
+        from ai_night_shift.code import criteria_states
+        obj = {"criteria": [{"id": "C1", "met": True}, {"id": "C2", "met": False}]}
+        self.assertEqual(criteria_states(obj, [], False), {"C1": "implemented_unverified", "C2": "not_implemented"})
+        self.assertEqual(criteria_states(obj, [{"ok": True}], True), {"C1": "verified_pass", "C2": "not_implemented"})
+        self.assertEqual(criteria_states(obj, [{"ok": False}], True), {"C1": "verified_fail", "C2": "not_implemented"})
+
+    def test_adoption_conditions_unchanged(self):
+        self.produce()
+        with self.assertRaises(Exception):
+            self.reviser().adopt("T003")                                       # 人間による確認が要る（実装済みの申告では採用できない）
+
+
+class AllowMessage(N1Base):
+    def test_allow_says_code_is_not_executed(self):
+        t = self.item("T003")
+        buf = io.StringIO()
+        old = os.environ.get("ANS_DATA")
+        os.environ["ANS_DATA"] = str(self.data)
+        try:
+            with contextlib.redirect_stdout(buf):
+                cli.main(["allow", "T003"])
+        finally:
+            os.environ.pop("ANS_DATA") if old is None else os.environ.__setitem__("ANS_DATA", old)
+        self.assertIn("AI が作ったコードを実行しません", buf.getvalue())
+        self.assertIn("ans confirm", buf.getvalue())
+
+
 class CheckState(unittest.TestCase):
     def test_states(self):
         self.assertEqual(check_state([], executes=False), "not_run")

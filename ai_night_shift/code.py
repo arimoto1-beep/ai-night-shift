@@ -1,6 +1,7 @@
 """作業領域・コード実行の仕事（案P：AI はツールなしで変更を返し、コアが検証して適用し、隔離環境で確認コマンドを実行する）。
 E-1・E-2：Fake の環境で機械検査する。実環境は未構築。複雑なパッチ処理は作らない（ファイルの全文か削除だけ）。"""
 import json
+import re
 
 from . import workspace as W
 from .prompts import extract_json
@@ -23,6 +24,33 @@ REVISE_RULES = """あなたは「AI夜勤」の編集担当です。利用者が
 deliverable の指示だけを、changes（変えるファイルの全文か delete）に反映する。変えないファイルは書かない。確認したいコマンドは run（最大3つ）。
 出力は JSON だけ：{"instructions":[{"n":1,"kind":"deliverable","question":""}],"summary":"直した内容の短い要約","changes":[…],"run":[…]}
 """
+
+
+# no_exec（コードを実行しない）での、1・2・3 の読み替え。完了条件の met は「実装した」の意味（実行して確かめたことではない）。
+NOEXEC_RULES = {
+    "2.": "2. この環境では、あなたも、コアも、確認コマンドを実行しない。run には、人間が対象プロジェクトの環境で実行して確かめるための、確認コマンドの提案を書く（最大3つ。例：python -m unittest）。",
+    "3.": "3. 完了の条件（C1…）を1つずつ、書いたコードがその条件を実装しているかどうかで書く。met は「実装した」の意味で、実行して確かめたことではない（実行しないことを理由に false にしない）。実装していない・できない条件だけを met false にして、理由を書く。evidence には、どのファイルのどの部分で実装したかを書く。実装したと書くことは、要求を満たした証明ではなく、人間が確かめる。",
+}
+
+STATE_JA = {"implemented_unverified": "実装済み・実行未確認（AI の申告）", "verified_pass": "確認済み・合格（AI 自身が作った確認コマンドが成功。要求を満たした証明ではありません）",
+            "verified_fail": "確認済み・不合格", "not_implemented": "未実装（AI が、実装できていないと答えました）"}
+
+
+def criteria_states(obj, tests, executes=True):
+    """完了条件ごとの状態：implemented_unverified／verified_pass／verified_fail／not_implemented。AI の申告（met）と、コアが実行した確認コマンドの結果から決める。"""
+    out = {}
+    ran = bool(executes and tests)
+    for c in obj.get("criteria") or []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("met") is not True:
+            st = "not_implemented"
+        elif not ran:
+            st = "implemented_unverified"
+        else:
+            st = "verified_pass" if all(t["ok"] for t in tests) else "verified_fail"
+        out[str(c.get("id"))] = st
+    return out
 
 
 def _files_text(files):
@@ -48,9 +76,11 @@ NOT_RUN_NOTE = ("AI夜勤は、確認コマンドを実行していません（�
 def code_prompt(ctx, files, tests=None, feedback="", executes=True):
     from .run import run_prompt
     base = run_prompt(ctx).split("\n## 仕事", 1)[1]        # 仕事・修正・全体の条件・参考情報・利用者の以前の指示は、文章の仕事と同じ書き方
-    L = [CODE_RULES, "\n## 仕事" + base, "\n## 現在のファイル", _files_text(files)]
+    rules = CODE_RULES
     if not executes:
-        L.insert(1, "（この環境では、コアは確認コマンドを実行しません。run には、人間が対象プロジェクトの環境で実行して確かめるための、確認コマンドの提案を書いてください。）")
+        for n, new in NOEXEC_RULES.items():
+            rules = re.sub(r"^" + re.escape(n) + r".*$", new, rules, count=1, flags=re.M)
+    L = [rules, "\n## 仕事" + base, "\n## 現在のファイル", _files_text(files)]
     if tests:
         L += ["\n## 前回の変更の後の、確認コマンドの結果（コアが隔離環境で実行）", _tests_text(tests)]
     if feedback:
@@ -89,7 +119,7 @@ def commands_of(obj, limit=3):
     return [c for c in cs if len(c) <= 200][:limit] if isinstance(obj.get("run") or [], list) else []
 
 
-def report(summary, files, d, tests, proposed=None, executes=True):
+def report(summary, files, d, tests, proposed=None, executes=True, cstates=None):
     """利用者が読む成果物の本文（Python が組み立てる。AI の自己申告ではなく、実際の変更と実行結果）。"""
     L = ["# 結果の要約", "", str(summary).strip(), "", "## 変更したファイル", ""]
     for k, lab in (("added", "追加"), ("modified", "変更"), ("deleted", "削除")):
@@ -98,6 +128,9 @@ def report(summary, files, d, tests, proposed=None, executes=True):
         L.append("（変更はありません）")
     for p in d["added"] + d["modified"]:
         L += ["", f"### {p}", "", "```", files[p], "```"]
+    if cstates:
+        L += ["", "## 完了条件ごとの状態（AI の申告と、確認の有無）", ""] + [f"- {k}: {STATE_JA[v]}" for k, v in cstates.items()]
+        L += ["", "実装済みという AI の申告は、要求を満たしたことの証明ではありません。"]
     if not executes:
         L += ["", "## 確認コマンド（AI夜勤は実行していません：テスト未実施）", "", NOT_RUN_NOTE, ""]
         L += (["```"] + list(proposed) + ["```"]) if proposed else ["（AI は、確認コマンドを提案していません。対象プロジェクトの標準のテスト方法で確かめてください）"]
@@ -158,8 +191,9 @@ def execute(r, it, ctx, rec, feedback):
     now = W.snapshot(ws.path)
     d = W.diff(ws.baseline, W.manifest(ws.path))
     if obj["status"] == "done":
-        obj["deliverable"] = report(obj.get("summary", ""), now, d, tests, proposed, can_run)
+        obj["deliverable"] = report(obj.get("summary", ""), now, d, tests, proposed, can_run, criteria_states(obj, tests, can_run))
     obj["code"] = {"files": now, "tests": tests, "tests_ok": (all(t["ok"] for t in tests) if tests else None), "diff": d,
-                   "skipped": ws.skipped, "check_state": check_state(tests, can_run), "proposed_checks": proposed, "executes": can_run}
+                   "skipped": ws.skipped, "check_state": check_state(tests, can_run), "proposed_checks": proposed, "executes": can_run,
+                   "criteria_state": criteria_states(obj, tests, can_run)}
     return json.dumps(obj, ensure_ascii=False), "end_turn"
 

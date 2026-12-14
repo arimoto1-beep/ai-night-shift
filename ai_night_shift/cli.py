@@ -426,6 +426,10 @@ def cmd_allow(args, box):
                 bl.save_item(it)
         _out(f"実行を許可しました（{rec['id']}）: " + ", ".join(g["item"] for g in rec["items"]))
         _out("※許可は、仕事の内容が変わると外れます。許可された仕事の中の細かい作業ごとの確認は求めません")
+        from .inbox import package_dir
+        from .ledger import load_policy
+        if load_policy(package_dir()).get("exec_mode", "no_exec") == "no_exec" and any(bl.get_item(g["item"]).get("needs") in ("code_exec", "workspace_files") for g in rec["items"]):
+            _out("※この環境では、AI が作ったコードを実行しません（テスト未実施）。コードと確認コマンドの提案が成果物になります。確認は、あなたが対象プロジェクトの既存の環境で行い、結果を ans confirm で記録してください（記録がないと採用できません）")
     return 0 if rec else 1
 
 
@@ -470,7 +474,8 @@ def _show_prompts(args, box, what):
     from .ledger import Ledger, load_policy
     from .run import Runner, classify_prompt, run_prompt
     bl = _bl(box)
-    r = Runner(box, bl, Ledger(box.data), load_policy(package_dir()), RuleFake(), profile="fake", reference=_reference(args))
+    pol = load_policy(package_dir())
+    r = Runner(box, bl, Ledger(box.data), pol, RuleFake(), profile="fake", env=_env(pol), reference=_reference(args))
     if what == "classify":
         todo = [i for i in bl.items() if i["state"] not in ("cancelled", "merged") and not i.get("needs")]
         if not todo:
@@ -483,7 +488,12 @@ def _show_prompts(args, box, what):
     ids = [bl.resolve_item(x) for x in args.ids] or None
     todo, skipped = r.select(ids)
     for iid in todo:
-        p = run_prompt(r.context(bl.get_item(iid)))
+        it = bl.get_item(iid)
+        if hasattr(r.env, "prepare_workspace") and it.get("needs") in ("workspace_files", "code_exec"):      # コードの仕事は、コード用の指示で送る（現在のファイルは空の作業領域）
+            from .code import code_prompt
+            p = code_prompt(r.context(it), {}, [], "", getattr(r.env, "executes", True))
+        else:
+            p = run_prompt(r.context(it))
         _out(f"=== {iid} の実行で送信する内容（{len(p)} 文字）。AI は呼んでいません。実行後の独立した確認（R0 以外）では、成果物の本文と完了条件だけを別に送ります ===")
         _out(p)
     for iid, why, _ in skipped:

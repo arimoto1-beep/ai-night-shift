@@ -87,7 +87,7 @@ def load_enablement(data):
 
 
 def create_enablement(data, policy, *, profile, ceilings, days=30, windows=(), first_call_allowed=False, overage_checked=False,
-                      confirmed=False, note="", now=None):
+                      confirmed=False, note="", now=None, session_hours=12):
     """有効化の記録を作る（既存の記録は履歴へ移し、置き換える）。HD-3 の判断が policy に記録されていなければ作らない。
     上限（天井）は全項目を明示する。日々の数値は policy.json に置き、**天井より緩い設定は、実行時に天井へ切り詰める**（緩和は再有効化）。"""
     now = now or utc_now()
@@ -101,6 +101,8 @@ def create_enablement(data, policy, *, profile, ceilings, days=30, windows=(), f
     missing = [k for k in CEILING_KEYS if not isinstance(ceilings.get(k), (int, float)) or isinstance(ceilings.get(k), bool) or ceilings[k] <= 0]
     if missing:
         raise ValueError("上限（天井）が足りません、または 0 以下です: " + ", ".join(missing))
+    if not (isinstance(session_hours, (int, float)) and not isinstance(session_hours, bool) and session_hours > 0):
+        raise ValueError("集計期間（時間）が不正です")
     if not (isinstance(days, (int, float)) and days > 0):
         raise ValueError("期限（日数）が不正です")
     if policy.get("exec_mode", "no_exec") != "no_exec":
@@ -112,7 +114,7 @@ def create_enablement(data, policy, *, profile, ceilings, days=30, windows=(), f
         shutil.move(str(enablement_path(data)), str(hist / f"{old['id']}.json"))
     rec = {"id": "E" + now.strftime("%Y%m%dT%H%M%S"), "created": iso(now), "by": "human", "expires": now.timestamp() + days * 86400,
            "profile": profile, "auth": "claude.ai", "exec_mode": "no_exec", "windows": list(windows),
-           "ceilings": {k: ceilings[k] for k in CEILING_KEYS}, "first_call_allowed": bool(first_call_allowed),
+           "ceilings": {k: ceilings[k] for k in CEILING_KEYS}, "session_hours": session_hours, "first_call_allowed": bool(first_call_allowed),
            "overage_checked": True, "hd3": {k: str(hd3.get(k, ""))[:300] for k in ("date", "text")}, "note": str(note)[:300]}
     write_json_atomic(enablement_path(data), rec)
     append_event(data, "unattended_enabled", id=rec["id"], profile=profile, days=days)
@@ -157,6 +159,11 @@ def effective_policy(policy, rec):
         if v is None or v > c:
             out[k] = c
             clamped.append(k)
+    # G5 の集計期間：短くすると、同じ上限でも実質的に緩くなる。有効化したときより短い設定は、有効化の期間へ戻す（延ばすのは自由）
+    h, hc = policy.get("quota_own_session_hours", 12), rec.get("session_hours", 12)
+    if h < hc:
+        out["quota_own_session_hours"] = hc
+        clamped.append("quota_own_session_hours")
     return out, clamped
 
 
@@ -230,6 +237,10 @@ def run_night(runner, unattended=False, until=None, preflight=None, now=None, en
         rec["quota_last"] = obs[-1][1] if obs else None
         write_json_atomic(data / "night" / "sessions" / f"{rec['id']}.json", rec)
         append_event(data, "night_session", id=rec["id"], kind=kind, code=code)
+        try:       # CLI を使わずに読める同じ内容のファイル。報告の失敗で、夜勤の記録を失わない
+            write_latest(data, build_report(data, policy, now()))
+        except Exception:  # noqa
+            pass
         return rec
 
     def halt(code, reason):
@@ -303,3 +314,152 @@ def run_night(runner, unattended=False, until=None, preflight=None, now=None, en
     if st0.pop("not_before", None) is not None:
         write_json_atomic(_state_path(data), st0)
     return end("done", "", "")
+
+
+# ---------------------------------------------------------------- 朝の報告（S6-4。AI を使わない。既存の記録から作る）
+# 値の区別：【実測】記録にある値（CLI の報告・観測）／【推定】差分などから計算した値（正確でも保証でもない）／【不明】確認できない値（0 や余裕ありとは扱わない）
+def _local(epoch):
+    return datetime.fromtimestamp(epoch).astimezone().strftime("%m/%d %H:%M")
+
+
+def _num(x):
+    return x if isinstance(x, (int, float)) and not isinstance(x, bool) else None
+
+
+def build_report(data, policy, now=None, hours=24):
+    from .backlog import Backlog
+    from .ledger import Ledger
+    from .permits import Permits
+    from .run import CATEGORY_JA, RunStore
+    now = now or utc_now()
+    t, since = now.timestamp(), iso(now - timedelta(hours=hours))
+    data = Path(data)
+    bl, led, pm = Backlog(data), Ledger(data), Permits(data)
+    L = [f"■ 夜の記録（直近 {hours:g} 時間。【実測】記録にある値／【CLI報告・概算費用】実際の課金額・利用枠の消費量とは異なる／【推定】計算した値で保証ではない／【不明】確認できない値）"]
+
+    # 停止した理由と、次に実行できる時刻
+    sessions = []
+    sd = data / "night" / "sessions"
+    for p in sorted(sd.glob("S*.json")) if sd.exists() else []:
+        r = read_json(p)
+        if r.get("started", "") >= since:
+            sessions.append(r)
+    kinds = {}
+    for r in sessions:
+        kinds[r["stop"]["kind"]] = kinds.get(r["stop"]["kind"], 0) + 1
+    h, st = halt_state(data), load_state(data)
+    L.append(f"  夜勤の起動 {len(sessions)} 回" + ("（" + "、".join(f"{k} {v}" for k, v in sorted(kinds.items())) + "）" if kinds else "（記録なし）"))
+    if sessions:
+        s = sessions[-1]["stop"]
+        L.append(f"  最後の起動：{s['kind']}" + (f"（{s['code']}）" if s["code"] else "") + (f" {s['reason']}" if s["reason"] else ""))
+    if h:
+        L.append(f"  停止の理由：HALT（{h['code']}）{h['reason']}／次に実行できる時刻：HALT を解除するまで、実行しません")
+    elif st.get("not_before") and st["not_before"] > t:
+        L.append(f"  停止の理由：{st.get('reason') or '利用枠の回復待ち'}／次に実行できる時刻：{_local(st['not_before'])} 以降の起動")
+    else:
+        L.append("  次に実行できる時刻：制限なし（次の起動で、許可された仕事があれば実行します）")
+    if policy.get("night_windows"):
+        L.append("  稼働する時間帯：" + "、".join(policy["night_windows"]))
+
+    # 実行した仕事と成果物
+    runs = [r for r in RunStore(data).all() if r.get("ts", "") >= since]
+    L.append(f"  実行した仕事 {len(runs)} 件")
+    label = {"accepted": "実行済み（別の AI の確認あり。人の確認と採用はまだ）", "in_review": "人間のレビュー待ち", "incomplete": "完了できず保留", "blocked": "先に必要な仕事を待ち"}
+    for r in runs:
+        try:
+            title = bl.get_item(r["item"])["title"]
+        except Exception:  # noqa
+            title = ""
+        o = r.get("outcome")
+        txt = label.get(o) or ("途中（" + ((r.get("interrupted") or {}).get("reason") or "原因不明") + "）")
+        if o == "accepted" and r.get("basis") != "independent_ai":
+            txt = "実行済み（AI の自己申告のみ。人の確認と採用はまだ）"
+        if o == "incomplete":
+            txt += f"：{CATEGORY_JA.get(r.get('category'), '?')}／{r.get('reason', '')[:80]}"
+        L.append(f"    {r['item']} {title}：{txt}" + (f" → ans result {r['item']}" if o in ("accepted", "in_review") else ""))
+
+    # AI の呼び出し回数・利用量
+    recs = led.records()
+    calls = [r for r in recs if r.get("type") == "intent" and r["ts"] >= since]
+    res = [r for r in recs if r.get("type") == "result" and r["ts"] >= since]
+    by = {}
+    for r in res:
+        by[r["status"]] = by.get(r["status"], 0) + 1
+    unfinished = len(calls) - len(res)
+    cost = [_num((r.get("usage") or {}).get("cost_usd_estimate")) for r in res]
+    L.append(f"  AI の呼び出し【実測】{len(calls)} 回（" + ("、".join(f"{k} {v}" for k, v in sorted(by.items())) or "結果なし")
+             + (f"、結果の記録なし {unfinished}" if unfinished > 0 else "") + "）")
+    known = [c for c in cost if c is not None]
+    L.append(f"  【CLI報告・概算費用】合計 {sum(known):.4f} ドル（CLI が報告した値の合計）" + (f"（{len(cost) - len(known)} 回分は【不明】）" if len(known) < len(cost) else "")
+             + "（クライアント側の概算で、実際の課金額や利用枠の消費量とは異なる。実測値ではない）")
+    unk = sum(1 for c in calls if str(c.get("quota_state", "")).startswith("unknown"))
+    if unk:
+        L.append(f"  利用枠の状態が不明なまま呼び出した回数【実測】{unk} 回")
+
+    # 利用枠
+    unit = policy.get("quota_unit")
+    obs = led.observations()
+    if obs:
+        ts, q = obs[-1]
+        parts = []
+        for name, jp in (("five_hour", "5 時間枠"), ("seven_day", "週間枠")):
+            w = (q.get("windows") or {}).get(name) or {}
+            u, rs = w.get("utilization"), w.get("resets_at")
+            parts.append(f"{jp} " + (f"{u}" if u is not None else "【不明】") + (f"（リセット {_local(rs)}）" if rs else ""))
+        age = "古い（" + str(int((t - ts) // 60)) + " 分前）" if t - ts > policy.get("quota_max_age_seconds", 900) else "新しい"
+        L.append(f"  アカウント全体の利用枠【実測】（普段使いを含む。{_local(ts)} に観測、{age}）：" + "、".join(parts)
+                 + ("" if unit else "　※単位が未確認のため、判定には使っていません【不明】")
+                 + ("　※追加利用の兆候あり" if q.get("overage_in_use") else ""))
+    else:
+        L.append("  アカウント全体の利用枠：【不明】（信号がまだ得られていません）")
+    if unit:
+        wk = led.own_week(policy, t)
+        ss = led.own_week(policy, t, since=t - policy.get("quota_own_session_hours", 12) * 3600)
+        L.append(f"  AI夜勤自身の消費【推定】：今週 {wk['share']:.3f}、直近 {policy.get('quota_own_session_hours', 12)} 時間 {ss['share']:.3f}"
+                 f"（直前の観測との差分から計算。人間の利用が混ざる過大評価と、観測の欠けによる過小評価の両方がありうる。観測がなく数えていない呼び出し {wk['unattributed_calls']} 回）")
+    else:
+        L.append("  AI夜勤自身の消費：【不明】（利用枠の単位が未確認のため、推定していません）")
+
+    # 保留・見つけた仕事
+    held = [i for i in bl.items() if i["state"] == "held"]
+    L.append(f"  保留した仕事 {len(held)} 件")
+    for i in held:
+        hd = i.get("hold") or {}
+        why = {"direct_incomplete": "直接実行では完了できませんでした：" + CATEGORY_JA.get(hd.get("category"), "原因を判断できない"),
+               "blocked": "先に必要な仕事を待っています：" + ", ".join(i.get("blocked_by", [])),
+               "capability": "必要な環境能力が確認されていません"}.get(hd.get("kind"), hd.get("reason") or "")
+        L.append(f"    {i['id']} {i['title']}：{why}" + (f"（{hd['reason'][:80]}）" if hd.get("reason") and hd.get("kind") == "direct_incomplete" else ""))
+    found = [i for i in bl.items() if i.get("origin") == "ai_discovered" and i.get("created_utc", "") >= since and i["state"] not in ("cancelled", "merged")]
+    L.append(f"  AI が見つけた新しい仕事 {len(found)} 件（実行は未許可）")
+    for i in found:
+        L.append(f"    {i['id']} {i['title']}（{(i.get('discovered_from') or {}).get('item', '?')} の実行中に発見）→ ans item {i['id']}")
+
+    # 人間の判断が必要なこと
+    need = []
+    if h:
+        need.append(f"HALT（{h['code']}）の原因を確認して解除する → ans night --clear-halt \"理由\"")
+    en = load_enablement(data)
+    if en:
+        ok_, why_ = check_enablement(en, policy, en.get("profile"), None, now)
+        if not ok_:
+            need.append("無人運用の有効化が使えません：" + why_)
+    elif sessions and sessions[-1]["stop"].get("code") == "enablement":
+        need.append("無人の起動が拒否されました：" + sessions[-1]["stop"]["reason"])
+    if found:
+        need.append(f"見つけた仕事 {len(found)} 件を、実行するか判断する（許可は ans allow）")
+    review = [i for i in bl.items() if i["state"] in ("accepted", "in_review")]
+    if review:
+        need.append(f"成果物 {len(review)} 件の確認と採用（ans review）。AI の確認は人が確かめたことではありません")
+    if held:
+        need.append(f"保留 {len(held)} 件の扱い（内容を直す／許可し直す／取り消す）")
+    asks = bl.decisions("open")
+    if asks:
+        need.append(f"お答え待ちの質問 {len(asks)} 件（ans questions）")
+    L.append("  ■ あなたの判断が必要なこと" + ("" if need else "：今はありません"))
+    L += [f"    ・{x}" for x in need]
+    return L
+
+
+def write_latest(data, lines):
+    from .fsutil import write_bytes_atomic
+    write_bytes_atomic(Path(data) / "night" / "LATEST.md", ("\n".join(lines) + "\n").encode("utf-8"))

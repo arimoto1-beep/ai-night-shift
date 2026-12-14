@@ -520,6 +520,19 @@ class Enablement(N):
         self.assertIn("quota_week_ceiling", clamped)
         self.assertNotIn("quota_five_hour_stop_at", clamped)
 
+    def test_shorter_session_window_is_clamped_longer_is_free(self):
+        rec = self.make()
+        self.assertEqual(rec["session_hours"], 12)
+        eff, clamped = night.effective_policy(dict(self.policy, quota_own_session_hours=1), rec)
+        self.assertEqual(eff["quota_own_session_hours"], 12)
+        self.assertIn("quota_own_session_hours", clamped)
+        eff, clamped = night.effective_policy(dict(self.policy, quota_own_session_hours=24), rec)
+        self.assertEqual(eff["quota_own_session_hours"], 24)
+        self.assertNotIn("quota_own_session_hours", clamped)
+        self.assertEqual(self.make(session_hours=6, now=self.clock() + timedelta(seconds=9))["session_hours"], 6)
+        with self.assertRaises(ValueError):
+            self.make(session_hours=0)
+
     def test_run_uses_the_ceiling_when_policy_is_looser(self):
         self.allow("T002")
         en = self.make()

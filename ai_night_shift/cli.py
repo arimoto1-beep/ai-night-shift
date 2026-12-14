@@ -614,11 +614,12 @@ def cmd_enable_unattended(args, box):
         _out(f"  プロファイル {args.profile}／期限 {args.days} 日／時間帯 {args.window or '終日'}／初回呼び出し {'認める' if args.allow_first_call else '認めない'}")
         for k, v in ceilings.items():
             _out(f"  {k} = {v}")
-        _out("  この記録は OS の権限制御の代わりではありません。利用条件（HD-3）の判断は、あなたの責任で行ったものとして記録します。")
+        _out(f"  G5 の集計期間 {args.session_hours} 時間")
+        _out("  この記録は OS の権限制御の代わりではありません。HD-3 の判断を記録できることは、利用規約上の許可が確認されたことを意味しません。判断は、あなたの責任で行ったものとして記録します。")
         confirmed = input(f"よければ「{night.CONFIRM_PHRASE}」と入力: ").strip() == night.CONFIRM_PHRASE
     try:
         rec = night.create_enablement(box.data, policy, profile=args.profile, ceilings=ceilings, days=args.days, windows=args.window or (),
-                                      first_call_allowed=args.allow_first_call, overage_checked=args.overage_checked, confirmed=confirmed,
+                                      first_call_allowed=args.allow_first_call, overage_checked=args.overage_checked, confirmed=confirmed, session_hours=args.session_hours,
                                       note=args.note or "")
     except ValueError as e:
         raise StoreError(str(e))
@@ -859,11 +860,13 @@ def _review(box, readonly):
 
 def cmd_morning(args, box):
     with _read_lock(box) as rl:
-        return _morning(box, rl.readonly)
+        return _morning(box, rl.readonly, args.hours)
 
 
-def _morning(box, readonly):
-    from .night import halt_state
+def _morning(box, readonly, hours=24):
+    from . import night
+    from .inbox import package_dir
+    from .ledger import load_policy
     from .review import Versions
     bl = _bl(box)
     vs = Versions(box.data)
@@ -872,10 +875,8 @@ def _morning(box, readonly):
     held = [i for i in items if i["state"] == "held"]
     asks = bl.decisions("open")
     _out("おはようございます。")
-    h = halt_state(box.data)
-    if h:
-        _out(f"■ 夜勤は HALT 中です（{h['code']}）：{h['reason']}")
-        _out("  原因を確認してから ans night --clear-halt \"理由\"（確認するまで、夜勤は何もしません）")
+    for line in night.build_report(box.data, load_policy(package_dir()), hours=hours):      # AI は使わない。台帳・実行の記録・夜の記録から作る
+        _out(line)
     if readonly:
         _out("（夜勤が実行中のため、読み取り専用で表示しています）")
     if waiting:
@@ -1111,7 +1112,8 @@ def build():
     p.add_argument("--window", action="append", metavar="HH:MM-HH:MM", help="無人で動いてよい時間帯（複数可。省略は終日）")
     p.add_argument("--max-calls-per-week", type=float, required=True)
     p.add_argument("--own-week-share", type=float, required=True, help="AI夜勤自身の週間消費（推定）の上限")
-    p.add_argument("--own-session-share", type=float, required=True, help="直近 12 時間の自身の消費（推定）の上限（G5）")
+    p.add_argument("--own-session-share", type=float, required=True, help="直近の一定時間の自身の消費（推定）の上限（G5）")
+    p.add_argument("--session-hours", type=float, default=12, help="G5 の集計期間（時間。既定 12）。短くすると上限の緩和と同じなので、変えるには再有効化が要る")
     p.add_argument("--week-ceiling", type=float, required=True, help="週間枠の使用割合の上限（普段使い用の枠を残す）")
     p.add_argument("--five-hour-stop-at", type=float, required=True)
     p.add_argument("--allow-first-call", action="store_true", help="信号が不明なときの、実際の仕事の最初の 1 回を認める（J8。既定は認めない）")
@@ -1133,7 +1135,8 @@ def build():
     p.add_argument("id")
     p.add_argument("--version", type=int)
     sub.add_parser("review", help="確認する成果物の一覧")
-    sub.add_parser("morning", help="朝の確認：成果物・止まっている仕事・質問")
+    p = sub.add_parser("morning", help="朝の確認：夜の記録（実行・呼び出し・利用枠・停止理由）・成果物・止まっている仕事・質問")
+    p.add_argument("--hours", type=float, default=24, help="夜の記録で振り返る時間（既定 24）")
     p = sub.add_parser("revise", help="成果物の直したい点を、ふだんの言葉で伝える（複数可。1回の AI 呼び出しで処理）")
     p.add_argument("id")
     p.add_argument("text", nargs="*")

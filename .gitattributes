@@ -1,2 +1,4 @@
 ai_night_shift/ans text eol=lf
 ai_night_shift/ans.cmd text eol=crlf
+ops/night/*.cmd text eol=crlf
+ops/night/*.sh text eol=lf

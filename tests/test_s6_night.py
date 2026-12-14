@@ -625,3 +625,14 @@ class SessionCap(N):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SingleCall(N):
+    """較正の段階 A：既存の品質基準を緩めずに、AI 呼び出しを 1 回で止める（方針の厳格化のみ）。"""
+
+    def test_cap_of_one_call_runs_once_and_holds_the_independent_review(self):
+        self.allow("T004")
+        r = self.nrunner([ok4(), ok4()], clock=False, max_calls_per_item=1, max_calls_per_week=None)
+        r.run_all(["T004"])
+        self.assertEqual(self.calls(), 1)
+        self.assertNotEqual(self.bl.get_item("T004")["state"], "accepted")      # 独立した確認なしでは採用しない

@@ -98,3 +98,45 @@
 **判定上の注意：** 画面の数値に変化がなくても、消費ゼロとは判断しない（表示の精度や更新の遅れがありうる）。信号と画面の更新のタイミング・精度は一致しない可能性がある。
 
 **止める条件（段階 A）：** 5 時間枠・週間枠のどちらかが **1 パーセントポイント以上**増えたら、追加実験へ進まず、人間が確認する（呼び出し後の判定であり、消費量を事前に保証しない）。追加利用・認証異常・安全停止・信号の欠測・`rejected`／上限到達も同様に止めて報告する。
+
+### 段階 A：人間が PowerShell から直接実行する手順（開発 AI は実 AI を呼ばない。2026-12-15 の指示）
+
+T004 を対象にすることの承認（text_only で確認できる範囲を超えて、動作検証済みとは判断しない）。
+
+```powershell
+# 0. 準備（AI は呼ばない）
+cd D:\work\ai-night-shift
+$env:PYTHONPATH = "D:\work\ai-night-shift"
+git status --short                      # 想定外の変更がないこと
+python -m ai_night_shift ledger         # 現在の呼び出し回数（今は 10 回）を控える
+python -m ai_night_shift item T004      # 対象の確認
+
+# 1. 一時的な方針ファイル（厳しくする方向だけ）
+'{"max_calls_per_item": 1, "max_calls_per_run": 1, "max_calls_per_week": null}' | Set-Content -Encoding utf8 "$env:TEMP\ans-stageA-policy.json"
+$env:ANS_POLICY = "$env:TEMP\ans-stageA-policy.json"
+
+# 2. 実行許可（人間の通常の許可）
+python -m ai_night_shift allow T004
+python -m ai_night_shift run T004 --show-prompt   # 送る内容の確認（AI は呼ばない）
+
+# 3. ここで利用状況画面を記録（直前）→ 他の AI 作業を止めていること
+
+# 4. Haiku を 1 回だけ呼ぶ（これ 1 回だけ。失敗しても再実行しない）
+python -m ai_night_shift run T004 --profile haiku
+
+# 5. すぐに利用状況画面を記録（直後。任意で数分後にもう 1 回）
+
+# 6. 結果と観測の確認（AI は呼ばない）
+python -m ai_night_shift ledger                     # 11 回になっていること（それ以上なら報告）
+python -m ai_night_shift result T004
+python -m ai_night_shift runs
+Get-Content ai_night_shift\data\ledger\ledger.jsonl -Tail 2   # 直近の intent と result（quota の値と shape、概算費用）
+
+# 7. 一時的な設定を元に戻す
+Remove-Item Env:ANS_POLICY
+Remove-Item "$env:TEMP\ans-stageA-policy.json"
+```
+
+- 独立した確認は上限で保留され、T004 は採用されない。これは想定どおり（基準を下げない）。
+- 戻す対象は、環境変数 `ANS_POLICY` と一時ファイルだけ。許可（T004）は残る。許可を取り消すなら `python -m ai_night_shift revoke T004`。
+- 結果と画面の記録を開発 AI に渡すと、報告をまとめる（AI 呼び出しなし）。

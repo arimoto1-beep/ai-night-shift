@@ -1,5 +1,6 @@
 """ans コマンド。S1：add / list / show / import / amend / redact / delete / doctor / init。"""
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from .fsutil import StoreError
 from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
-            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger"]
+            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check"]
 
 
 def _out(s=""):
@@ -156,6 +157,49 @@ def _bl(box):
     return Backlog(box.data)
 
 
+def _real_adapter(profile):
+    import json as _json
+    from .claudecode import ClaudeCodeAdapter
+    from .inbox import package_dir
+    prof = {"haiku": {"service": "claude-code", "model": "haiku", "expect": "haiku"}}
+    f = package_dir() / "config" / "profiles.json"
+    if f.exists():
+        prof.update(_json.loads(f.read_text(encoding="utf-8")))
+    if profile not in prof or prof[profile].get("service") != "claude-code":
+        raise StoreError(f"未知のプロファイルです: {profile}")
+    return ClaudeCodeAdapter(model=prof[profile]["model"], expect=prof[profile].get("expect", profile))
+
+
+def _preflight_or_stop(adapter):
+    pf = adapter.preflight()
+    _out(f"認証の確認: 方式={pf.get('auth')} 提供元={pf.get('provider', '?')} プラン={pf.get('plan', '?')}")
+    if pf.get("parent_env_signs"):
+        _out("  （従量課金の兆候となる環境変数が親の環境にあります：子プロセスには渡しません: " + ", ".join(pf["parent_env_signs"]) + "）")
+    if not pf["ok"]:
+        raise StoreError("実 AI を起動しません: " + pf["why"])
+
+
+def cmd_ai_check(args, box):
+    """疎通確認（1回）。機密のない固定の入力で、ツール・設定・MCP の無効化と認証経路を確認する。"""
+    from .ledger import BudgetStop, Ledger, load_policy
+    from .inbox import package_dir
+    from .organize import Organizer
+    adapter = _real_adapter(args.profile)
+    _preflight_or_stop(adapter)
+    policy = load_policy(package_dir())
+    org = Organizer(box, _bl(box), Ledger(box.data), policy, adapter, profile=args.profile)
+    try:
+        res = org.call("check", '疎通確認です。次の JSON だけを返してください: {"ok": true}', {})
+    except BudgetStop as b:
+        _out(f"停止: {b.reason}")
+        _out("確認の内容: " + json.dumps(adapter.last, ensure_ascii=False))
+        return 1
+    _out(f"応答の状態: {res.status}  モデル: {res.model}  利用量: {res.usage}  停止理由: {res.stop_reason}")
+    _out("確認の内容: " + json.dumps(adapter.last, ensure_ascii=False))
+    _out("応答: " + res.text[:200])
+    return 0 if res.status == "ok" else 1
+
+
 def cmd_plan(args, box):
     from .ai import RuleFake
     from .ledger import Ledger, load_policy
@@ -173,10 +217,15 @@ def cmd_plan(args, box):
         if not prompts:
             _out("送る内容はありません")
         return 0
-    if not args.fake:
-        raise StoreError("実際の AI はまだ接続していません（未承認）。試験用の簡易 Fake で動かすには --fake（意味の理解はしません。実データには使わないでください）")
+    if not args.fake and not args.profile:
+        raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した試験運用のみ）／--fake（試験用の簡易 Fake。意味の理解はしません。実データには使わないでください）")
     policy = load_policy(package_dir())
-    org = Organizer(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
+    if args.profile:
+        adapter = _real_adapter(args.profile)
+        _preflight_or_stop(adapter)
+        org = Organizer(box, _bl(box), Ledger(box.data), policy, adapter, profile=args.profile)
+    else:
+        org = Organizer(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
     made = org.run()
     for r in org.report:
         _out(r)
@@ -321,6 +370,7 @@ def build():
     sub.add_parser("version")
     p = sub.add_parser("plan", help="未整理の原文を、バックログの仕事に整理する（平面バックログ分解）")
     p.add_argument("--fake", action="store_true", help="試験用の簡易 Fake（実 AI は未接続）")
+    p.add_argument("--profile", help="実 AI のプロファイル（例：haiku）")
     p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
     p = sub.add_parser("backlog", help="バックログの一覧（優先順）")
     p.add_argument("--all", action="store_true")
@@ -343,10 +393,12 @@ def build():
     p = sub.add_parser("release", help="送信保留（機密の疑い）の原文を、外部へ送ってよいと記録する")
     p.add_argument("id")
     sub.add_parser("ledger", help="AI 呼び出しの記録の要約")
+    p = sub.add_parser("ai-check", help="実 AI の疎通確認（1回・固定の入力）")
+    p.add_argument("--profile", required=True)
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release"}
+LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check"}
 
 
 def main(argv=None):
@@ -370,7 +422,7 @@ def main(argv=None):
         _out(__version__)
         return 0
     box = Inbox()
-    handler = globals()["cmd_" + args.cmd]
+    handler = globals()["cmd_" + args.cmd.replace("-", "_")]
     try:
         if args.cmd == "add":
             return handler(args, box)  # 登録はロックを取らない（Run が動いていても妨げない）

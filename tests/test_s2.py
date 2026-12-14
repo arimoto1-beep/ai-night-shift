@@ -236,6 +236,23 @@ class Audit(Base):
         self.assertTrue(self.bl.get_item("T001")["audit_failed"])
 
 
+class Wording(Base):
+    def test_prompt_asks_for_user_language_and_has_no_example_decomposition(self):
+        from ai_night_shift.prompts import RULES
+        self.assertIn("ふだんの言葉", RULES)
+        self.assertIn("制約", RULES)
+        self.assertNotIn("寝る前", RULES)
+
+    def test_audit_blocked_by_limit_keeps_result_with_flag_and_saves_response_log(self):
+        e = self.add("作りたい。参考: 他社のアプリ")
+        fr = fragments(e, self.box.get(e)[1].decode())
+        it = {**self.simple(e), "criteria": [{"text": "作る", "fragments": [fr[0]["id"]]}]}
+        o = self.org([J({"items": [it], "dispositions": [{"fragment": fr[1]["id"], "as": "reference"}]})], max_calls_per_run=1)
+        self.assertEqual(len(o.run()), 1)
+        self.assertTrue(self.bl.get_item("T001")["audit_failed"])
+        self.assertEqual(len(list((self.data / "ailog").iterdir())), 1)
+
+
 class Guard(Base):
     def test_secret_entry_held_until_released(self):
         e = self.add("password = abcdefgh12345678 で入る")
@@ -370,7 +387,7 @@ class Cli(Base):
         self.add("x")
         rc, out, err = self.run_cli("plan")
         self.assertEqual(rc, 2)
-        self.assertIn("未承認", err)
+        self.assertIn("--profile", err)
         self.assertFalse((self.data / "ledger").exists())
 
     def test_plan_fake_backlog_item_move_cancel(self):

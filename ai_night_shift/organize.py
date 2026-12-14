@@ -4,8 +4,11 @@ import unicodedata
 import uuid
 
 from .ai import Request
+from . import fsutil
 from .backlog import KINDS, USER_CATEGORIES
 from .fsutil import append_event, crash_point, iso, utc_now
+import time
+
 from .ledger import BudgetStop
 from .prompts import audit_prompt, extract_json, organize_prompt
 from .secrets import scan
@@ -160,6 +163,7 @@ class Organizer:
         self.box, self.bl, self.ledger, self.policy = box, backlog, ledger, policy
         self.adapter, self.profile = adapter, profile
         self.run_id = run_id or uuid.uuid4().hex[:8]
+        self.t0 = time.time()
         self.report = []
         self.released_texts = set()
 
@@ -186,14 +190,22 @@ class Organizer:
             check = check.replace(rt, "")
         if scan(check):  # 送る直前の最終確認（Entry の印づけの見落とし対策）
             raise BudgetStop("送信内容に機密の疑いがあるため、送信しませんでした")
-        self.ledger.gate(self.policy, self.run_id, len(prompt))
+        if time.time() - self.t0 > self.policy.get("max_run_seconds", 900):
+            raise BudgetStop("今回の実行の全体の時間の上限に達しました")
+        self.ledger.gate(self.policy, self.run_id, len(prompt), self.profile)
         cid = self.ledger.intent(self.profile, purpose, len(prompt), self.run_id)
         try:
             res = self.adapter.invoke(Request(self.profile, purpose, prompt, context))
         except Exception as e:  # noqa
             self.ledger.result(cid, "error", {}, None, note=type(e).__name__)
             raise
-        self.ledger.result(cid, res.status, res.usage, res.model, res.stop_reason)
+        try:   # 応答の全文を、人間が確認できるよう保存する（派生データ。Ledger には本文を入れない）
+            fsutil.write_bytes_atomic(self.box.data / "ailog" / f"{cid}.txt", (res.text or "").encode("utf-8"))
+        except OSError:
+            pass
+        self.ledger.result(cid, res.status, res.usage, res.model, res.stop_reason, note=(res.text[:300] if res.status == "safety" else res.note))
+        if res.status == "safety":
+            raise BudgetStop("安全停止: " + res.text)
         return res
 
     # ---- 整理の実行 ----
@@ -280,7 +292,13 @@ class Organizer:
         nonreq = [{"id": f, **frs[f], "as": d["as"]} for f, d in disp.items() if d["as"] != "requirement"]
         audit_failed = False
         if nonreq:
-            audit_failed = not self._audit(nonreq, refs, frs, disp, cited, obj)
+            try:
+                audit_failed = not self._audit(nonreq, refs, frs, disp, cited, obj)
+            except BudgetStop as b:
+                if b.reason.startswith("安全停止"):
+                    raise
+                audit_failed = True       # 上限で確認ができない場合は、整理の結果を捨てず、印を付けて保存する
+                self.report.append(f"要求でない断片の確認は、上限のため行いませんでした（{b.reason}）")
         id_of, created, merges = {}, [], []
         user_q_budget = self.policy["max_user_questions_per_run"]
         for ref, it in refs.items():

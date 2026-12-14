@@ -23,11 +23,13 @@ DEFAULT_POLICY = {
     "max_input_chars": 20000,             # 1回の呼び出しに送る文字数の上限
     "max_new_items_per_entry": 5,
     "max_user_questions_per_run": 5,
+    "max_calls_total_by_profile": {},     # 例：{"haiku": 4}（全期間の合計。試験運用の上限）
+    "max_run_seconds": 900,               # 1回の実行の全体の時間
 }
 
 
 def load_policy(pkg):
-    p = Path(pkg) / "config" / "policy.json"
+    p = Path(os.environ["ANS_POLICY"]) if os.environ.get("ANS_POLICY") else Path(pkg) / "config" / "policy.json"
     pol = dict(DEFAULT_POLICY)
     if p.exists():
         pol.update(json.loads(p.read_text(encoding="utf-8")))
@@ -81,7 +83,13 @@ class Ledger:
             n += 1
         return n
 
-    def gate(self, policy, run_id, input_chars):
+    def count_profile(self, profile):
+        return sum(1 for r in self.records() if r.get("type") == "intent" and r.get("profile") == profile)
+
+    def gate(self, policy, run_id, input_chars, profile=None):
+        cap = policy.get("max_calls_total_by_profile", {}).get(profile)
+        if cap is not None and self.count_profile(profile) >= cap:
+            raise BudgetStop(f"{profile} の合計呼び出し回数の上限（{cap} 回）に達しました")
         if input_chars > policy["max_input_chars"]:
             raise BudgetStop(f"1回の入力が上限を超えます（{input_chars} > {policy['max_input_chars']} 文字）")
         if self.count_calls(run=run_id) >= policy["max_calls_per_run"]:

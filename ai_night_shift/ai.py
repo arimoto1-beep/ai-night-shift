@@ -18,6 +18,7 @@ class Result:
     usage: dict = field(default_factory=lambda: {"input_tokens": "unknown", "output_tokens": "unknown"})
     model: str = "unknown"
     stop_reason: str = "unknown"
+    note: str = ""
 
 
 class FakeAdapter:

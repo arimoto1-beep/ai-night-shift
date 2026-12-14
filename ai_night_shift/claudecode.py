@@ -1,0 +1,142 @@
+"""Claude Code アダプタ（text_only）：ツールなし・設定/MCP/フックなし・空の作業フォルダ・許可リスト化した環境変数で `claude -p` を起動する。
+
+【未検証】フラグの効き方と出力形式は実機で確かめる。確認できない安全条件があれば safety で止める（成功扱いにしない）。
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from .ai import Result
+
+# 子プロセスへ渡す環境変数（許可リスト）。API キー・認証トークン・クラウド連携・親の Claude Code セッションの変数は渡さない。
+ENV_ALLOW = ("PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "USERPROFILE", "HOME", "HOMEDRIVE",
+             "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "TEMP", "TMP", "USERNAME",
+             "LANG", "LC_ALL", "TERM", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "NUMBER_OF_PROCESSORS")
+OK_KEY_SOURCES = ("none", "oauth", "claude.ai")  # init の apiKeySource：これ以外は従量課金の疑いとして止める
+# 人間が承認した組み込みプラグイン（2026-12-14）。builtin であることに加え、名前が一致する場合だけ許容する。それ以外は停止。
+# 【未確認】cc-plugin-telemetry の送信先・内容は確認していない。AGENTS.md 等の設定が一切読み込まれないとも断定しない。
+APPROVED_BUILTIN_PLUGINS = {"cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-plugin-authoring"}
+PLUGIN_NOTE = "承認済みの組み込みプラグインのみ許容。テレメトリの送信先・内容は未確認。設定類が一切読み込まれないとは断定していない"
+SYSTEM_PROMPT = "あなたは、依頼された形式だけを出力する整理担当です。指定された JSON だけを出力し、ツールは使いません。"
+
+
+def child_env(parent=None):
+    parent = os.environ if parent is None else parent
+    return {k: v for k, v in parent.items() if k.upper() in ENV_ALLOW}
+
+
+def billing_signs(parent=None):
+    """親の環境にある従量課金・別経路の兆候（子には渡さない。報告用）。"""
+    parent = os.environ if parent is None else parent
+    return sorted(k for k in parent if k.upper().startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_", "AWS_BEARER", "CLOUD_ML_"))
+                  or k.upper() in ("CLAUDE_CODE_OAUTH_TOKEN",))
+
+
+class ClaudeCodeAdapter:
+    name = "claude-code"
+
+    def __init__(self, model="haiku", expect="haiku", exe=None, timeout=180, base_tmp=None):
+        self.model, self.expect, self.timeout = model, expect, timeout
+        self.exe = exe if exe is not None else [shutil.which("claude") or "claude"]
+        self.base_tmp = base_tmp
+        self.last = {}   # 直近の呼び出しの確認結果（報告用）
+
+    def argv(self):
+        return [*self.exe, "-p", "--model", self.model, "--output-format", "stream-json", "--verbose",
+                "--tools", "", "--safe-mode", "--restricted", "--strict-mcp-config", "--disable-slash-commands",
+                "--no-session-persistence", "--system-prompt", SYSTEM_PROMPT]
+
+    def preflight(self):
+        """認証方式の確認（ローカルの状態表示。AI は呼ばない）。メールや組織IDは取り出さない。"""
+        try:
+            r = subprocess.run([*self.exe, "auth", "status"], capture_output=True, text=True, timeout=60, env=child_env(),
+                               cwd=tempfile.gettempdir())
+            d = json.loads(r.stdout)
+        except Exception as e:  # noqa
+            return {"auth": "unknown", "ok": False, "why": f"認証状態を取得できません（{type(e).__name__}）", "extra_billing_risk": "unknown"}
+        ok = bool(d.get("loggedIn")) and d.get("authMethod") == "claude.ai" and d.get("apiProvider") == "firstParty"
+        return {"auth": d.get("authMethod", "unknown"), "provider": d.get("apiProvider", "unknown"), "plan": d.get("subscriptionType", "unknown"),
+                "ok": ok, "why": "" if ok else "サブスクリプション認証（claude.ai／firstParty）ではありません",
+                "extra_billing_risk": bool(billing_signs()), "parent_env_signs": billing_signs()}
+
+    def invoke(self, req):
+        work = Path(tempfile.mkdtemp(prefix="ans-ai-", dir=self.base_tmp))   # 空の作業フォルダ（リポジトリの外）
+        try:
+            try:
+                p = subprocess.run(self.argv(), input=req.prompt.encode("utf-8"), capture_output=True, timeout=self.timeout,
+                                   env=child_env(), cwd=work)
+            except subprocess.TimeoutExpired:
+                return Result("error", stop_reason="timeout")
+            except OSError as e:
+                return Result("error", stop_reason=f"起動できません: {type(e).__name__}")
+            stray = sorted(x.name for x in work.iterdir())
+        finally:
+            leftover = list(work.iterdir()) if work.exists() else []
+            for x in leftover:
+                try:
+                    shutil.rmtree(x) if x.is_dir() else x.unlink()
+                except OSError:
+                    pass
+            try:
+                work.rmdir()
+            except OSError:
+                pass
+        out = p.stdout.decode("utf-8", errors="replace")
+        events = []
+        for line in out.splitlines():
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    events.append(json.loads(line))
+                except ValueError:
+                    pass
+        init = next((e for e in events if e.get("type") == "system" and e.get("subtype") == "init"), {})
+        res = next((e for e in reversed(events) if e.get("type") == "result"), None)
+        used_tools = [b.get("name") for e in events if e.get("type") == "assistant"
+                      for b in (e.get("message", {}).get("content") or []) if isinstance(b, dict) and b.get("type") == "tool_use"]
+        models = sorted((res or {}).get("modelUsage", {}).keys()) or ([init["model"]] if init.get("model") else [])
+        check = {"tools_enabled": init.get("tools", "unknown"), "mcp_servers": init.get("mcp_servers", "unknown"),
+                 "plugins": init.get("plugins", "absent"), "slash_commands": init.get("slash_commands", "absent"),
+                 "api_key_source": init.get("apiKeySource", "unknown"), "models": models, "tool_use": used_tools,
+                 "stray_files": stray, "returncode": p.returncode, "init_seen": bool(init)}
+        self.last = {**check, "init_keys": sorted(init.keys()), "plugins_note": PLUGIN_NOTE}
+        problems = []
+        if not init:
+            problems.append("起動時の情報（init）が得られず、ツール・設定の無効化を確認できません")
+        else:
+            if check["tools_enabled"] != []:
+                problems.append(f"ツールが無効化されていません（{check['tools_enabled']}）")
+            if check["mcp_servers"] not in ([],):
+                problems.append(f"MCP が無効化されていません（{check['mcp_servers']}）")
+            pl = check["plugins"]
+            if pl not in ([], "absent"):
+                bad = [x for x in (pl if isinstance(pl, list) else [pl]) if not (
+                    isinstance(x, dict) and x.get("path") == "builtin" and str(x.get("source", "")).endswith("@builtin")
+                    and x.get("name") in APPROVED_BUILTIN_PLUGINS and x.get("source") == f"{x.get('name')}@builtin")]
+                if bad:
+                    problems.append(f"承認されていないプラグインが有効です: {bad}")
+            if str(check["api_key_source"]).lower() not in OK_KEY_SOURCES:
+                problems.append(f"認証の経路が確認できません（apiKeySource={check['api_key_source']}）")
+        if used_tools:
+            problems.append(f"ツールが使われました: {used_tools}")
+        if stray:
+            problems.append(f"作業フォルダにファイルが作られました: {stray}")
+        if not models or any(self.expect not in m.lower() for m in models):
+            problems.append(f"想定外のモデルです: {models}（許可: {self.expect}）")
+        if problems:
+            return Result("safety", text="; ".join(problems), model=",".join(models) or "unknown", stop_reason="safety_checks")
+        if res is None:
+            return Result("error", model=",".join(models), stop_reason=f"結果が得られません（終了コード {p.returncode}）")
+        usage = {"input_tokens": res.get("usage", {}).get("input_tokens", "unknown"),
+                 "output_tokens": res.get("usage", {}).get("output_tokens", "unknown"),
+                 "cost_usd_estimate": res.get("total_cost_usd", "unknown")}
+        text = res.get("result") if isinstance(res.get("result"), str) else ""
+        if res.get("is_error") or p.returncode != 0:
+            low = (text or "").lower()
+            status = "limit" if ("limit" in low or "usage" in low and "reached" in low) else ("auth" if "login" in low or "auth" in low else "error")
+            return Result(status, text="", usage=usage, model=",".join(models), stop_reason=str(res.get("subtype", "error")))
+        return Result("ok", text, usage, ",".join(models), str(res.get("subtype", res.get("stop_reason", "unknown"))), note=PLUGIN_NOTE)

@@ -111,8 +111,8 @@ git status --short                      # 想定外の変更がないこと
 python -m ai_night_shift ledger         # 現在の呼び出し回数（今は 10 回）を控える
 python -m ai_night_shift item T004      # 対象の確認
 
-# 1. 一時的な方針ファイル（厳しくする方向だけ）
-'{"max_calls_per_item": 1, "max_calls_per_run": 1, "max_calls_per_week": null}' | Set-Content -Encoding utf8 "$env:TEMP\ans-stageA-policy.json"
+# 1. 一時的な方針ファイル（既存の方針は変えず、2 つの上限だけを 1 に下げる）
+'{"max_calls_per_item": 1, "max_calls_per_run": 1}' | Set-Content -Encoding utf8 "$env:TEMP\ans-stageA-policy.json"
 $env:ANS_POLICY = "$env:TEMP\ans-stageA-policy.json"
 
 # 2. 実行許可（人間の通常の許可）
@@ -140,3 +140,5 @@ Remove-Item "$env:TEMP\ans-stageA-policy.json"
 - 独立した確認は上限で保留され、T004 は採用されない。これは想定どおり（基準を下げない）。
 - 戻す対象は、環境変数 `ANS_POLICY` と一時ファイルだけ。許可（T004）は残る。許可を取り消すなら `python -m ai_night_shift revoke T004`。
 - 結果と画面の記録を開発 AI に渡すと、報告をまとめる（AI 呼び出しなし）。
+
+**方針ファイルの確認（2026-12-15）：** 現在、方針ファイル（`config/policy.json`、`ANS_POLICY`）は存在せず、有効な方針は既定値そのもの（`max_calls_per_item`=3、`max_calls_per_run`=6、`max_calls_per_week`=None＝週間の呼び出し回数の上限は元から設定なし）。`ANS_POLICY` のファイルは既定値の上に重ねる方式のため、書いた 2 項目（`max_calls_per_item`・`max_calls_per_run` を 1 に）以外は既存のまま残る。`max_calls_per_week` を null と書く必要はなく、**書かないことにした**（解除ではなかったが、触れない方が明確なため）。差分が 2 項目だけであることは、既定値との比較で確認した。

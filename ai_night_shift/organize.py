@@ -37,7 +37,7 @@ class Invalid(Exception):
     pass
 
 
-def validate(obj, frs_by_id, existing, policy, entry_ids):
+def validate(obj, frs_by_id, existing, policy, entry_ids, protect=()):
     """応答を検証して正規化する。問題があれば Invalid（理由の一覧）。"""
     errs = []
     items = obj.get("items")
@@ -60,6 +60,8 @@ def validate(obj, frs_by_id, existing, policy, entry_ids):
             errs.append(f"{where}: action が不正です")
         if act == "merge_into" and it.get("target") not in existing:
             errs.append(f"{where}: merge_into の対象が既存にありません: {it.get('target')}")
+        elif act == "merge_into" and it.get("target") in protect:
+            errs.append(f"{where}: {it.get('target')} は変更しないと決められているので、merge_into にしません（関連は relates_to に書く）")
         if act == "create":
             for key in ("title", "purpose"):
                 if not str(it.get(key, "")).strip():
@@ -168,6 +170,7 @@ class Organizer:
         self.t0 = time.time()
         self.report = []
         self.released_texts = set()
+        self.protect = set()       # 利用者が「変えない」と決めた既存の仕事（統合先にしない）
 
     # ---- ガード（送信前） ----
     def candidates(self):
@@ -263,7 +266,7 @@ class Organizer:
         out = []
         for ch in chunks:
             entries = {e: fragments(e, texts[e]) for e in ch}
-            out.append((ch, to_prompt(organize_prompt(entries, summary, self.policy["max_new_items_per_entry"]), make_alias(entries))))
+            out.append((ch, to_prompt(organize_prompt(entries, summary, self.policy["max_new_items_per_entry"], protect=sorted(self.protect)), make_alias(entries))))
         return out, held
 
     def _organize_chunk(self, eids, texts):
@@ -274,14 +277,14 @@ class Organizer:
         feedback, obj = "", None
         for attempt in (1, 2):
             alias = make_alias(entries)
-            prompt = to_prompt(organize_prompt(entries, summary, self.policy["max_new_items_per_entry"], to_prompt(feedback, alias)), alias)
+            prompt = to_prompt(organize_prompt(entries, summary, self.policy["max_new_items_per_entry"], to_prompt(feedback, alias), protect=sorted(self.protect)), alias)
             res = self.call("organize", prompt, {"entries": entries, "backlog": summary})
             if res.status != "ok":
                 self.report.append(f"AI の応答が得られませんでした（{res.status}）。{', '.join(eids)} は次回に回します")
                 return []
             try:
                 obj = from_alias(extract_json(res.text), alias)
-                refs, disp, cited = validate(obj, frs, existing, self.policy, eids)
+                refs, disp, cited = validate(obj, frs, existing, self.policy, eids, self.protect)
                 break
             except (ValueError, Invalid) as e:
                 errs = e.args[0] if isinstance(e, Invalid) else [str(e)]

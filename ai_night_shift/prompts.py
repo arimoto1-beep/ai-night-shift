@@ -26,7 +26,7 @@ AUDIT = """次の断片は、整理で「要求ではない」（文脈・参考
 """
 
 
-def organize_prompt(entries, backlog, max_items, feedback=""):
+def organize_prompt(entries, backlog, max_items, feedback="", protect=()):
     lines = [RULES.format(max_items=max_items), "\n## 原文の断片"]
     for eid, frs in entries.items():
         lines.append(f"[原文 {eid}]")
@@ -37,6 +37,8 @@ def organize_prompt(entries, backlog, max_items, feedback=""):
         lines += [f"    （利用者の修正・尊重すること: {u[:60]}）" for u in b.get("corrections", [])]
     if not backlog:
         lines.append("（なし）")
+    if protect:
+        lines.append("\n利用者が「変えない」と決めた既存の仕事（merge_into の対象にしない。関連があれば relates_to に書く）: " + ", ".join(protect))
     if feedback:
         lines.append("\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback)
     return "\n".join(lines)

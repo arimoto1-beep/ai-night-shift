@@ -32,7 +32,7 @@ def done(item_ids=("C1",), glob=(), **extra):
 
 def verdict(ids=("C1",), glob=(), ok=True, reason="成果物から読み取れる"):
     return J({"results": [{"id": c, "pass": ok, "reason": reason} for c in ids],
-              "global": [{"item": g[0], "criterion": g[1], "pass": ok, "reason": reason} for g in glob]})
+              "global": [{"item": g[0], "criterion": g[1], "verdict": ("met" if ok is True else ("not_met" if ok is False else ok)), "reason": reason} for g in glob]})
 
 
 class Base(unittest.TestCase):
@@ -659,6 +659,126 @@ class Quality(Base):
         r2 = self.runner([])
         r2.run_all(["T004"])
         self.assertEqual((self.adapter.calls, self.item("T004")["state"]), ([], "accepted"))
+
+
+class Reference(Base):
+    def test_reference_reaches_run_and_independent_check_but_is_not_a_permit_input(self):
+        t = self.item("T004")
+        t.pop("assurance")
+        self.bl.save_item(t)
+        self.allow("T004")
+        h = content_hash(self.item("T004"))
+        r = Runner(self.box, self.bl, Ledger(self.data), self.policy,
+                   FakeAdapter([done(("C1",), glob=[("T001", "C1")]), verdict(("C1",), glob=[("T001", "C1")])]), profile="fake",
+                   reference="画面（GUI）はまだありません")
+        r.run_all(["T004"])
+        calls = r.adapter.calls
+        self.assertIn("画面（GUI）はまだありません", calls[0].prompt)
+        self.assertIn("画面（GUI）はまだありません", calls[1].prompt)
+        self.assertEqual(content_hash(self.item("T004")), h)
+        self.assertEqual(self.item("T004")["state"], "accepted")
+        ref = RunStore(self.data).last_for("T004")["reference"]
+        self.assertEqual((ref["text"], ref["chars"], len(ref["sha256"])), ("画面（GUI）はまだありません", 15, 16))
+
+    def test_changed_reference_restarts_an_interrupted_run(self):
+        self.allow("T004")
+        fsutil.FAULT = "run:after_exec"
+        with self.assertRaises(fsutil.SimulatedCrash):
+            Runner(self.box, self.bl, Ledger(self.data), self.policy, FakeAdapter([done(("C1",), glob=[("T001", "C1")])]), profile="fake", reference="A").run_all(["T004"])
+        fsutil.FAULT = None
+        r = Runner(self.box, self.bl, Ledger(self.data), self.policy, FakeAdapter([done(("C1",), glob=[("T001", "C1")])]), profile="fake", reference="B")
+        r.run_all(["T004"])
+        self.assertEqual(len(r.adapter.calls), 1)
+
+
+class Protect(Base):
+    def test_merge_into_protected_item_is_rejected_and_retried(self):
+        from ai_night_shift.organize import Organizer
+        eid = self.box.add("ITに詳しくない人向けの説明がほしい。".encode("utf-8"), source="t", tags=[])["id"]
+        def resp(target):
+            return J({"items": [{"ref": "n1", "action": "merge_into", "target": target, "title": "x", "purpose": "y", "kind": "develop",
+                                 "criteria": [{"text": "説明がある", "fragments": [f"{eid}#1"]}], "depends_on": [], "relates_to": [], "questions": []}],
+                      "dispositions": []})
+        ok = J({"items": [{"ref": "n1", "action": "create", "title": "説明文", "purpose": "説明する", "kind": "develop", "needs": "text_only",
+                           "criteria": [{"text": "説明がある", "fragments": [f"{eid}#1"]}], "depends_on": [], "relates_to": ["T001"], "questions": []}],
+                "dispositions": []})
+        ad = FakeAdapter([resp("T001"), ok])
+        org = Organizer(self.box, self.bl, Ledger(self.data), self.policy, ad, profile="fake")
+        org.protect = {"T001", "T002", "T003", "T004"}
+        before = {i: self.raw(i) for i in ("T001", "T002", "T003", "T004")}
+        org.run()
+        self.assertEqual(len(ad.calls), 2)
+        self.assertIn("変えない", ad.calls[0].prompt)
+        self.assertEqual({i: self.raw(i) for i in before}, before)
+        self.assertEqual(self.item("T005")["needs"], "text_only")
+
+
+class GlobalApplicability(Base):
+    """全体の条件：渡すが、各仕事が単独で達成する必要はない。met／not_met／not_applicable を区別する。"""
+
+    def na(self, reason="この条件は製品そのものの性質で、説明文では確かめられない"):
+        return done(("C1",), glob=[], global_=None) if False else J({
+            "status": "done", "summary": "要約", "deliverable": "本文", "criteria": [{"id": "C1", "met": True, "evidence": "確かめた"}],
+            "global": [{"item": "T001", "criterion": "C1", "result": "not_applicable", "evidence": reason}]})
+
+    def test_not_applicable_with_reason_passes_structure_and_is_recorded_as_not_achieved(self):
+        self.allow("T004")
+        r = self.runner([self.na()])
+        log = r.run_all(["T004"])
+        rec = RunStore(self.data).last_for("T004")
+        self.assertEqual((rec["outcome"], rec["verification"]["global_na"], rec["verification"]["global_applied"]), ("accepted", [["T001", "C1"]], []))
+        self.assertTrue(any("製品全体として達成したことにはなりません" in l for l in log))
+
+    def test_not_met_and_reasonless_not_applicable_fail(self):
+        for resp in [J({"status": "done", "summary": "s", "deliverable": "d", "criteria": [{"id": "C1", "met": True, "evidence": "e"}],
+                        "global": [{"item": "T001", "criterion": "C1", "result": "not_met", "evidence": "満たしていない"}]}), self.na(reason="")]:
+            self.setUp()
+            self.allow("T004")
+            self.runner([resp]).run_all(["T004"])
+            rec = RunStore(self.data).last_for("T004")
+            self.assertEqual((rec["outcome"], rec["verification"]["global_unmet"]), ("incomplete", [["T001", "C1"]]))
+
+    def test_legacy_boolean_form_still_read(self):
+        self.allow("T004")
+        self.runner([done(("C1",), glob=[("T001", "C1")])]).run_all(["T004"])
+        self.assertEqual(self.item("T004")["state"], "accepted")
+
+    def r1(self, executor, verifier):
+        t = self.item("T004")
+        t.pop("assurance")
+        self.bl.save_item(t)
+        self.allow("T004")
+        r = self.runner([executor, verifier])
+        r.run_all(["T004"])
+        return RunStore(self.data).last_for("T004"), r
+
+    def test_r1_independent_confirms_not_applicable_without_seeing_the_claim(self):
+        rec, r = self.r1(self.na(), verdict(("C1",), glob=[("T001", "not_applicable")]) if False else J({
+            "results": [{"id": "C1", "pass": True, "reason": "満たす"}],
+            "global": [{"item": "T001", "criterion": "C1", "verdict": "not_applicable", "reason": "製品の性質で、成果物では確かめられない"}]}))
+        self.assertEqual((rec["outcome"], rec["independent"]["global_review"][0]["executor"], rec["independent"]["global_review"][0]["verifier"]),
+                         ("accepted", "not_applicable", "not_applicable"))
+        v = r.adapter.calls[1].prompt
+        self.assertNotIn("製品そのものの性質で、説明文では確かめられない", v)     # 実行担当の理由は渡さない
+        self.assertIn("not_applicable", v)
+
+    def test_r1_independent_says_applicable_and_not_met_fails(self):
+        rec, _ = self.r1(self.na(), J({"results": [{"id": "C1", "pass": True, "reason": "満たす"}],
+                                       "global": [{"item": "T001", "criterion": "C1", "verdict": "not_met", "reason": "平易でない"}]}))
+        self.assertEqual((rec["outcome"], rec["confidence"], rec["category"]), ("incomplete", "AI の判定", "verification_failed"))
+        self.assertEqual(rec["independent"]["global_review"][0]["verifier"], "not_met")
+
+    def test_r1_missing_or_reasonless_global_verdict_fails(self):
+        rec, _ = self.r1(self.na(), J({"results": [{"id": "C1", "pass": True, "reason": "満たす"}], "global": []}))
+        self.assertEqual(rec["outcome"], "incomplete")
+
+    def test_prompts_carry_global_conditions_with_three_way_choice(self):
+        self.allow("T004")
+        r = self.runner([self.na()])
+        r.run_all(["T004"])
+        p = r.adapter.calls[0].prompt
+        for w in ("met＝", "not_met＝", "not_applicable＝", "達成したことを意味しない", "操作の説明なしで登録できる"):
+            self.assertIn(w, p)
 
 
 class Misc(Base):

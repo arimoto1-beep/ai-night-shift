@@ -30,6 +30,15 @@ AI_KIND_TO_CATEGORY = {"too_large": "granularity", "missing_info": "info_missing
                        "missing_capability": "capability", "missing_feature": "missing_feature"}
 
 
+def global_result(x):
+    """全体条件ごとの実行担当の判断：met／not_met／not_applicable。古い形式（met の真偽）も読む。"""
+    if not isinstance(x, dict):
+        return None
+    if x.get("result") in ("met", "not_met", "not_applicable"):
+        return x["result"]
+    return {True: "met", False: "not_met"}.get(x.get("met"))
+
+
 class PermitLost(Exception):
     pass
 
@@ -47,14 +56,15 @@ RUN_RULES = """あなたは「AI夜勤」の実行担当です。下の「仕事
 守ること：
 1. 成果物の本文（deliverable）に、利用者に渡す文章そのものを書く。利用者の役に立つ、具体的で読める内容にする。
 1a. 完了の条件（C1…）を1つずつ満たしたか確かめ、満たした根拠（何をどう確かめたか）を短く書く。満たせない条件は met を false にする。根拠のない true は付けない。これは自己申告で、別の担当が成果物だけを見て確かめ直す。
-2. 「製品全体に適用する条件」は、この仕事にも必ず当てはまる。それぞれ満たしたか、根拠とともに書く。
+2. 「製品全体に適用する条件」は、この仕事にも渡される。ただし、この仕事が単独でその条件を達成する必要はない。条件ごとに、result を次のどれかにし、根拠を書く：met＝この仕事に適用され、満たした／not_met＝この仕事に適用されるのに、満たしていない／not_applicable＝この仕事では直接の確認対象にならない（理由を書く。例：条件は製品そのものの性質で、この仕事の成果物では確かめられない）。not_applicable は、製品全体としてその条件を達成したことを意味しない。対象外とした条件を、新しい仕事（discoveries）として追加しない（全体の条件は、その条件を持つ仕事自身で扱われる）。
 3. 「利用者の修正」は利用者の意思なので、尊重する。矛盾する結果にしない。
 4. この仕事の範囲を超えることはしない。別の仕事が必要だと分かったら、その仕事を discoveries に書く（実行はしない）。この仕事を続けるために、その仕事が先に必要なら blocks_current を true にする。
 5. 完了できない時は、無理に埋めず status を incomplete にして、incomplete.kind と理由を書く。kind は：too_large（この仕事が1回で扱うには大きい）／missing_info（情報が足りない）／cannot_do（自分にはできない）／missing_capability（文章だけでは足りず、外の情報やファイルなどの能力が要る）／missing_feature（不足している機能がある）／other。原因が分からなければ other。
 6. 書く文は、IT の知識がない人が読んで分かる言葉にする。
+7. 「参考情報」がある場合は、確認済みの事実として使ってよい。書かれていないことを、事実として書かない（できる・できないを推測で書かない）。
 出力は JSON だけ：
 {"status":"done|incomplete","summary":"結果の短い要約","deliverable":"成果物の本文","criteria":[{"id":"C1","met":true,"evidence":"根拠"}],
- "global":[{"item":"T001","criterion":"C1","met":true,"evidence":"根拠"}],
+ "global":[{"item":"T001","criterion":"C1","result":"met|not_met|not_applicable","evidence":"根拠（対象外なら理由）"}],
  "incomplete":{"kind":"too_large|missing_info|cannot_do|missing_capability|missing_feature|other","reason":"理由"},
  "discoveries":[{"title":"短い題名","purpose":"目的","kind":"develop|investigate|verify|other","needs":"text_only|external_info|file_survey|workspace_files|code_exec","criteria":["完了の条件"],"reason":"なぜ必要か（根拠）","blocks_current":false}]}
 """
@@ -83,6 +93,8 @@ def run_prompt(ctx, feedback=""):
     if ctx["deps"]:
         L.append("\n## 先に終わった仕事の結果")
         L += [f"{d['id']}: {d['title']} — {d['summary']}" for d in ctx["deps"]]
+    if ctx.get("reference"):
+        L.append("\n## 参考情報（確認済みの事実）\n" + ctx["reference"])
     if feedback:
         L.append("\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback)
     return "\n".join(L)
@@ -104,7 +116,8 @@ def classify_prompt(items):
 
 VERIFY_RULES = """あなたは、成果物が完了の条件を満たしているかを、独立して確かめる担当です。作り手の説明や根拠は渡されていません。下の成果物の本文だけを見て、条件ごとに判定してください。
 厳しく見てください：条件を満たしていると成果物から読み取れない場合、具体性がなく役に立たない場合、確かめられない場合は pass を false にし、理由を書く。
-出力は JSON だけ：{"results":[{"id":"C1","pass":true,"reason":"理由"}],"global":[{"item":"T001","criterion":"C1","pass":true,"reason":"理由"}]}
+製品全体に適用する条件は、条件ごとに verdict を次のどれかにする：met＝この成果物に適用され、満たしている／not_met＝この成果物に適用されるのに、満たしていない／not_applicable＝この成果物では直接の確認対象にならない（理由を書く。製品全体としてその条件を達成したことを意味しない）。成果物が単独で達成できない製品そのものの性質は、not_applicable でよい。適用されるのに満たしていないものを、対象外にしてはいけない。
+出力は JSON だけ：{"results":[{"id":"C1","pass":true,"reason":"理由"}],"global":[{"item":"T001","criterion":"C1","verdict":"met|not_met|not_applicable","reason":"理由"}]}
 """
 
 
@@ -112,9 +125,11 @@ def verify_prompt(ctx, deliverable):
     it = ctx["item"]
     L = [VERIFY_RULES, "## 仕事", f"{it['title']} — {it['purpose']}", "完了の条件:"] + [f"  {c['id']}: {c['text']}" for c in it["criteria"]]
     if ctx["global"]:
-        L.append("\n## 製品全体に適用する条件（この成果物にも当てはまること）")
+        L.append("\n## 製品全体に適用する条件（この成果物に適用されるか、満たしているかを判定する）")
         for g in ctx["global"]:
             L += [f"  {g['id']}/{c['id']}: {c['text']}" for c in g["criteria"]]
+    if ctx.get("reference"):
+        L.append("\n## 参考情報（確認済みの事実。成果物がこれと食い違っていないかも見る）\n" + ctx["reference"])
     L += ["\n## 成果物の本文", deliverable]
     return "\n".join(L)
 
@@ -170,9 +185,11 @@ def validate_result(obj):
 class Runner(Organizer):
     """Organizer の呼び出しの保護（機密検査・上限・Ledger・保存・安全停止）をそのまま使う。"""
 
-    def __init__(self, box, backlog, ledger, policy, adapter, profile="fake", env=None, run_id=None):
+    def __init__(self, box, backlog, ledger, policy, adapter, profile="fake", env=None, run_id=None, reference="", reference_name=""):
         super().__init__(box, backlog, ledger, policy, adapter, profile, run_id)
         self.env = env
+        self.reference_name = reference_name
+        self.reference = reference.strip()      # 人間が渡す、確認済みの事実（参考情報）。利用者の原文ではない
         self.pm = Permits(box.data)
         self.store = RunStore(box.data)
         self.stop_file = Path(box.data) / "STOP"
@@ -267,7 +284,7 @@ class Runner(Organizer):
                 "global": [{"id": g["id"], "title": g["title"], "purpose": g["purpose"],
                             "criteria": [{"id": c["id"], "text": c["text"]} for c in active_criteria(g)],
                             "corrections": [c["text"] for c in g.get("corrections", [])]} for g in glob],
-                "deps": deps}
+                "deps": deps, "reference": self.reference}
 
     # ---- 検証（Python が機械的に。意味の正しさは保証しない：R2 は人間のレビュー） ----
     def verify(self, it, ctx, res):
@@ -275,15 +292,18 @@ class Runner(Organizer):
         unmet = [c["id"] for c in ctx["item"]["criteria"]
                  if not (cmap.get(c["id"]) and cmap[c["id"]].get("met") is True and str(cmap[c["id"]].get("evidence", "")).strip())]
         gmap = {(str(g.get("item")), str(g.get("criterion"))): g for g in res["global"]}
-        unmet_g, applied = [], []
+        unmet_g, applied, na = [], [], []
         for g in ctx["global"]:
             for c in g["criteria"]:
                 x = gmap.get((g["id"], c["id"]))
-                if x and x.get("met") is True and str(x.get("evidence", "")).strip():
+                r = global_result(x)
+                if r == "met" and str(x.get("evidence", "")).strip():
                     applied.append([g["id"], c["id"]])
+                elif r == "not_applicable" and str(x.get("evidence", "")).strip():
+                    na.append([g["id"], c["id"]])         # 対象外（理由つき）。製品全体として達成したことを意味しない
                 else:
                     unmet_g.append([g["id"], c["id"]])
-        return {"ok": not unmet and not unmet_g, "unmet": unmet, "global_unmet": unmet_g, "global_applied": applied}
+        return {"ok": not unmet and not unmet_g, "unmet": unmet, "global_unmet": unmet_g, "global_applied": applied, "global_na": na}
 
     # ---- 1仕事の直接実行 ----
     def run_item(self, iid):
@@ -298,6 +318,11 @@ class Runner(Organizer):
                    "outcome": None, "permit": (self.pm.current(iid) or [{}])[0].get("id"), "profile": self.profile}
             append_event(self.box.data, "run_started", id=rec["id"], item=iid)
         rec["interrupted"] = None
+        if self.reference:       # 実際に使った参考情報とその版（内容の指紋と全文）。実行担当と独立した確認は、同じ参考情報を使う
+            rec["reference"] = {"name": self.reference_name, "sha256": hashlib.sha256(self.reference.encode("utf-8")).hexdigest()[:16],
+                                "chars": len(self.reference), "text": self.reference}
+        else:
+            rec.pop("reference", None)
         self.store.save(rec)
         crash_point("run:after_start")
         it["state"] = "running"
@@ -383,8 +408,18 @@ class Runner(Organizer):
             except (ValueError, AttributeError):
                 rs, gs = {}, {}
             good = lambda x: bool(x) and x.get("pass") is True and str(x.get("reason", "")).strip()
+            vd = lambda x: x.get("verdict") if isinstance(x, dict) and str(x.get("reason", "")).strip() else None
+            claims = {(g["item"], g["criterion"]): global_result(g) for g in rec["result"].get("global", []) if isinstance(g, dict)}
+            review, g_unmet = [], []
+            for g in ctx["global"]:
+                for c in g["criteria"]:
+                    v = vd(gs.get((g["id"], c["id"])))
+                    review.append({"item": g["id"], "criterion": c["id"], "executor": claims.get((g["id"], c["id"])), "verifier": v,
+                                   "reason": str(gs.get((g["id"], c["id"]), {}).get("reason", ""))[:200]})
+                    if v not in ("met", "not_applicable"):     # 適用されるのに満たしていない／判定がない
+                        g_unmet.append([g["id"], c["id"]])
             ind = {"unmet": [c["id"] for c in ctx["item"]["criteria"] if not good(rs.get(c["id"]))],
-                   "global_unmet": [[g["id"], c["id"]] for g in ctx["global"] for c in g["criteria"] if not good(gs.get((g["id"], c["id"])))],
+                   "global_unmet": g_unmet, "global_review": review,
                    "reasons": {k: str(v.get("reason", ""))[:200] for k, v in rs.items()}}
             rec["independent"] = ind
             self.store.save(rec)
@@ -423,8 +458,10 @@ class Runner(Organizer):
         self.bl.save_item(it)
         basis = "independent_ai" if it.get("assurance", "R1") != "R0" else "ai_self_report"
         self._finish(rec, "in_review" if r2 else "accepted", discovered=new_ids, basis=basis)
+        na = (rec.get("verification") or {}).get("global_na") or []
+        note = ("。全体の条件のうち、この仕事では直接確認できないもの（" + ", ".join(f"{a}/{b}" for a, b in na) + "）は、製品全体として達成したことにはなりません") if na else ""
         how = "別の AI の確認でも条件を満たしていました" if basis == "independent_ai" else "AI の自己申告で条件がそろっています（別の確認はしていません）"
-        self.log.append(f"{it['id']}: " + ("実行しました。" + how + "。人間のレビュー待ちです" if r2 else "実行しました。" + how + "。人が内容を確かめたわけではなく、採用もまだです"))
+        self.log.append(f"{it['id']}: " + ("実行しました。" + how + "。人間のレビュー待ちです" if r2 else "実行しました。" + how + "。人が内容を確かめたわけではなく、採用もまだです" + note))
         return rec
 
     def _incomplete(self, it, rec, cat, conf, reason, new_ids):

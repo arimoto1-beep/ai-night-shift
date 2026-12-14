@@ -72,13 +72,13 @@ class RuleFake:
         if req.purpose == "verify":       # 試験用：すべて合格
             c = req.context["ctx"]
             return Result("ok", json.dumps({"results": [{"id": x["id"], "pass": True, "reason": "（試験用）"} for x in c["item"]["criteria"]],
-                                           "global": [{"item": g["id"], "criterion": x["id"], "pass": True, "reason": "（試験用）"}
+                                           "global": [{"item": g["id"], "criterion": x["id"], "verdict": "met", "reason": "（試験用）"}
                                                       for g in c["global"] for x in g["criteria"]]}, ensure_ascii=False), model="fake")
         if req.purpose == "run":          # 試験用：すべての条件を「満たした」として返す。意味の理解も実行もしない
             c = req.context["ctx"]
             return Result("ok", json.dumps({"status": "done", "summary": "（試験用の結果）", "deliverable": "（試験用の成果物）",
                                            "criteria": [{"id": x["id"], "met": True, "evidence": "（試験用）"} for x in c["item"]["criteria"]],
-                                           "global": [{"item": g["id"], "criterion": x["id"], "met": True, "evidence": "（試験用）"}
+                                           "global": [{"item": g["id"], "criterion": x["id"], "result": "met", "evidence": "（試験用）"}
                                                       for g in c["global"] for x in g["criteria"]]}, ensure_ascii=False), model="fake")
         if req.purpose == "audit":
             return Result("ok", json.dumps({"missed": []}), model="fake")

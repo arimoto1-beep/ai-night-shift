@@ -229,6 +229,7 @@ def cmd_plan(args, box):
     if args.show_prompt:
         policy = load_policy(package_dir())
         org = Organizer(box, _bl(box), Ledger(box.data), policy, None, profile="fake")
+        org.protect = {_bl(box).resolve_item(x) for x in (args.protect or [])}
         prompts, held = org.preview()
         for eids, pr in prompts:
             _out(f"=== 送信する内容（原文 {len(eids)} 件、{len(pr)} 文字）。AI は呼んでいません ===")
@@ -247,6 +248,7 @@ def cmd_plan(args, box):
         org = Organizer(box, _bl(box), Ledger(box.data), policy, adapter, profile=args.profile)
     else:
         org = Organizer(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
+    org.protect = {_bl(box).resolve_item(x) for x in (args.protect or [])}
     made = org.run()
     for r in org.report:
         _out(r)
@@ -321,6 +323,8 @@ def cmd_item(args, box):
     last = RunStore(box.data).last_for(it["id"])
     if last:
         _out(f"最後の実行 {last['id']}: " + _run_line(last))
+        for g in (last.get("verification") or {}).get("global_na", []):
+            _out(f"  全体の条件 {g[0]}/{g[1]}: この仕事では直接確認できません（製品全体として達成したことにはなりません）")
         if last.get("result") and last["result"].get("deliverable"):
             _out("  成果物: " + str(last["result"]["deliverable"])[:600])
     return 0
@@ -424,6 +428,16 @@ def cmd_allow(args, box):
     return 0 if rec else 1
 
 
+def _reference(args):
+    f = getattr(args, "reference", None)
+    return Path(f).read_text(encoding="utf-8") if f else ""
+
+
+def _refname(args):
+    f = getattr(args, "reference", None)
+    return Path(f).name if f else ""
+
+
 def _runner(args, box):
     from .ai import RuleFake
     from .inbox import package_dir
@@ -435,8 +449,8 @@ def _runner(args, box):
     if args.profile:
         ad = _real_adapter(args.profile)
         _preflight_or_stop(ad)
-        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile)
-    return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
+        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile, reference=_reference(args), reference_name=_refname(args))
+    return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", reference=_reference(args), reference_name=_refname(args))
 
 
 def _show_prompts(args, box, what):
@@ -445,7 +459,7 @@ def _show_prompts(args, box, what):
     from .ledger import Ledger, load_policy
     from .run import Runner, classify_prompt, run_prompt
     bl = _bl(box)
-    r = Runner(box, bl, Ledger(box.data), load_policy(package_dir()), RuleFake(), profile="fake")
+    r = Runner(box, bl, Ledger(box.data), load_policy(package_dir()), RuleFake(), profile="fake", reference=_reference(args))
     if what == "classify":
         todo = [i for i in bl.items() if i["state"] not in ("cancelled", "merged") and not i.get("needs")]
         if not todo:
@@ -623,6 +637,7 @@ def build():
     p.add_argument("--fake", action="store_true", help="試験用の簡易 Fake（実 AI は未接続）")
     p.add_argument("--profile", help="実 AI のプロファイル（例：haiku）")
     p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
+    p.add_argument("--protect", nargs="*", metavar="T番号", help="変えない既存の仕事（統合先にしない）")
     p = sub.add_parser("backlog", help="バックログの一覧（優先順）")
     p.add_argument("--all", action="store_true")
     p = sub.add_parser("item", help="仕事の詳細と原文の対応")
@@ -662,7 +677,9 @@ def build():
     p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")
+    p.add_argument("--reference", help="確認済みの事実を書いたファイル（参考情報として実行に渡す。利用者の原文ではない）")
     p = sub.add_parser("resume", help="途中で止まった実行を続ける")
+    p.add_argument("--reference")
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")
     sub.add_parser("stop", help="実行中の実行を、次の区切りで止める")

@@ -1,0 +1,4 @@
+#!/bin/sh
+# AI夜勤 ans コマンド（Linux/macOS）。実行権限が必要: chmod +x ans
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PYTHONPATH="$HERE/..${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m ai_night_shift "$@"

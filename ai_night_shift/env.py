@@ -18,3 +18,68 @@ class FakeEnv:
     def execute(self, item, ctx):
         self.calls.append(item["id"])
         return self.responses.pop(0)
+
+
+# ---- 作業領域・コード実行（E-1。接続口と Fake だけ。実環境は未構築・未承認） ----
+# 必要な能力（すべて verified が条件。1つでも欠ければ保留。自動切替なし）。
+# 実行環境の通信は既定で遮断（network_restriction）。AI サービスへの通信は AI アダプタの側で、生成コードの通信とは別。
+NEED_CAPS = {
+    "workspace_files": ["workspace_isolation"],
+    "code_exec": ["workspace_isolation", "code_execution_isolation", "credential_separation", "resource_limits",
+                  "evidence_export", "forced_stop", "network_restriction"],
+}
+
+
+class Workspace:
+    def __init__(self, path, baseline, skipped=()):
+        self.path, self.baseline, self.skipped = path, baseline, list(skipped)
+
+
+class FakeWorkspaceEnv:
+    """試験用。作業領域は本物のフォルダ（管理領域の外）で、複製・除外・差分は実際に動く。
+    run は何も実行せず、決められた結果を返す（隔離・通信の遮断は、この Fake では試験できない＝実機の確認の対象）。"""
+    name = "fake-workspace-env"
+
+    def __init__(self, base, caps=None, run_results=(), source=None):
+        self.base = str(base)
+        self._caps = dict(caps if caps is not None else {c: "verified" for cs in NEED_CAPS.values() for c in cs})
+        self.run_results = list(run_results)
+        self.source = source
+        self.calls, self.runs, self.stopped = [], [], []
+
+    def capabilities(self):
+        return dict(self._caps)
+
+    def required_caps(self, need):
+        return NEED_CAPS.get(need, [need])
+
+    def prepare_workspace(self, item, files=None):
+        """item の作業領域を新しく用意する。files（{パス: 内容}）があればそれを、なければ source の複製（除外つき）を置く。"""
+        import os
+        import shutil
+
+        from . import workspace as W
+        path = os.path.join(self.base, item["id"])
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        skipped = []
+        if files is not None:
+            W.apply_changes_new(path, files)
+        elif self.source:
+            skipped = W.copy_source(self.source, path)
+        else:
+            os.makedirs(path)
+        self.calls.append(item["id"])
+        return Workspace(path, W.manifest(path), skipped)
+
+    def run(self, ws, command, limits):
+        self.runs.append((command, dict(limits)))
+        r = self.run_results.pop(0) if self.run_results else {"exit": 0, "stdout": "", "seconds": 0.0, "timed_out": False}
+        return dict(r)
+
+    def stop(self, ws):
+        self.stopped.append(ws.path)
+
+    def teardown(self, ws):
+        import shutil
+        shutil.rmtree(ws.path, ignore_errors=True)

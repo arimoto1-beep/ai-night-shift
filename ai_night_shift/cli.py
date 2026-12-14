@@ -661,7 +661,7 @@ def cmd_revise(args, box):
         _out(m)
     if rec["status"] == "applied":
         for c in rec["changes"]:
-            _out({"replace": "・直した", "delete": "・削除した", "insert_after": "・足した"}[c["op"]] + f"（{c['para']}）")
+            _out({"replace": "・直した", "delete": "・削除した", "insert_after": "・足した", "modify": "・直した", "add": "・追加した", "remove": "・削除した"}[c["op"]] + f"（{c.get('para') or c.get('path')}）")
             if c["before"]:
                 _out("    前: " + c["before"])
             if c["after"]:

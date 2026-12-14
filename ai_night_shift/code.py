@@ -1,0 +1,142 @@
+"""作業領域・コード実行の仕事（案P：AI はツールなしで変更を返し、コアが検証して適用し、隔離環境で確認コマンドを実行する）。
+E-1・E-2：Fake の環境で機械検査する。実環境は未構築。複雑なパッチ処理は作らない（ファイルの全文か削除だけ）。"""
+import json
+
+from . import workspace as W
+from .prompts import extract_json
+from .secrets import scan
+
+CODE_RULES = """あなたは「AI夜勤」の実行担当です。下の「仕事」を、ファイルの変更として行ってください。ツールは使えません。ファイルは見られませんが、現在の内容は下に全部あります。
+守ること：
+1. 変更は changes に書く。変えるファイルだけを、{"path":"相対パス","content":"ファイルの全文"} で書く（新しいファイルも同じ）。消すなら {"path":"…","delete":true}。変えないファイルは書かない。パスは作業領域の中の相対パスだけ。
+2. 動かして確かめたいことは run に書く（確認コマンド。最大3つ。例：python -m unittest）。コアが、隔離された環境で実行して、結果を次の回に渡す。通信はできない。自分では実行できない。
+3. 完了の条件（C1…）を1つずつ、確認コマンドの結果などの根拠で確かめて書く。確かめていない条件を met にしない。
+4. 製品全体の条件・利用者の修正・別の仕事が必要な時の扱いは、文章の仕事と同じ。書く文は IT の知識がない人が読んで分かる言葉にする。
+5. 完了できない時は status を incomplete にして、incomplete.kind と理由を書く（kind は too_large／missing_info／cannot_do／missing_capability／missing_feature／other）。
+出力は JSON だけ：
+{"status":"done|incomplete","summary":"結果の短い要約（利用者向け）","changes":[…],"run":["確認コマンド"],"criteria":[{"id":"C1","met":true,"evidence":"根拠"}],
+ "global":[{"item":"T001","criterion":"C1","result":"met|not_met|not_applicable","evidence":"根拠"}],"incomplete":{"kind":"…","reason":"理由"},
+ "discoveries":[{"title":"…","purpose":"…","kind":"develop|investigate|verify|other","needs":"text_only|external_info|file_survey|workspace_files|code_exec","criteria":["…"],"reason":"…","blocks_current":false}]}
+"""
+REVISE_RULES = """あなたは「AI夜勤」の編集担当です。利用者が、できあがったコードの成果物について、直したい点をふだんの言葉で伝えました。ツールは使えません。現在のファイルは下に全部あります。
+指示ごとに kind を選ぶ：deliverable（この仕事の目的・完了条件を変えずに、コードや内容を直す）／requirement（仕事で何を達成するかを変える依頼。直さない）／new_request（別の新しい頼みごと。直さない）／too_broad（全体を作り直さないと直せない。直さない）／unclear（どこをどう直したいか決められない。question に利用者が答えられる質問を1つ）。
+deliverable の指示だけを、changes（変えるファイルの全文か delete）に反映する。変えないファイルは書かない。確認したいコマンドは run（最大3つ）。
+出力は JSON だけ：{"instructions":[{"n":1,"kind":"deliverable","question":""}],"summary":"直した内容の短い要約","changes":[…],"run":[…]}
+"""
+
+
+def _files_text(files):
+    return "\n".join(f"### {p}\n```\n{c}\n```" for p, c in files.items()) or "（ファイルはまだありません）"
+
+
+def _tests_text(tests):
+    return "\n".join(f"- `{t['command']}` → " + ("成功" if t["ok"] else "失敗（終了コード " + str(t["exit"]) + ("、時間切れ" if t["timed_out"] else "") + "）") + (f"\n  出力: {t['output']}" if t["output"] else "") for t in tests)
+
+
+def code_prompt(ctx, files, tests=None, feedback=""):
+    from .run import run_prompt
+    base = run_prompt(ctx).split("\n## 仕事", 1)[1]        # 仕事・修正・全体の条件・参考情報・利用者の以前の指示は、文章の仕事と同じ書き方
+    L = [CODE_RULES, "\n## 仕事" + base, "\n## 現在のファイル", _files_text(files)]
+    if tests:
+        L += ["\n## 前回の変更の後の、確認コマンドの結果（コアが隔離環境で実行）", _tests_text(tests)]
+    if feedback:
+        L.append("\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback)
+    return "\n".join(L)
+
+
+def revise_code_prompt(ctx, files, instructions, tests, feedback=""):
+    it = ctx["item"]
+    L = [REVISE_RULES, "## 仕事", f"{it['title']} — {it['purpose']}", "完了の条件:"] + [f"  {c['id']}: {c['text']}" for c in it["criteria"]]
+    if ctx["corrections"]:
+        L += ["\n## 利用者の修正（仕事そのものについて。尊重すること）"] + [f"- {t}" for t in ctx["corrections"]]
+    L += ["\n## 現在のファイル", _files_text(files)]
+    if tests:
+        L += ["\n## 現在の確認コマンドの結果", _tests_text(tests)]
+    L += ["\n## 利用者の指示"] + [f"{i}. {t}" for i, t in enumerate(instructions, 1)]
+    if feedback:
+        L.append("\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback)
+    return "\n".join(L)
+
+
+def run_checks(env, ws, commands, limits):
+    """確認コマンドを、環境（隔離）で実行する。出力に機密の疑いがあれば、表示しない。"""
+    out = []
+    for c in commands:
+        r = env.run(ws, c, limits)
+        txt = str(r.get("stdout", ""))[-1500:]
+        out.append({"command": c, "exit": r.get("exit"), "timed_out": bool(r.get("timed_out")), "seconds": r.get("seconds", 0.0),
+                    "ok": r.get("exit") == 0 and not r.get("timed_out"),
+                    "output": "（機密の疑いがあるため表示しません）" if scan(txt) else txt})
+    return out
+
+
+def commands_of(obj, limit=3):
+    cs = [str(c).strip() for c in (obj.get("run") or []) if str(c).strip()]
+    return [c for c in cs if len(c) <= 200][:limit] if isinstance(obj.get("run") or [], list) else []
+
+
+def report(summary, files, d, tests):
+    """利用者が読む成果物の本文（Python が組み立てる。AI の自己申告ではなく、実際の変更と実行結果）。"""
+    L = ["# 結果の要約", "", str(summary).strip(), "", "## 変更したファイル", ""]
+    for k, lab in (("added", "追加"), ("modified", "変更"), ("deleted", "削除")):
+        L += [f"- {lab}: {p}" for p in d[k]]
+    if not any(d.values()):
+        L.append("（変更はありません）")
+    for p in d["added"] + d["modified"]:
+        L += ["", f"### {p}", "", "```", files[p], "```"]
+    L += ["", "## 確認コマンドの結果（隔離された環境で実行）", ""]
+    L += [(_tests_text(tests) if tests else "（確認コマンドは実行していません。動かして確かめたわけではありません）")]
+    return "\n".join(L)
+
+
+def execute(r, it, ctx, rec, feedback):
+    """Runner._execute から。戻り値：(結果の JSON 文字列, 停止理由)。Guard が変更を退けたら BadResult。"""
+    from .ledger import BudgetStop
+    from .run import BadResult, validate_result
+    env, iid = r.env, it["id"]
+    ws = env.prepare_workspace(it)
+    cap, base = r.policy.get("max_calls_per_item", 3), rec["calls"]
+    rounds = max(1, min(r.policy.get("max_code_rounds", 2), cap - base - 1))      # 独立した確認の1回を残す
+    limits = {"seconds": r.policy.get("code_run_seconds", 60), "network": "blocked"}   # 生成コードの通信は遮断（AI サービスへの通信とは別）
+    tests, obj, used, fb = [], None, 0, feedback
+    while used < rounds:
+        r._check(iid)
+        try:
+            files = W.snapshot(ws.path)
+        except W.ChangeRejected as e:
+            return json.dumps({"status": "incomplete", "summary": "", "incomplete": {"kind": "too_large", "reason": str(e.args[0])}}, ensure_ascii=False), "end_turn"
+        res = r.call("code", code_prompt(ctx, files, tests, fb), {"item": iid, "ctx": ctx, "files": files, "tests": tests, "round": used + 1})
+        used += 1
+        if res.status != "ok":
+            raise BudgetStop(f"AI の応答が得られませんでした（{res.status}）" if res.status != "limit" else "AI サービスの利用上限に達しました")
+        try:
+            cur = extract_json(res.text)
+            if isinstance(cur, dict) and cur.get("status") == "done":
+                cur.setdefault("deliverable", "（本文は、実際の変更と確認の結果から組み立てます）")
+            cur = validate_result(cur)
+            ch = W.validate_changes(cur.get("changes") or [], files) if cur["status"] == "done" else []
+        except (ValueError, W.ChangeRejected, BadResult) as e:
+            errs = e.args[0] if e.args and isinstance(e.args[0], list) else [str(e)]
+            if obj is not None:
+                break                                   # 2回目以降の不備：前の回の結果を使う
+            err = BadResult(errs)
+            err.calls = used
+            raise err
+        obj = cur
+        if cur["status"] != "done":
+            break
+        W.apply_changes(ws.path, ch)
+        cmds = commands_of(cur)
+        tests = run_checks(env, ws, cmds, limits) if cmds else []
+        if all(t["ok"] for t in tests):
+            break
+        fb = ""
+    rec["calls"] += used - 1                               # 呼び出しの1回分は _run が数える
+    now = W.snapshot(ws.path)
+    d = W.diff(ws.baseline, W.manifest(ws.path))
+    if obj["status"] == "done":
+        obj["deliverable"] = report(obj.get("summary", ""), now, d, tests)
+    obj["code"] = {"files": now, "tests": tests, "tests_ok": (all(t["ok"] for t in tests) if tests else None), "diff": d,
+                   "skipped": ws.skipped}
+    return json.dumps(obj, ensure_ascii=False), "end_turn"
+

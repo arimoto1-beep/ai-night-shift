@@ -189,8 +189,12 @@ class Versions:
                 if p["id"] == rec.get("permit"):
                     g = next((x for x in p["items"] if x["item"] == it["id"]), None)
                     ih, gh = (g["hash"] if g else None), p.get("global")
-        self.put(it["id"], {"v": 1, "item": it["id"], "text": rec["result"]["deliverable"], "parent": None, "origin": f"run {rec['id']}",
-                            "item_hash": ih, "global_hash": gh, "reference": rec.get("reference"), "created": iso(utc_now())})
+        v1 = {"v": 1, "item": it["id"], "text": rec["result"]["deliverable"], "parent": None, "origin": f"run {rec['id']}",
+              "item_hash": ih, "global_hash": gh, "reference": rec.get("reference"), "created": iso(utc_now())}
+        code = rec["result"].get("code")
+        if code:      # コードの成果物：版ごとに、ファイル一式と確認コマンドの結果を持つ
+            v1.update(files=code["files"], tests=code["tests"], tests_ok=code["tests_ok"])
+        self.put(it["id"], v1)
         checks = {}
         if rec.get("independent") is not None:
             checks["1"] = {"independent": rec["independent"], "basis": "independent_ai", "from_run": rec["id"]}
@@ -240,6 +244,8 @@ class Reviser(Runner):
         if not self.vs.fresh(it, v, self.pm):
             raise StoreError(STALE_MSG)
         self.reference = ((v.get("reference") or {}).get("text") or "").strip()    # 実行・確認と同じ参考情報
+        if v.get("files") is not None:
+            return self._revise_code(it, st, v, instructions)
         doc = split_doc(v["text"])
         rid = self._next_id()
         rec = {"id": rid, "item": iid, "instructions": [{"n": i, "text": t} for i, t in enumerate(instructions, 1)], "ts": iso(utc_now()),
@@ -296,6 +302,75 @@ class Reviser(Runner):
             self.bl.save_item(it)
         return self._finish(rec)
 
+    def _revise_code(self, it, st, v, instructions):
+        """コードの成果物の修正（E-2）。AI は変更するファイルの全文だけを返し、Guard が検証して、新しい作業領域に適用する。確認コマンドはコアが実行。"""
+        from . import code as C
+        from . import workspace as W
+        iid = it["id"]
+        if self.env is None or not hasattr(self.env, "prepare_workspace"):
+            raise StoreError("コードの成果物の修正には、実行環境が要ります（まだ使えません）")
+        miss = [c for c in self.env.required_caps("code_exec") if self.env.capabilities().get(c) != "verified"]
+        if miss:
+            raise StoreError("必要な環境能力が確認されていないため、修正できません: " + ", ".join(miss))
+        rid = self._next_id()
+        rec = {"id": rid, "item": iid, "instructions": [{"n": i, "text": t} for i, t in enumerate(instructions, 1)], "ts": iso(utc_now()),
+               "version_from": v["v"], "profile": self.profile, "reverted": None, "code": True}
+        ws = self.env.prepare_workspace(it, files=v["files"])
+        files, ctx, fb, plan = W.snapshot(ws.path), self.context(it), "", None
+        for _ in (1, 2):
+            res = self.call("code_revise", C.revise_code_prompt(ctx, files, instructions, v.get("tests") or [], fb),
+                            {"files": files, "instructions": instructions, "tests": v.get("tests") or []})
+            if res.status != "ok":
+                raise BudgetStop(f"AI の応答が得られませんでした（{res.status}）")
+            try:
+                obj = extract_json(res.text)
+                ins = obj.get("instructions")
+                if not isinstance(ins, list) or sorted(x.get("n") for x in ins if isinstance(x, dict)) != list(range(1, len(instructions) + 1)) \
+                        or any(x.get("kind") not in KINDS for x in ins):
+                    raise Invalid(["instructions が、すべての指示に1つずつ、正しい kind で答えていません"])
+                dele = any(x["kind"] == "deliverable" for x in ins)
+                ch = W.validate_changes(obj.get("changes") or [], files) if dele else []
+                if dele and not ch:
+                    raise Invalid(["deliverable の指示があるのに、changes がありません"])
+                if not dele and (obj.get("changes") or []):
+                    raise Invalid(["deliverable の指示がないのに、changes があります"])
+                plan = (sorted(ins, key=lambda x: x["n"]), ch, obj)
+                break
+            except (ValueError, Invalid, W.ChangeRejected) as e:
+                fb = "\n".join(f"- {x}" for x in (e.args[0] if e.args and isinstance(e.args[0], list) else [str(e)])[:8])
+        if plan is None:
+            rec.update(status="failed", why="AI の提案を検証で通せませんでした（何も変更していません）: " + fb.replace("\n", " "))
+            self.env.teardown(ws)
+            return self._finish(rec)
+        ins, ch, obj = plan
+        for x in ins:
+            rec["instructions"][x["n"] - 1].update(kind=x["kind"], question=str(x.get("question", "")).strip())
+        rec["messages"] = [f"指示{x['n']}: " + (GUIDE[x["kind"]] if x["kind"] in GUIDE else str(x.get("question", ""))) for x in ins if x["kind"] != "deliverable"]
+        if not ch:
+            rec.update(status="needs_info" if any(x["kind"] == "unclear" for x in ins) else "not_applied")
+            self.env.teardown(ws)
+            return self._finish(rec)
+        W.apply_changes(ws.path, ch)
+        cmds = C.commands_of(obj)
+        tests = C.run_checks(self.env, ws, cmds, {"seconds": self.policy.get("code_run_seconds", 60), "network": "blocked"}) if cmds else []
+        now = W.snapshot(ws.path)
+        d = W.diff(W.manifest_of(files), W.manifest(ws.path))
+        rec["changes"] = [{"op": "remove" if c.get("delete") else ("modify" if c["path"] in files else "add"), "path": c["path"],
+                           "before": files.get(c["path"], ""), "after": c.get("content", "")} for c in ch]
+        n = max(int(p.stem[1:]) for p in (self.vs.dir / iid).glob("v*.json")) + 1
+        ok = all(t["ok"] for t in tests) if tests else None
+        self.vs.put(iid, {"v": n, "item": iid, "text": C.report(obj.get("summary", "") or "修正しました", now, d, tests), "parent": v["v"],
+                          "origin": f"revision {rid}", "item_hash": v["item_hash"], "global_hash": v["global_hash"], "reference": v.get("reference"),
+                          "created": iso(utc_now()), "files": now, "tests": tests, "tests_ok": ok})
+        st["current"] = n
+        self.vs.save_state(iid, st)
+        rec.update(status="applied", version_to=n, tests_ok=ok)
+        self.env.teardown(ws)
+        if it["state"] == "adopted":
+            it["state"] = "accepted"
+            self.bl.save_item(it)
+        return self._finish(rec)
+
     @staticmethod
     def _same_order(new_doc, doc, changed):
         """修正されなかった段落が、同じ順序・同じ内容で残っているか。"""
@@ -335,6 +410,8 @@ class Reviser(Runner):
             raise StoreError(STALE_MSG)                                  # 上書き不可
         if scan(v["text"]):
             raise StoreError("成果物に、機密の疑いがある内容が含まれるため、採用できません")   # 上書き不可
+        if v.get("tests_ok") is False:
+            raise StoreError("確認コマンドが通っていない版は、採用できません（機械的な必須検査。--anyway でも採用できません）")   # 上書き不可
         chk = st["checks"].get(str(cur))
         need_ai = it.get("assurance", "R1") != "R0" and not (chk and chk.get("independent") is not None)
         if need_ai:

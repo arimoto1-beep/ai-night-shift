@@ -228,8 +228,13 @@ class Runner(Organizer):
             return False, "必要な能力がまだ判断されていません（ans classify）"
         if need == "text_only":
             return True, ""
-        if self.env is not None and self.env.capabilities().get(need) == "verified":
-            return True, ""
+        if self.env is not None:
+            caps = self.env.capabilities()
+            req = self.env.required_caps(need) if hasattr(self.env, "required_caps") else [need]
+            missing = [c for c in req if caps.get(c) != "verified"]
+            if not missing:
+                return True, ""
+            return False, f"必要な環境能力（{need}：" + ", ".join(missing) + "）が確認されていないため、実行しません"
         return False, f"必要な環境能力（{need}）が確認されていないため、実行しません"
 
     def eligible(self, it):
@@ -317,7 +322,10 @@ class Runner(Organizer):
                     na.append([g["id"], c["id"]])         # 対象外（理由つき）。製品全体として達成したことを意味しない
                 else:
                     unmet_g.append([g["id"], c["id"]])
-        return {"ok": not unmet and not unmet_g, "unmet": unmet, "global_unmet": unmet_g, "global_applied": applied, "global_na": na}
+        out = {"ok": not unmet and not unmet_g, "unmet": unmet, "global_unmet": unmet_g, "global_applied": applied, "global_na": na}
+        if (res.get("code") or {}).get("tests_ok") is False:       # 確認コマンドが通っていない：機械的な不合格（AI の申告で覆せない）
+            out.update(ok=False, why="確認コマンドが通りませんでした（コアが隔離環境で実行した結果）")
+        return out
 
     # ---- 1仕事の直接実行 ----
     def run_item(self, iid):
@@ -369,7 +377,14 @@ class Runner(Organizer):
                     if feedback:
                         return self._incomplete(it, rec, "ai_ability", "推定", "AI の出力が続けて正しい形式になりませんでした（" + feedback.replace("\n", " ")[:120] + "）", None)
                     return self._incomplete(it, rec, "budget", "確定", f"この仕事に使える呼び出しの上限（{cap} 回）に達しました", None)
-                text, stop = self._execute(it, ctx, rec, feedback)
+                try:
+                    text, stop = self._execute(it, ctx, rec, feedback)
+                except BadResult as e:                     # 作業領域への変更を Guard が退けた（何も書いていない）
+                    rec["calls"] += getattr(e, "calls", 1)
+                    tries += 1
+                    self.store.save(rec)
+                    feedback = "\n".join(f"- {x}" for x in e.args[0][:6])
+                    continue
                 rec["calls"] += 1
                 tries += 1
                 self.store.save(rec)
@@ -452,6 +467,9 @@ class Runner(Organizer):
             if r.status != "ok":
                 raise BudgetStop(f"AI の応答が得られませんでした（{r.status}）" if r.status != "limit" else "AI サービスの利用上限に達しました")
             return r.text, r.stop_reason
+        if hasattr(self.env, "prepare_workspace"):      # 作業領域・コード実行（案P。AI はツールなし）
+            from . import code
+            return code.execute(self, it, ctx, rec, feedback)
         out = self.env.execute(it, ctx)          # 環境アダプタ（能力が verified の時だけ。S4 では Fake のみ）
         return (out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)), "end_turn"
 

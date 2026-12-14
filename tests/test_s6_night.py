@@ -10,7 +10,7 @@ from unittest import mock
 from ai_night_shift import cli, fsutil, night
 from ai_night_shift.ai import FakeAdapter, Result
 from ai_night_shift.fsutil import append_event
-from ai_night_shift.ledger import Ledger
+from ai_night_shift.ledger import Ledger, QuotaPause
 from ai_night_shift.run import Runner
 from tests.test_s4 import Base, done
 from tests.test_s6 import NOW, Clock, H, q
@@ -37,7 +37,22 @@ class N(Base):
         led = Ledger(self.data, now=self.clock) if clock else Ledger(self.data)
         return Runner(self.box, self.bl, led, dict(self.policy, **pol), self.adapter, profile="fake")
 
+    def allow(self, *ids):                      # 夜勤の許可つき（通常の許可との区別は Night の試験で確かめる）
+        rec, refused = self.pm.grant([self.bl.get_item(i) for i in ids], [], night=True)
+        self.assertFalse(refused, refused)
+        return rec
+
+    def enable(self, **over):
+        pol = dict(self.policy, hd3_decision={"date": "2026-12-15", "text": "試験用の判断"})
+        c = dict(max_calls_per_week=1000, quota_own_week_share=1.0, quota_own_session_share=1.0, quota_week_ceiling=1.0, quota_five_hour_stop_at=1.0)
+        c.update(over.pop("ceilings", {}))
+        kw = dict(profile="fake", ceilings=c, days=30, first_call_allowed=True, overage_checked=True, confirmed=True, now=self.clock())
+        kw.update(over)
+        return night.create_enablement(self.data, pol, **kw)
+
     def tick(self, responses=(), unattended=False, clock=True, **kw):
+        if unattended and "enablement" not in kw:
+            kw["enablement"] = self.enable()
         r = self.nrunner(responses, clock=clock, **{k: kw.pop(k) for k in list(kw) if k.startswith(("quota_", "night_", "max_"))})
         return night.run_night(r, unattended=unattended, now=self.clock if clock else None, **kw)
 
@@ -261,7 +276,7 @@ class FirstCall(N):
         self.allow("T002")
         seen = []
         r = self.nrunner([lambda req: (seen.append(night.FirstCallGrant(self.data).used()), ok(quota=self.sig()))[1], Result("ok", "{}")])
-        night.run_night(r, unattended=True, now=self.clock)
+        night.run_night(r, unattended=True, now=self.clock, enablement=self.enable())
         self.assertEqual(seen[0], True)                             # 呼び出しの最中に落ちても、使った記録は残る
 
     def test_no_permitted_work_does_not_use_the_grant(self):
@@ -353,11 +368,11 @@ class Cli(N):
             rc = cli.main(list(argv))
         return rc, buf.getvalue(), err.getvalue()
 
-    def test_unattended_start_is_refused_for_now(self):
+    def test_unattended_start_without_enablement_does_nothing(self):
         self.allow("T002")
         rc, out, err = self.run_cli("night", "--fake")
-        self.assertEqual(rc, 2)
-        self.assertIn("有効化", err)
+        self.assertEqual(rc, 0)
+        self.assertIn("有効化", out)
         self.assertEqual(Ledger(self.data).count_calls(), 0)
 
     def test_halt_status_and_clear(self):
@@ -385,6 +400,214 @@ class Cli(N):
         self.assertEqual(rc, 0)
         self.assertIn("夜勤の記録", out)
         self.assertTrue(list((self.data / "night" / "sessions").glob("S*.json")))
+
+
+class Permit(N):
+    """J3：夜勤の許可は、通常の許可と別。自動では広がらず、内容が変われば既存の仕組みで外れる。"""
+
+    def plain(self, iid):
+        self.pm.grant([self.bl.get_item(iid)], [])
+
+    def test_plain_permit_does_not_run_at_night(self):
+        self.plain("T002")
+        rec = self.tick([ok(quota=q(five=0.1, week=0.1))], unattended=True)
+        self.assertEqual(rec["stop"]["code"], "no_work")
+        self.assertEqual(self.calls(), 0)
+        self.assertFalse(self.pm.night_ok(self.item("T002")))
+
+    def test_night_permit_runs_and_still_counts_as_a_normal_permit(self):
+        self.allow("T002")
+        self.assertTrue(self.pm.night_ok(self.item("T002")))
+        self.assertEqual(self.pm.status(self.item("T002")), "valid")
+
+    def test_regranting_plainly_narrows_back(self):
+        self.allow("T002")
+        self.plain("T002")
+        self.assertFalse(self.pm.night_ok(self.item("T002")))
+        self.assertEqual(self.pm.status(self.item("T002")), "valid")
+
+    def test_content_change_invalidates_the_night_permit(self):
+        self.allow("T002")
+        it = self.item("T002")
+        it["criteria"][0]["text"] = "変えた条件"
+        self.bl.save_item(it)
+        self.assertEqual(self.pm.status(self.item("T002")), "stale")
+        self.assertFalse(self.pm.night_ok(self.item("T002")))
+        self.assertEqual(self.tick([ok()], unattended=True)["stop"]["code"], "no_work")
+
+    def test_revoke_removes_night_too(self):
+        self.allow("T002")
+        self.pm.revoke("T002")
+        self.assertFalse(self.pm.night_ok(self.item("T002")))
+
+    def test_night_permit_lost_during_a_run_stops_that_item(self):
+        self.allow("T002")
+        r = self.nrunner([lambda req: (self.pm.revoke("T002"), ok(quota=q(five=0.1, week=0.1)))[1]])
+        r.unattended = True
+        r.first_call = None
+        r.policy["quota_unit"] = "fraction"
+        from ai_night_shift.run import PermitLost
+        with self.assertRaises((PermitLost, Exception)):
+            r.run_item("T002")
+        self.assertNotEqual(self.item("T002")["state"], "accepted")
+
+    def test_allow_cli_marks_night(self):
+        buf = io.StringIO()
+        with mock.patch.object(cli, "Inbox", lambda: self.box), mock.patch.object(cli, "data_dir", lambda: self.data), contextlib.redirect_stdout(buf):
+            cli.main(["allow", "T002", "--night"])
+        self.assertTrue(self.pm.night_ok(self.item("T002")))
+        self.assertIn("夜勤", buf.getvalue())
+
+
+class Enablement(N):
+    def hd3(self, **o):
+        return dict(self.policy, hd3_decision={"date": "2026-12-15", "text": "判断した"}, **o)
+
+    CE = dict(max_calls_per_week=50, quota_own_week_share=0.1, quota_own_session_share=0.03, quota_week_ceiling=0.7, quota_five_hour_stop_at=0.6)
+
+    def make(self, **kw):
+        a = dict(profile="fake", ceilings=dict(self.CE), overage_checked=True, confirmed=True, now=self.clock())
+        a.update(kw)
+        return night.create_enablement(self.data, a.pop("policy", self.hd3()), **a)
+
+    def test_refused_without_hd3_decision_confirmation_overage_check_or_ceilings(self):
+        for kw in [dict(policy=dict(self.policy)), dict(policy=dict(self.policy, hd3_decision={"text": " "})), dict(confirmed=False),
+                   dict(overage_checked=False), dict(ceilings={k: v for k, v in self.CE.items() if k != "quota_week_ceiling"}),
+                   dict(ceilings=dict(self.CE, max_calls_per_week=0)), dict(days=0), dict(policy=self.hd3(exec_mode="docker"))]:
+            with self.assertRaises(ValueError, msg=str(list(kw))):
+                self.make(**kw)
+        self.assertIsNone(night.load_enablement(self.data))
+
+    def test_default_expiry_30_days_and_record_content(self):
+        rec = self.make()
+        self.assertEqual(rec["expires"], NOW + 30 * 86400)
+        self.assertEqual((rec["exec_mode"], rec["auth"], rec["first_call_allowed"]), ("no_exec", "claude.ai", False))
+        self.assertEqual(rec["hd3"]["text"], "判断した")
+        self.assertEqual(night.load_enablement(self.data)["id"], rec["id"])
+
+    def test_unattended_refused_without_record_expired_or_mismatch(self):
+        pol = self.policy
+        self.assertFalse(night.check_enablement(None, pol, "fake")[0])
+        rec = self.make()
+        self.assertTrue(night.check_enablement(rec, pol, "fake", now=self.clock())[0])
+        self.clock.t += 31 * 86400
+        self.assertIn("期限", night.check_enablement(rec, pol, "fake", now=self.clock())[1])
+        self.clock.t = NOW
+        self.assertFalse(night.check_enablement(rec, pol, "haiku", now=self.clock())[0])
+        self.assertFalse(night.check_enablement(rec, dict(pol, exec_mode="docker"), "fake", now=self.clock())[0])
+        self.assertFalse(night.check_enablement(rec, pol, "fake", preflight={"auth": "apiKey"}, now=self.clock())[0])
+        rec2 = self.make(windows=["01:00-02:00"])
+        local = datetime.fromtimestamp(NOW).astimezone()
+        if not (1 <= local.hour < 2):
+            self.assertIn("時間帯", night.check_enablement(rec2, pol, "fake", now=self.clock())[1])
+
+    def test_session_skips_when_expired_and_records_why(self):
+        self.allow("T002")
+        en = self.make()
+        self.clock.t += 31 * 86400
+        rec = self.tick([ok()], unattended=True, enablement=en)
+        self.assertEqual(rec["stop"]["code"], "enablement")
+        self.assertEqual(self.calls(), 0)
+        self.assertIsNone(night.halt_state(self.data))              # HALT ではない（期限切れは再有効化で戻る）
+
+    def test_looser_settings_are_clamped_and_tighter_are_kept(self):
+        rec = self.make()
+        eff, clamped = night.effective_policy(dict(self.policy, quota_week_ceiling=0.95, quota_five_hour_stop_at=0.4, max_calls_per_week=None), rec)
+        self.assertEqual(eff["quota_week_ceiling"], 0.7)            # 緩い → 天井へ
+        self.assertEqual(eff["quota_five_hour_stop_at"], 0.4)       # 厳しい → そのまま
+        self.assertEqual(eff["max_calls_per_week"], 50)             # 判定なし（None）は天井より緩い扱い
+        self.assertEqual(eff["quota_own_session_share"], 0.03)
+        self.assertIn("quota_week_ceiling", clamped)
+        self.assertNotIn("quota_five_hour_stop_at", clamped)
+
+    def test_run_uses_the_ceiling_when_policy_is_looser(self):
+        self.allow("T002")
+        en = self.make()
+        led = Ledger(self.data, now=self.clock)
+        cid = led.intent("fake", "run", 1, "x")
+        led.result(cid, "ok", {}, "fake", quota=q(five=0.65, week=0.1, r5=NOW + 2 * H))
+        rec = self.tick([ok()], unattended=True, enablement=en, quota_five_hour_stop_at=0.95)    # policy は緩いが、天井 0.6 で止まる
+        self.assertEqual(rec["stop"]["kind"], "pause")
+        self.assertEqual(self.calls(), 0)
+        self.assertTrue(any("切り詰め" in x for x in rec["log"]))
+
+    def test_first_call_is_off_unless_the_enablement_says_so(self):
+        self.allow("T002")
+        en = self.make()                                            # first_call_allowed=False
+        rec = self.tick([ok(quota=q(five=0.1, week=0.1))], unattended=True, enablement=en)
+        self.assertEqual(rec["stop"]["code"], "quota_unknown")
+        self.assertEqual(self.calls(), 0)
+
+    def test_reenable_replaces_and_keeps_history(self):
+        a = self.make()
+        b = self.make(days=10, now=self.clock() + timedelta(seconds=5))
+        self.assertNotEqual(a["id"], b["id"])
+        self.assertEqual(night.load_enablement(self.data)["id"], b["id"])
+        self.assertEqual(b["expires"], NOW + 5 + 10 * 86400)
+        self.assertTrue((self.data / "enablement" / "history" / f"{a['id']}.json").exists())
+
+    def test_disable_needs_a_reason_and_removes_it(self):
+        self.make()
+        with self.assertRaises(ValueError):
+            night.disable_enablement(self.data, " ")
+        night.disable_enablement(self.data, "やめる")
+        self.assertIsNone(night.load_enablement(self.data))
+
+    def test_cli_refuses_non_interactive_creation(self):
+        buf, err = io.StringIO(), io.StringIO()
+        pol = self.hd3()
+        with mock.patch.object(cli, "Inbox", lambda: self.box), mock.patch.object(cli, "data_dir", lambda: self.data), \
+                mock.patch("ai_night_shift.ledger.load_policy", lambda _: pol), \
+                contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+            rc = cli.main(["enable-unattended", "--profile", "fake", "--max-calls-per-week", "50", "--own-week-share", "0.1",
+                           "--own-session-share", "0.03", "--week-ceiling", "0.7", "--five-hour-stop-at", "0.6", "--overage-checked"])
+        self.assertEqual(rc, 2)                                     # 対話の端末ではない（自動の処理は作れない）
+        self.assertIsNone(night.load_enablement(self.data))
+
+    def test_cli_creates_with_the_typed_phrase_on_a_terminal(self):
+        pol = self.hd3()
+        buf = io.StringIO()
+        args = ["enable-unattended", "--profile", "fake", "--max-calls-per-week", "50", "--own-week-share", "0.1", "--own-session-share", "0.03",
+                "--week-ceiling", "0.7", "--five-hour-stop-at", "0.6", "--overage-checked"]
+        for typed, want in [("違う文言", None), (night.CONFIRM_PHRASE, "ok")]:
+            with mock.patch.object(cli, "Inbox", lambda: self.box), mock.patch.object(cli, "data_dir", lambda: self.data), \
+                    mock.patch("ai_night_shift.ledger.load_policy", lambda _: pol), mock.patch("sys.stdin.isatty", lambda: True), \
+                    mock.patch("builtins.input", lambda _: typed), contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                cli.main(list(args))
+            self.assertEqual(night.load_enablement(self.data) is not None, want == "ok")
+
+    def test_hd3_is_still_refused_by_default_policy(self):
+        # 既定の政策には hd3_decision がない：どんな引数でも有効化できない（HD-3 が未確定の間は、実際の無人起動ができない）
+        with self.assertRaises(ValueError):
+            night.create_enablement(self.data, dict(self.policy), profile="haiku", ceilings=dict(self.CE), overage_checked=True, confirmed=True)
+
+
+class SessionCap(N):
+    """G5：直近 quota_own_session_hours の、AI夜勤自身の消費（推定）の上限。"""
+
+    def obs(self, week, adv=60):
+        led = Ledger(self.data, now=self.clock)
+        self.clock.t += adv
+        cid = led.intent("fake", "run", 1, "x")
+        led.result(cid, "ok", {}, "fake", quota=q(five=0.1, week=week, r5=NOW + 5 * H))
+        return led
+
+    def test_session_cap_pauses_and_old_consumption_ages_out(self):
+        pol = dict(self.policy, quota_own_session_share=0.03, quota_own_session_hours=1)
+        led = self.obs(0.10)
+        self.obs(0.14)
+        with self.assertRaises(QuotaPause) as c:
+            led.gate(pol, "r", 1, "fake")
+        self.assertEqual(c.exception.scope, "own_session")
+        self.clock.t += 2 * H                                       # 1 時間の窓の外：数えない
+        self.obs(0.14, adv=0)
+        self.assertEqual(led.gate(pol, "r", 1, "fake"), "ok")
+
+    def test_session_cap_is_independent_of_the_week_total(self):
+        pol = dict(self.policy, quota_own_session_share=0.5, quota_own_session_hours=12)
+        led = self.obs(0.10)
+        self.obs(0.14)
+        self.assertEqual(led.gate(pol, "r", 1, "fake"), "ok")
 
 
 if __name__ == "__main__":

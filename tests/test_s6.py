@@ -316,7 +316,7 @@ class Stops(Base):
         self.assertNotIn("example.com", json.dumps(recs))
 
     def test_unattended_runner_halts_before_the_first_call_without_signal(self):
-        self.allow("T002")
+        self.pm.grant([self.bl.get_item("T002")], [], night=True)
         r = self.runner([])
         r.unattended = True
         with self.assertRaises(Halt) as c:

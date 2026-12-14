@@ -54,6 +54,8 @@ DEFAULT_POLICY = {
     "quota_resume_margin_seconds": 120,   # 枠のリセット時刻の後に置く余裕
     "quota_five_hour_stop_at": None,      # 5 時間枠の使用割合がこれ以上なら新規呼び出しを止める（アカウント全体の値）
     "quota_week_ceiling": None,           # 週間枠の使用割合がこれ以上なら止める。普段使い用の枠を残す（アカウント全体の値）
+    "quota_own_session_share": None,      # G5：直近 quota_own_session_hours 時間の自身の消費（推定）の上限。無人運用の開始前に必要
+    "quota_own_session_hours": 12,
     "quota_own_week_share": None,         # AI夜勤自身の週間消費（推定。正確な値でも保証された上限でもない）がこれ以上なら止める
     # ---- S6-2：夜勤セッション ----
     "night_windows": [],                  # 稼働してよい時間帯（現地時刻）。例：["23:00-06:30"]。空なら終日（夜間限定にしない）
@@ -190,7 +192,7 @@ class Ledger:
             return "unknown", f"{name} の値が範囲外です", None
         return "ok", u, w.get("resets_at")
 
-    def own_week(self, policy, now=None):
+    def own_week(self, policy, now=None, since=None):
         """AI夜勤自身の、今の週間枠での消費の推定（割合）。直前の観測との間隔が短い呼び出しの増分だけを足す。
         増分には、その間の人間の利用が混ざりうるので上側の見積り。直前の観測がない呼び出しの回数は unattributed。"""
         scale = self._scale(policy)
@@ -213,7 +215,8 @@ class Ledger:
                     prev = None
                     continue
             if prev and prev[2] == rs and t - prev[0] <= policy.get("quota_attribution_seconds", 600):
-                total += max(0.0, (u - prev[1]) / scale)
+                if since is None or t >= since:
+                    total += max(0.0, (u - prev[1]) / scale)
             else:
                 unattr += 1
             prev = (t, u, rs)
@@ -259,6 +262,12 @@ class Ledger:
             if own and own["share"] >= share:
                 raise QuotaPause(f"AI夜勤自身の今週の消費（推定 {own['share']:.3f}）が上限（{share}）に達しています", scope="own_week",
                                  until=(reset + margin) if reset else None)
+        ss = policy.get("quota_own_session_share")     # G5：直近の一定時間（既定 12 時間）の、AI夜勤自身の消費（推定）の上限
+        if ss is not None:
+            own = self.own_week(policy, now, since=now - policy.get("quota_own_session_hours", 12) * 3600)
+            if own and own["share"] >= ss:
+                raise QuotaPause(f"直近 {policy.get('quota_own_session_hours', 12)} 時間のAI夜勤自身の消費（推定 {own['share']:.3f}）が上限（{ss}）に達しています",
+                                 scope="own_session")
         if unknown:
             # 取れない・古い・単位が未確認の信号は「余裕あり」として扱わない。無人の運用では続けない
             if unattended:

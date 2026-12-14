@@ -208,6 +208,7 @@ class Runner(Organizer):
         self.store = RunStore(box.data)
         self.stop_file = Path(box.data) / "STOP"
         self.discovered = 0
+        self.unattended = False    # 夜勤（無人）の実行か。True なら、夜勤の許可（ans allow --night）がある仕事だけを実行する
         self.last_stop = None      # 全体を止めた BudgetStop（QuotaPause・Halt を含む）。夜勤セッションが停止の種類を見分けるのに使う
         self.log = []          # 利用者に見せる報告（1行ずつ）
 
@@ -217,6 +218,8 @@ class Runner(Organizer):
         why = self.pm.check_before_run(it)
         if why:
             raise PermitLost(why)
+        if self.unattended and not self.pm.night_ok(it):
+            raise PermitLost("夜勤の許可がありません")
         if self.stop_file.exists():
             raise StopRequested("停止の依頼がありました")
         return it
@@ -260,6 +263,8 @@ class Runner(Organizer):
             return False, "実行が許可されていません", False
         if s == "stale":
             return False, "許可が外れています（" + (self.pm.stale_reason(it) or "内容が変わったため") + "）。もう一度許可してください", False
+        if self.unattended and not self.pm.night_ok(it):
+            return False, "夜勤の許可がありません（人間が見ている間の許可だけです。夜勤で実行するなら ans allow --night）", False
         if any(d["item"] == iid for d in self.bl.decisions("open")):
             return False, "ご回答待ちの質問があります", False
         if it.get("stale_source"):

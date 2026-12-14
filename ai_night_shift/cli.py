@@ -12,7 +12,7 @@ from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
             "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify",
-            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export", "night"]
+            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export", "night", "enable-unattended", "disable-unattended"]
 
 
 def _out(s=""):
@@ -163,7 +163,7 @@ def _permit_label(item, permits):
     if item["state"] in ("accepted", "in_review", "running", "adopted"):
         return STATE_JA[item["state"]]
     if s == "valid" and item["state"] != "held":
-        return "実行許可済み"
+        return "実行許可済み（夜勤も許可）" if permits.night_ok(item) else "実行許可済み"
     if item["state"] == "held":
         h = item.get("hold") or {}
         from .run import CATEGORY_JA
@@ -423,7 +423,7 @@ def cmd_allow(args, box):
     cand = [bl.get_item(i) for i in ids]
     if args.review:      # 人間のレビュー（R2）の指定。許可の指紋に含めて許可する（許可できなかった仕事の指定は変えない）
         cand = [dict(it, assurance="R2") for it in cand]
-    rec, refused = pm.grant(cand, bl.decisions("open"), args.note or "")
+    rec, refused = pm.grant(cand, bl.decisions("open"), args.note or "", night=args.night)
     for i, why in refused:
         _out(f"許可できません {i}: {why}")
     if rec and args.review:
@@ -442,6 +442,8 @@ def cmd_allow(args, box):
         r2 = [g["item"] for g in rec["items"] if bl.get_item(g["item"]).get("assurance") == "R2"]
         if r2:
             _out("※人間のレビュー（R2）が必要な仕事: " + ", ".join(r2) + "。実行後は「要確認」になり、あなたが内容を読んで ans adopt で承認するまで、採用されません")
+        if args.night:
+            _out("※夜勤（人間がいない間の実行）も許可しました。夜勤の実行には、別に無人運用の有効化の記録が要ります（ans enable-unattended）")
         _out("※許可は、仕事の内容が変わると外れます。許可された仕事の中の細かい作業ごとの確認は求めません")
         from .inbox import package_dir
         from .ledger import load_policy
@@ -564,12 +566,13 @@ def cmd_night(args, box):
         _out("HALT：" + (f"{h['code']}（{h['reason']}）" if h else "なし"))
         _out("停止の依頼（STOP）：" + ("あり" if (d / "STOP").exists() else "なし"))
         _out("次に開始できる時刻：" + (datetime.fromtimestamp(st["not_before"]).astimezone().strftime("%Y-%m-%d %H:%M") if st.get("not_before") else "制限なし"))
+        e = night.load_enablement(d)
+        _out("無人運用の有効化：" + (f"{e['id']}（期限 {datetime.fromtimestamp(e['expires']).astimezone().strftime('%Y-%m-%d')}、プロファイル {e['profile']}、初回呼び出し {'認める' if e.get('first_call_allowed') else '認めない'}）" if e else "なし"))
         _out("初回呼び出しの枠：" + ("使用済み" if night.FirstCallGrant(d).used() else "未使用"))
         obs = Ledger(d).observations()
         _out("直近の利用枠の信号：" + (datetime.fromtimestamp(obs[-1][0]).astimezone().strftime("%Y-%m-%d %H:%M") + " に観測" if obs else "なし"))
         return 0
-    if not args.attended:
-        raise StoreError("無人の起動には、有効化の記録と夜勤の許可（ans allow --night）が必要です。まだ実装されておらず、HD-3 の判断も済んでいません。人間が見ている間に試すなら --attended")
+    unattended = not args.attended      # 人間が見ている間でない起動は、すべて無人。有効化の記録が有効でなければ、run_night が起動しない
     lock = fsutil.Lock(d)
     try:
         lock.acquire(timeout=0)
@@ -577,14 +580,59 @@ def cmd_night(args, box):
         _out("他の実行中のため、何もしませんでした（ロック）")
         return 0
     try:
-        r = _runner(args, box)
-        rec = night.run_night(r, unattended=False, until=args.until, preflight=None)
+        try:
+            r = _runner(args, box)
+        except StoreError as e:
+            if unattended and str(e).startswith("実 AI を起動しません"):
+                night.set_halt(d, "auth", str(e))       # 無人で認証が確認できない：人間が確認するまで続けない
+                _out("HALT にしました: " + str(e))
+                return 2
+            raise
+        rec = night.run_night(r, unattended=unattended, until=args.until, preflight=None, enablement=night.load_enablement(d) if unattended else None)
     finally:
         lock.release()
     for line in rec["log"]:
         _out(line)
     s = rec["stop"]
     _out(f"夜勤の記録 {rec['id']}：{s['kind']}" + (f"（{s['code']}）" if s["code"] else "") + (f" {s['reason']}" if s["reason"] else "") + f"。呼び出し {rec['calls']} 回")
+    return 0
+
+
+def cmd_enable_unattended(args, box):
+    """無人運用の有効化の記録を作る。対話の端末で、決まった文言を入力した場合だけ。HD-3 の判断が policy.json に記録されるまで作れない。
+    この記録は OS の権限制御の代わりではない（同じ OS ユーザーのプロセスは、ファイルを直接書き換えられる）。"""
+    from . import night
+    from .inbox import package_dir
+    from .ledger import load_policy
+    ceilings = {"max_calls_per_week": args.max_calls_per_week, "quota_own_week_share": args.own_week_share,
+                "quota_own_session_share": args.own_session_share, "quota_week_ceiling": args.week_ceiling,
+                "quota_five_hour_stop_at": args.five_hour_stop_at}
+    policy = load_policy(package_dir())
+    confirmed = False
+    if sys.stdin.isatty():
+        _out("無人運用を有効にします。内容：")
+        _out(f"  プロファイル {args.profile}／期限 {args.days} 日／時間帯 {args.window or '終日'}／初回呼び出し {'認める' if args.allow_first_call else '認めない'}")
+        for k, v in ceilings.items():
+            _out(f"  {k} = {v}")
+        _out("  この記録は OS の権限制御の代わりではありません。利用条件（HD-3）の判断は、あなたの責任で行ったものとして記録します。")
+        confirmed = input(f"よければ「{night.CONFIRM_PHRASE}」と入力: ").strip() == night.CONFIRM_PHRASE
+    try:
+        rec = night.create_enablement(box.data, policy, profile=args.profile, ceilings=ceilings, days=args.days, windows=args.window or (),
+                                      first_call_allowed=args.allow_first_call, overage_checked=args.overage_checked, confirmed=confirmed,
+                                      note=args.note or "")
+    except ValueError as e:
+        raise StoreError(str(e))
+    _out(f"無人運用を有効にしました（{rec['id']}。期限 {datetime.fromtimestamp(rec['expires']).astimezone().strftime('%Y-%m-%d')}）")
+    return 0
+
+
+def cmd_disable_unattended(args, box):
+    from . import night
+    try:
+        old = night.disable_enablement(box.data, args.reason)
+    except ValueError as e:
+        raise StoreError(str(e))
+    _out("無人運用の有効化を取り消しました" if old else "有効化の記録はありませんでした")
     return 0
 
 
@@ -1038,6 +1086,7 @@ def build():
     p.add_argument("--all", action="store_true", help="許可できる仕事をすべて")
     p.add_argument("--note")
     p.add_argument("--review", action="store_true", help="この仕事は、実行後に人間のレビューを必須にする（R2。許可と同時に指定する）")
+    p.add_argument("--night", action="store_true", help="夜勤（人間がいない間の実行）も許可する。通常の許可から自動では広がらない")
     p = sub.add_parser("revoke", help="実行の許可を取り消す")
     p.add_argument("id")
     p = sub.add_parser("run", help="実行を許可した仕事を実行する")
@@ -1056,6 +1105,20 @@ def build():
     p.add_argument("--halt", metavar="理由", help="HALT にする（解除するまで夜勤は何もしない）")
     p.add_argument("--clear-halt", metavar="理由", nargs="?", const="", help="原因を確認した後に HALT と停止の依頼を解除する（理由は必須）")
     p.add_argument("--regrant-first-call", action="store_true", help="解除と同時に、初回呼び出しの枠を戻す（人間が明示したときだけ）")
+    p = sub.add_parser("enable-unattended", help="無人運用を有効にする（対話の端末のみ。HD-3 の判断の記録が前提。上限と期限を明示する）")
+    p.add_argument("--profile", required=True)
+    p.add_argument("--days", type=float, default=30, help="有効期限（日。既定 30）")
+    p.add_argument("--window", action="append", metavar="HH:MM-HH:MM", help="無人で動いてよい時間帯（複数可。省略は終日）")
+    p.add_argument("--max-calls-per-week", type=float, required=True)
+    p.add_argument("--own-week-share", type=float, required=True, help="AI夜勤自身の週間消費（推定）の上限")
+    p.add_argument("--own-session-share", type=float, required=True, help="直近 12 時間の自身の消費（推定）の上限（G5）")
+    p.add_argument("--week-ceiling", type=float, required=True, help="週間枠の使用割合の上限（普段使い用の枠を残す）")
+    p.add_argument("--five-hour-stop-at", type=float, required=True)
+    p.add_argument("--allow-first-call", action="store_true", help="信号が不明なときの、実際の仕事の最初の 1 回を認める（J8。既定は認めない）")
+    p.add_argument("--overage-checked", action="store_true", help="アカウント側で追加利用（従量課金）が無効であることを確認した")
+    p.add_argument("--note")
+    p = sub.add_parser("disable-unattended", help="無人運用の有効化を取り消す")
+    p.add_argument("reason")
     p = sub.add_parser("resume", help="途中で止まった実行を続ける")
     p.add_argument("--reference")
     p.add_argument("--profile")

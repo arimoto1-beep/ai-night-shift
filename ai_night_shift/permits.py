@@ -98,7 +98,15 @@ class Permits:
             return "まだ準備ができていません"
         return None
 
-    def grant(self, items, open_decisions, note=""):
+    def night_ok(self, item):
+        """夜勤（無人）で実行してよいか。許可が有効で、**最新の許可が `--night` つき**のときだけ。通常の許可から自動では広がらない
+        （通常の許可を出し直すと、夜勤の許可は外れる）。内容が変われば、既存の仕組みで許可ごと失効する。"""
+        if self.status(item) != "valid":
+            return False
+        cur = self.current(item["id"])
+        return bool(cur and cur[1].get("night"))
+
+    def grant(self, items, open_decisions, note="", night=False):
         ok, refused = [], []
         for it in items:
             why = self.check_allowable(it, open_decisions)
@@ -110,7 +118,7 @@ class Permits:
         pid = f"P{(max(nums) + 1 if nums else 1):03d}"
         rec = {"id": pid, "by": "human", "ts": iso(utc_now()), "note": note, "covers_subtasks": True,
                "global": self.global_now(),
-               "items": [{"item": it["id"], "hash": content_hash(it), "title": it["title"]} for it in ok]}
+               "items": [{"item": it["id"], "hash": content_hash(it), "title": it["title"], **({"night": True} if night else {})} for it in ok]}
         write_json_atomic(self.dir / f"{pid}.json", rec)
         append_event(self.data, "permitted", id=pid, items=[it["id"] for it in ok])
         return rec, refused

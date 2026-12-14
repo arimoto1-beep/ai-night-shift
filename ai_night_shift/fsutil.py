@@ -45,6 +45,7 @@ def replace_retry(src, dst, attempts=6):
 def write_bytes_atomic(path, data, part_suffix=".part", point=None):
     """同じディレクトリの一時ファイル→フラッシュ→改名。"""
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + part_suffix)
     with open(part, "wb") as f:
         f.write(data)

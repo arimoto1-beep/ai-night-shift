@@ -1,0 +1,54 @@
+"""整理・確認の AI への指示文（実 AI を接続した時に使う。Fake は構造化入力を使う）。"""
+import json
+
+RULES = """あなたは「AI夜勤」の整理担当です。利用者は IT やソフトウェア開発の知識がない人で、作りたいもの・困りごと・改善したいことを自由に書きました。
+次の原文の断片（各行の先頭が断片ID）を、人間が管理できる「平面バックログ」の仕事に整理してください。出力は JSON だけにしてください。
+
+守ること：
+1. 原文の要求と制約を1つも失わない。すべての断片に処分をつける：要求（受入基準から断片IDで参照）／文脈／参考情報／除外（理由つき）。要求を文脈や参考情報にしない。迷ったら要求にする。
+2. 仕事は、人間が見て選べる大きさにする。実行のための細かい分解はしない（それは別の工程）。不要な仕事を増やさない。1つの原文から作る仕事は{max_items}件まで。
+3. 既存のバックログ（下に一覧）と重複・関連する場合は、新しく作らず action="merge_into"（target に既存ID）にするか、relates_to に既存IDを書く。
+4. 開発だけでなく、調査（kind="investigate"）や確認（kind="verify"）も仕事にしてよい。利用者に仕事の種類を聞かない。
+5. 疑問が出たら区別する：調べれば解ける疑問は resolution="research" にして、調査の仕事に任せる（利用者に聞かない）。利用者にしか答えられない疑問だけ resolution="ask_user" にし、category は purpose（目的）/usage（使い方）/expectation（期待する動作）/constraint（守ってほしい条件）/priority（優先順位）のどれかにする。技術的な選択（言語・方式・道具など）を利用者に聞かない。質問は最小限に。
+6. 依存関係は depends_on に、新しい仕事なら ref、既存なら既存IDを書く。
+
+出力の形：
+{{"items":[{{"ref":"n1","action":"create"|"merge_into","target":"（merge_into の既存ID）","title":"短い題名","purpose":"目的（1〜2文）","kind":"develop|investigate|verify|other","criteria":[{{"text":"完了の条件","fragments":["断片ID",…]}}],"depends_on":[],"relates_to":[],"questions":[{{"text":"…","resolution":"ask_user|research","category":"…"}}]}}],
+ "dispositions":[{{"fragment":"断片ID","as":"requirement|context|reference|excluded","reason":"除外の理由など"}}]}}
+"""
+
+AUDIT = """次の断片は、整理で「要求ではない」（文脈・参考情報・除外）とされました。本当に要求（してほしいこと・守ってほしい条件・期待する動作）なのに落とされたものがあれば挙げてください。出力は JSON だけ：
+{{"missed":[{{"fragment":"断片ID","criterion":"完了の条件"}}]}}
+挙げるものがなければ {{"missed":[]}}。印（要求らしい表現あり）のあるものを特に注意して見てください。
+"""
+
+
+def organize_prompt(entries, backlog, max_items, feedback=""):
+    lines = [RULES.format(max_items=max_items), "\n## 原文の断片"]
+    for eid, frs in entries.items():
+        lines.append(f"[原文 {eid}]")
+        lines += [f"{f['id']}: {f['text']}" for f in frs]
+    lines.append("\n## 既存のバックログ")
+    lines += [f"{b['id']} ({b['kind']}): {b['title']} — {b['purpose'][:60]}" for b in backlog] or ["（なし）"]
+    if feedback:
+        lines.append("\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback)
+    return "\n".join(lines)
+
+
+def audit_prompt(frags):
+    return AUDIT + "\n" + "\n".join(f"{f['id']}: {f['text']}{' 【印】' if f.get('cue') else ''}（処分: {f['as']}）" for f in frags)
+
+
+def extract_json(text):
+    """応答から最初の JSON オブジェクトを取り出す（コードフェンスや前後の文章を許す）。"""
+    dec = json.JSONDecoder()
+    i = text.find("{")
+    while i != -1:
+        try:
+            obj, _ = dec.raw_decode(text[i:])
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            pass
+        i = text.find("{", i + 1)
+    raise ValueError("応答に JSON が見つかりません")

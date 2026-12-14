@@ -84,6 +84,7 @@ class Inbox:
             if m.get("deleted") and not include_deleted:
                 continue
             out.append(m)
+        out.sort(key=lambda m: (m.get("created_utc") or "", m["id"]))
         return out
 
     def resolve(self, ref):

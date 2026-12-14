@@ -7,7 +7,8 @@ from . import __version__, fsutil, gitx
 from .fsutil import StoreError
 from .inbox import Inbox, data_dir
 
-COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version"]
+COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
+            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger"]
 
 
 def _out(s=""):
@@ -146,6 +147,136 @@ def cmd_init(args, box):
     return 0
 
 
+KIND_JA = {"develop": "開発", "investigate": "調査", "verify": "確認", "other": "その他"}
+STATE_JA = {"organized": "整理済み", "ready": "準備完了", "needs_human": "ご回答待ち", "cancelled": "取り消し", "merged": "統合済み"}
+
+
+def _bl(box):
+    from .backlog import Backlog
+    return Backlog(box.data)
+
+
+def cmd_plan(args, box):
+    from .ai import RuleFake
+    from .ledger import Ledger, load_policy
+    from .inbox import package_dir
+    from .organize import Organizer
+    if not args.fake:
+        raise StoreError("実際の AI はまだ接続していません（未承認）。試験用の簡易 Fake で動かすには --fake（意味の理解はしません。実データには使わないでください）")
+    policy = load_policy(package_dir())
+    org = Organizer(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
+    made = org.run()
+    for r in org.report:
+        _out(r)
+    if not org.report:
+        _out("整理する新しい原文はありません")
+    if made:
+        _out("確認: ans backlog")
+    return 0
+
+
+def cmd_backlog(args, box):
+    bl = _bl(box)
+    items = {i["id"]: i for i in bl.items()}
+    n = 0
+    opens = {}
+    for d in bl.decisions("open"):
+        opens[d["item"]] = opens.get(d["item"], 0) + 1
+    for iid in bl.order():
+        it = items[iid]
+        if it["state"] in ("cancelled", "merged") and not args.all:
+            continue
+        n += 1
+        flags = []
+        if opens.get(iid):
+            flags.append(f"質問{opens[iid]}件")
+        if it.get("stale_source"):
+            flags.append("原文が訂正された")
+        if it.get("possible_dup_of"):
+            flags.append("重複の可能性:" + ",".join(it["possible_dup_of"]))
+        if it.get("audit_failed"):
+            flags.append("取りこぼし確認が未完")
+        f = f" ⚠ {' / '.join(flags)}" if flags else ""
+        _out(f"{n:>2}. {iid} [{KIND_JA.get(it['kind'], it['kind'])}/{STATE_JA.get(it['state'], it['state'])}] {it['title']}{f}")
+    if not n:
+        _out("（バックログは空です。登録は ans \"...\"、整理は ans plan）")
+    return 0
+
+
+def cmd_item(args, box):
+    bl = _bl(box)
+    it = bl.get_item(bl.resolve_item(args.id))
+    _out(f"{it['id']}  {it['title']}  [{KIND_JA.get(it['kind'])}/{STATE_JA.get(it['state'], it['state'])}]")
+    _out(f"目的: {it['purpose']}")
+    _out("完了の条件（原文の対応つき）:")
+    for c in it["criteria"]:
+        _out(f"  {c['id']}. {c['text']}" + ("  ※取りこぼし確認で追加" if c.get("from_audit") else ""))
+        for f in c["fragments"]:
+            _out(f"       原文 {f['id']}: 「{f['text']}」")
+    if it.get("depends_on"):
+        _out("先にやること: " + ", ".join(it["depends_on"]))
+    if it.get("relates_to"):
+        _out("関連: " + ", ".join(it["relates_to"]))
+    for c in it.get("clarifications", []):
+        _out(f"確認済み: {c['question']} → {c['answer']}")
+    return 0
+
+
+def cmd_move(args, box):
+    bl = _bl(box)
+    iid = bl.resolve_item(args.id)
+    if args.before:
+        bl.move(iid, "before", bl.resolve_item(args.before))
+    elif args.after:
+        bl.move(iid, "after", bl.resolve_item(args.after))
+    else:
+        bl.move(iid, "bottom" if args.bottom else "top")
+    _out("並び順を変更しました")
+    return 0
+
+
+def cmd_cancel(args, box):
+    bl = _bl(box)
+    bl.cancel(bl.resolve_item(args.id), args.reason or "")
+    _out("取り消しました（記録は残っています）")
+    return 0
+
+
+def cmd_questions(args, box):
+    bl = _bl(box)
+    ds = bl.decisions("open")
+    if not ds:
+        _out("ご回答待ちの質問はありません")
+    for d in ds:
+        _out(f"{d['id']}（{d['item']}）{d['text']}")
+    if ds:
+        _out("回答: ans answer D001 \"回答\"")
+    return 0
+
+
+def cmd_answer(args, box):
+    _bl(box).answer(args.id, " ".join(args.text))
+    _out("回答を記録しました")
+    return 0
+
+
+def cmd_release(args, box):
+    eid = box.resolve(args.id)
+    rel = box.data / "holds" / "released"
+    rel.mkdir(parents=True, exist_ok=True)
+    fsutil.write_bytes_atomic(rel / eid, b"released by human\n")
+    fsutil.append_event(box.data, "send_released", id=eid)
+    _out(f"外部の AI へ送ってよいと記録しました: {eid}")
+    return 0
+
+
+def cmd_ledger(args, box):
+    from .ledger import Ledger
+    s = Ledger(box.data).summary()
+    _out(f"AI 呼び出し: {s['calls']} 回（結果が未記録: {s['unfinished']}）  プロファイル別: {s['by_profile']}")
+    return 0
+
+
 def build():
     ap = argparse.ArgumentParser(prog="ans", description="AI夜勤：思いついた要望をそのまま登録する（S1）")
     sub = ap.add_subparsers(dest="cmd")
@@ -176,10 +307,33 @@ def build():
     p = sub.add_parser("init", help="データの場所を作り、.git/info/exclude に除外を追記する")
     p.add_argument("--repo", help="Git リポジトリ（省略時はデータの場所から探す）")
     sub.add_parser("version")
+    p = sub.add_parser("plan", help="未整理の原文を、バックログの仕事に整理する（平面バックログ分解）")
+    p.add_argument("--fake", action="store_true", help="試験用の簡易 Fake（実 AI は未接続）")
+    p = sub.add_parser("backlog", help="バックログの一覧（優先順）")
+    p.add_argument("--all", action="store_true")
+    p = sub.add_parser("item", help="仕事の詳細と原文の対応")
+    p.add_argument("id")
+    p = sub.add_parser("move", help="優先順を変える")
+    p.add_argument("id")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--top", action="store_true")
+    g.add_argument("--bottom", action="store_true")
+    g.add_argument("--before")
+    g.add_argument("--after")
+    p = sub.add_parser("cancel", help="仕事を取り消す")
+    p.add_argument("id")
+    p.add_argument("--reason")
+    sub.add_parser("questions", help="ご回答待ちの質問")
+    p = sub.add_parser("answer", help="質問に答える")
+    p.add_argument("id")
+    p.add_argument("text", nargs="+")
+    p = sub.add_parser("release", help="送信保留（機密の疑い）の原文を、外部へ送ってよいと記録する")
+    p.add_argument("id")
+    sub.add_parser("ledger", help="AI 呼び出しの記録の要約")
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list"}
+LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release"}
 
 
 def main(argv=None):

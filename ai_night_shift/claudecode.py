@@ -52,6 +52,23 @@ def evidence_of(check, init, argv):
             "tools_flag_empty": ("--tools" in argv and argv[argv.index("--tools") + 1] == "")}
 
 
+def parse_quota(events):
+    """出力ストリームの rate_limit_event から、利用枠の信号を取り出す（追加の呼び出しは要らない）。
+    取り出すのは、状態名・追加利用の有無・5 時間／週間の使用割合とリセット時刻だけ。値の単位と時刻の形式は【未確認】なので、そのまま保存し、
+    解釈（単位・古さ・範囲）は Ledger が政策で行う。信号がなければ None（0 や余裕ありとして扱わない）。"""
+    infos = [e.get("rate_limit_info") for e in events if isinstance(e, dict) and e.get("type") == "rate_limit_event"]
+    infos = [i for i in infos if isinstance(i, dict)]
+    if not infos:
+        return None
+    windows = {}
+    for i in infos:
+        for name, w in (i.get("unifiedWindows") or {}).items():
+            if name in ("five_hour", "seven_day") and isinstance(w, dict):
+                windows[name] = {"utilization": w.get("utilization"), "resets_at": w.get("resetsAt")}
+    return {"statuses": sorted({str(i.get("status")) for i in infos}), "overage_in_use": any(i.get("isUsingOverage") is True for i in infos),
+            "windows": windows}
+
+
 class ClaudeCodeAdapter:
     name = "claude-code"
 
@@ -119,6 +136,7 @@ class ClaudeCodeAdapter:
                  "plugins": init.get("plugins", "absent"), "slash_commands": init.get("slash_commands", "absent"),
                  "api_key_source": init.get("apiKeySource", "unknown"), "models": models, "tool_use": used_tools,
                  "stray_files": stray, "returncode": p.returncode, "init_seen": bool(init)}
+        quota = parse_quota(events)
         self.last = {**check, "init_keys": sorted(init.keys()), "plugins_note": PLUGIN_NOTE}
         ev = evidence_of(check, init, self.argv())
         problems = []
@@ -145,9 +163,9 @@ class ClaudeCodeAdapter:
         if not models or any(self.expect not in m.lower() for m in models):
             problems.append(f"想定外のモデルです: {models}（許可: {self.expect}）")
         if problems:
-            return Result("safety", text="; ".join(problems), model=",".join(models) or "unknown", stop_reason="safety_checks", evidence=ev)
+            return Result("safety", text="; ".join(problems), model=",".join(models) or "unknown", stop_reason="safety_checks", evidence=ev, quota=quota)
         if res is None:
-            return Result("error", model=",".join(models), stop_reason=f"結果が得られません（終了コード {p.returncode}）", evidence=ev)
+            return Result("error", model=",".join(models), stop_reason=f"結果が得られません（終了コード {p.returncode}）", evidence=ev, quota=quota)
         usage = {"input_tokens": res.get("usage", {}).get("input_tokens", "unknown"),
                  "output_tokens": res.get("usage", {}).get("output_tokens", "unknown"),
                  "cost_usd_estimate": res.get("total_cost_usd", "unknown")}
@@ -155,5 +173,7 @@ class ClaudeCodeAdapter:
         if res.get("is_error") or p.returncode != 0:
             low = (text or "").lower()
             status = "limit" if ("limit" in low or "usage" in low and "reached" in low) else ("auth" if "login" in low or "auth" in low else "error")
-            return Result(status, text="", usage=usage, model=",".join(models), stop_reason=str(res.get("subtype", "error")), evidence=ev)
-        return Result("ok", text, usage, ",".join(models), str(res.get("subtype", res.get("stop_reason", "unknown"))), note=PLUGIN_NOTE, evidence=ev)
+            if "rejected" in (quota or {}).get("statuses", []) and status == "error":
+                status = "limit"     # 追加利用なしで拒否された：利用上限として扱う（追加利用の兆候は Organizer が別に検出する）
+            return Result(status, text="", usage=usage, model=",".join(models), stop_reason=str(res.get("subtype", "error")), evidence=ev, quota=quota)
+        return Result("ok", text, usage, ",".join(models), str(res.get("subtype", res.get("stop_reason", "unknown"))), note=PLUGIN_NOTE, evidence=ev, quota=quota)

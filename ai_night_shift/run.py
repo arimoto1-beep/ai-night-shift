@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .backlog import KINDS, NEEDS
 from .fsutil import StoreError, append_event, crash_point, iso, read_json, utc_now, write_json_atomic
-from .ledger import BudgetStop
+from .ledger import BudgetStop, Halt, QuotaPause
 from .organize import Organizer, norm
 from .permits import Permits, active_criteria, content_hash
 from .prompts import extract_json
@@ -357,6 +357,10 @@ class Runner(Organizer):
             reason = str(e.reason if isinstance(e, BudgetStop) else e)
             if isinstance(e, BudgetStop) and reason.startswith("安全停止"):
                 cat = "safety"
+            elif isinstance(e, Halt):
+                cat = "halt"          # 人間が原因を確認するまで続ける停止（認証・追加利用など）
+            elif isinstance(e, QuotaPause):
+                cat = "quota"         # 利用枠の回復で続けられる停止
             rec["interrupted"] = {"category": cat, "reason": reason, "ts": iso(utc_now())}
             self.store.save(rec)
             cur = self.bl.get_item(iid)

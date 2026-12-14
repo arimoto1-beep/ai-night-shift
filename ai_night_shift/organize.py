@@ -9,7 +9,7 @@ from .backlog import KINDS, NEEDS, USER_CATEGORIES
 from .fsutil import append_event, crash_point, iso, utc_now
 import time
 
-from .ledger import BudgetStop
+from .ledger import BudgetStop, Halt, QuotaPause
 from .prompts import audit_prompt, extract_json, organize_prompt
 from .secrets import scan
 
@@ -197,8 +197,8 @@ class Organizer:
             raise BudgetStop("送信内容に機密の疑いがあるため、送信しませんでした")
         if time.time() - self.t0 > self.policy.get("max_run_seconds", 900):
             raise BudgetStop("今回の実行の全体の時間の上限に達しました")
-        self.ledger.gate(self.policy, self.run_id, len(prompt), self.profile)
-        cid = self.ledger.intent(self.profile, purpose, len(prompt), self.run_id)
+        qstate = self.ledger.gate(self.policy, self.run_id, len(prompt), self.profile, unattended=getattr(self, "unattended", False))
+        cid = self.ledger.intent(self.profile, purpose, len(prompt), self.run_id, quota_state=qstate)
         try:
             res = self.adapter.invoke(Request(self.profile, purpose, prompt, context))
         except Exception as e:  # noqa
@@ -209,9 +209,16 @@ class Organizer:
         except OSError:
             pass
         self.ledger.result(cid, res.status, res.usage, res.model, res.stop_reason, note=(res.text[:300] if res.status == "safety" else res.note),
-                           evidence=getattr(res, "evidence", None))
+                           evidence=getattr(res, "evidence", None), quota=getattr(res, "quota", None))
+        # 停止の区別（S6-1）：人間が解除すべき停止（Halt）と、利用枠の回復で続けられる停止（QuotaPause）。どちらも BudgetStop なので、既存の扱いは変わらない
         if res.status == "safety":
-            raise BudgetStop("安全停止: " + res.text)
+            raise Halt("安全停止: " + res.text, code="safety")
+        if (getattr(res, "quota", None) or {}).get("overage_in_use"):
+            raise Halt("追加利用（従量課金）の兆候を検出しました。アカウントの設定を確認してください", code="overage")
+        if res.status == "auth":
+            raise Halt("認証が切れている、または認証方式が想定と異なります。ログインの状態を確認してください", code="auth")
+        if res.status == "limit":
+            raise QuotaPause("AI サービスの利用上限に達しました", scope="limit")
         return res
 
     # ---- 整理の実行 ----

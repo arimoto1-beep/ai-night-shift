@@ -2,10 +2,10 @@
 import json
 import os
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .fsutil import iso, read_events, utc_now
+from .fsutil import iso, read_events
 
 
 class BudgetStop(Exception):
@@ -14,6 +14,22 @@ class BudgetStop(Exception):
     def __init__(self, reason):
         super().__init__(reason)
         self.reason = reason
+
+
+class QuotaPause(BudgetStop):
+    """利用枠・内部上限による停止。枠の回復（until：UTC のエポック秒。不明なら None）で続けられる。人間の操作は要らない。"""
+
+    def __init__(self, reason, scope="", until=None):
+        super().__init__(reason)
+        self.scope, self.until = scope, until
+
+
+class Halt(BudgetStop):
+    """人間が原因を確認するまで続ける停止（認証・追加利用・安全検査の失敗・利用枠の信号が確認できない無人運用）。枠が回復しても自動では再開しない。"""
+
+    def __init__(self, reason, code=""):
+        super().__init__(reason)
+        self.code = code
 
 
 DEFAULT_POLICY = {
@@ -30,7 +46,18 @@ DEFAULT_POLICY = {
     "max_code_rounds": 2,                 # E-1：コードの仕事で、AI に変更を返させる回数（確認コマンドの結果を見て直す往復を含む）
     "code_run_seconds": 60,               # E-1：確認コマンド1つの実行時間の上限（通信は遮断）
     "max_discoveries_per_run": 3,         # S4：1回の実行で、発見した仕事として追加できる件数
+    # ---- S6-1：利用枠の信号。既定はすべて「判定しない」（MVP-2 の動作を変えない）。数値は実 AI での較正（S6-6）の後に人間が決める ----
+    "max_calls_per_week": None,           # 直近 7 日の呼び出し回数の上限（内部の安全網。None なら見ない）
+    "quota_unit": None,                   # 信号の単位：None（未確認。信号は「不明」として扱う）／"fraction"（0〜1）／"percent"（0〜100）
+    "quota_max_age_seconds": 900,         # これより古い信号は「不明」
+    "quota_attribution_seconds": 600,     # 直前の観測との間隔がこれ以内の増分だけを、AI夜勤の消費とみなす（人間の利用が混ざりうる上側の見積り）
+    "quota_resume_margin_seconds": 120,   # 枠のリセット時刻の後に置く余裕
+    "quota_five_hour_stop_at": None,      # 5 時間枠の使用割合がこれ以上なら新規呼び出しを止める（アカウント全体の値）
+    "quota_week_ceiling": None,           # 週間枠の使用割合がこれ以上なら止める。普段使い用の枠を残す（アカウント全体の値）
+    "quota_own_week_share": None,         # AI夜勤自身の週間消費（推定）がこれ以上なら止める
 }
+
+QUOTA_WINDOWS = ("five_hour", "seven_day")
 
 
 def load_policy(pkg):
@@ -41,9 +68,25 @@ def load_policy(pkg):
     return pol
 
 
+def clean_quota(q):
+    """信号から、判定に要る値だけを取り出す（数値・真偽・短い状態名のみ。アカウント情報は持たない）。"""
+    if not isinstance(q, dict):
+        return None
+    out = {"statuses": sorted(str(x)[:20] for x in (q.get("statuses") or []))[:5],
+           "overage_in_use": q.get("overage_in_use") is True, "windows": {}}
+    for name in QUOTA_WINDOWS:
+        w = (q.get("windows") or {}).get(name)
+        if isinstance(w, dict):
+            u, r = w.get("utilization"), w.get("resets_at")
+            out["windows"][name] = {"utilization": float(u) if isinstance(u, (int, float)) and not isinstance(u, bool) else None,
+                                    "resets_at": float(r) if isinstance(r, (int, float)) and not isinstance(r, bool) and 1e9 < r < 1e10 else None}
+    return out
+
+
 class Ledger:
-    def __init__(self, data):
+    def __init__(self, data, now=None):
         self.path = Path(data) / "ledger" / "ledger.jsonl"
+        self._now = now or (lambda: datetime.now(timezone.utc))      # 試験で時計を差し替える
 
     def _append(self, rec):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -55,17 +98,23 @@ class Ledger:
         finally:
             os.close(fd)
 
-    def intent(self, profile, purpose, input_chars, run_id):
+    def intent(self, profile, purpose, input_chars, run_id, quota_state=None):
         cid = uuid.uuid4().hex[:12]
-        self._append({"ts": iso(utc_now()), "type": "intent", "call_id": cid, "run": run_id, "profile": profile,
-                      "purpose": purpose, "input_chars": input_chars})
+        rec = {"ts": iso(self._now()), "type": "intent", "call_id": cid, "run": run_id, "profile": profile,
+               "purpose": purpose, "input_chars": input_chars}
+        if quota_state:
+            rec["quota_state"] = quota_state      # 呼び出しの時点の利用枠の状態（ok／off／unknown:理由）。取れない値は欠測として残す
+        self._append(rec)
         return cid
 
-    def result(self, cid, status, usage, model, stop_reason="unknown", note="", evidence=None):
-        rec = {"ts": iso(utc_now()), "type": "result", "call_id": cid, "status": status,
+    def result(self, cid, status, usage, model, stop_reason="unknown", note="", evidence=None, quota=None):
+        rec = {"ts": iso(self._now()), "type": "result", "call_id": cid, "status": status,
                "usage": usage, "model": model or "unknown", "stop_reason": stop_reason, "note": note}
         if evidence:
             rec["evidence"] = evidence
+        q = clean_quota(quota)
+        if q:
+            rec["quota"] = q
         self._append(rec)
 
     def records(self):
@@ -94,7 +143,110 @@ class Ledger:
     def count_profile(self, profile):
         return sum(1 for r in self.records() if r.get("type") == "intent" and r.get("profile") == profile)
 
-    def gate(self, policy, run_id, input_chars, profile=None):
+    # ---- 利用枠の信号（S6-1）。事前に問い合わせる手段はないので、直前の呼び出しの信号だけを使う。確認のためだけの呼び出しはしない ----
+    @staticmethod
+    def _epoch(ts):
+        return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc).timestamp()
+
+    def observations(self):
+        """信号のある結果を時刻順に返す：[(エポック秒, 信号)]"""
+        out = []
+        for r in self.records():
+            if r.get("type") == "result" and r.get("quota"):
+                try:
+                    out.append((self._epoch(r["ts"]), r["quota"]))
+                except ValueError:
+                    pass
+        return out
+
+    @staticmethod
+    def _scale(policy):
+        return {"fraction": 1.0, "percent": 100.0}.get(policy.get("quota_unit"))
+
+    def window_state(self, policy, name, now=None):
+        """('ok', 割合, リセット時刻) か ('unknown', 理由, None)。単位が未確認・古い・範囲外・リセット後は「不明」（0 や余裕ありとして扱わない）。"""
+        now = now if now is not None else self._now().timestamp()
+        scale = self._scale(policy)
+        if scale is None:
+            return "unknown", "信号の単位が未確認です", None
+        obs = self.observations()
+        if not obs:
+            return "unknown", "利用枠の信号がまだ得られていません", None
+        t, q = obs[-1]
+        if now - t > policy.get("quota_max_age_seconds", 900):
+            return "unknown", "利用枠の信号が古いです", None
+        w = (q.get("windows") or {}).get(name)
+        if not w or w.get("utilization") is None:
+            return "unknown", f"{name} の信号がありません", None
+        if w.get("resets_at") is not None and w["resets_at"] <= now:
+            return "unknown", f"{name} の枠がリセットされた後で、信号が無効です", None
+        u = w["utilization"] / scale
+        if not 0.0 <= u <= 1.0:
+            return "unknown", f"{name} の値が範囲外です", None
+        return "ok", u, w.get("resets_at")
+
+    def own_week(self, policy, now=None):
+        """AI夜勤自身の、今の週間枠での消費の推定（割合）。直前の観測との間隔が短い呼び出しの増分だけを足す。
+        増分には、その間の人間の利用が混ざりうるので上側の見積り。直前の観測がない呼び出しの回数は unattributed。"""
+        scale = self._scale(policy)
+        if scale is None:
+            return None
+        now = now if now is not None else self._now().timestamp()
+        total, unattr, prev = 0.0, 0, None
+        cur = None
+        for t, q in self.observations():
+            w = (q.get("windows") or {}).get("seven_day") or {}
+            u, rs = w.get("utilization"), w.get("resets_at")
+            if u is None or rs is None or rs <= now - 1:
+                prev = None
+                continue
+            cur = cur if cur is not None else rs
+            if rs != cur and abs(rs - cur) > 60:      # 別の週の窓
+                if rs > cur:
+                    cur, total, unattr = rs, 0.0, 0
+                else:
+                    prev = None
+                    continue
+            if prev and prev[2] == rs and t - prev[0] <= policy.get("quota_attribution_seconds", 600):
+                total += max(0.0, (u - prev[1]) / scale)
+            else:
+                unattr += 1
+            prev = (t, u, rs)
+        return {"share": round(total, 6), "unattributed_calls": unattr}
+
+    def quota_check(self, policy, unattended=False, now=None):
+        """呼び出しの前の利用枠の判定。戻り値は状態の文字列（ok／off／unknown:理由）。止めるべきときは例外。"""
+        now = now if now is not None else self._now().timestamp()
+        obs = self.observations()
+        if obs and now - obs[-1][0] <= policy.get("quota_max_age_seconds", 900) and obs[-1][1].get("overage_in_use"):
+            raise Halt("直近の呼び出しで追加利用（従量課金）の兆候がありました。アカウントの設定を確認してください", code="overage")
+        margin = policy.get("quota_resume_margin_seconds", 120)
+        rules = [("five_hour", policy.get("quota_five_hour_stop_at"), "5 時間枠"), ("seven_day", policy.get("quota_week_ceiling"), "週間枠")]
+        states, unknown = [], None
+        for name, limit, label in rules:
+            kind, a, reset = self.window_state(policy, name, now)
+            if kind == "unknown":
+                unknown = unknown or a
+                continue
+            if limit is not None and a >= limit:
+                raise QuotaPause(f"{label}の使用割合が上限（{limit}）に達しています（現在 {a:.3f}）", scope=name,
+                                 until=(reset + margin) if reset else None)
+            states.append(name)
+        share = policy.get("quota_own_week_share")
+        if share is not None:
+            own = self.own_week(policy, now)
+            kind, _, reset = self.window_state(policy, "seven_day", now)
+            if own and own["share"] >= share:
+                raise QuotaPause(f"AI夜勤自身の今週の消費（推定 {own['share']:.3f}）が上限（{share}）に達しています", scope="own_week",
+                                 until=(reset + margin) if reset else None)
+        if unknown:
+            # 取れない・古い・単位が未確認の信号は「余裕あり」として扱わない。無人の運用では続けない
+            if unattended:
+                raise Halt(f"利用枠の信号を確認できないため、無人では続けません（{unknown}）", code="quota_unknown")
+            return "unknown:" + unknown
+        return "ok" if states else "off"
+
+    def gate(self, policy, run_id, input_chars, profile=None, unattended=False, now=None):
         cap = policy.get("max_calls_total_by_profile", {}).get(profile)
         if cap is not None and self.count_profile(profile) >= cap:
             raise BudgetStop(f"{profile} の合計呼び出し回数の上限（{cap} 回）に達しました")
@@ -102,8 +254,12 @@ class Ledger:
             raise BudgetStop(f"1回の入力が上限を超えます（{input_chars} > {policy['max_input_chars']} 文字）")
         if self.count_calls(run=run_id) >= policy["max_calls_per_run"]:
             raise BudgetStop("今回の実行の呼び出し回数の上限に達しました")
-        if self.count_calls(since=utc_now() - timedelta(days=1)) >= policy["max_calls_per_day"]:
+        if self.count_calls(since=self._now() - timedelta(days=1)) >= policy["max_calls_per_day"]:
             raise BudgetStop("1日の呼び出し回数の上限に達しました")
+        wk = policy.get("max_calls_per_week")
+        if wk is not None and self.count_calls(since=self._now() - timedelta(days=7)) >= wk:
+            raise QuotaPause(f"直近 7 日の呼び出し回数の上限（{wk} 回）に達しました", scope="internal_week")
+        return self.quota_check(policy, unattended=unattended, now=now)
 
     def summary(self):
         recs = self.records()

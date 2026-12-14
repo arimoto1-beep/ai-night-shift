@@ -232,6 +232,12 @@ class Reviser(Runner):
             raise StoreError("取り込める成果物がありません")
         return it, st, self.vs.get(iid, st["current"])
 
+    @staticmethod
+    def _need_review(it):
+        """人間のレビュー（R2）が必要な仕事は、レビュー待ち（in_review）か採用済みを経ていなければ、採用できない（レビューの省略を防ぐ）。"""
+        if it.get("assurance") == "R2" and it["state"] == "accepted":
+            raise StoreError("この仕事は人間のレビュー（R2）が必要ですが、レビュー待ちの状態を経ていません。採用できません")
+
     def _next_id(self):
         self.rev_dir.mkdir(parents=True, exist_ok=True)
         nums = [int(p.stem[1:]) for p in self.rev_dir.glob("V*.json")]
@@ -451,6 +457,16 @@ class Reviser(Runner):
             dest = mine[-1]["dest"]
         return dict(deliver.check(target["files"], dest), version=n, dest=str(Path(dest).resolve()))
 
+    def export_dests(self, iid, version=None):
+        """その版を取り出した場所（重複なし、新しい順）。"""
+        it, st, v = self._load(iid)
+        n = int(version or st["current"])
+        out = []
+        for e in reversed(st["exports"]):
+            if e["version"] == n and e["dest"] not in out:
+                out.append(e["dest"])
+        return out
+
     def confirm(self, iid, result, note="", version=None, dest=None, evidence=None):
         """人間が、対象プロジェクトの既存の環境で確かめた結果を記録する（コードの版だけ）。
         取り出した場所があれば、取り出したファイルが版と同一であることも確かめて記録する（異なれば、合格は記録できない）。evidence：実行結果のファイル。"""
@@ -463,6 +479,8 @@ class Reviser(Runner):
         if target.get("files") is None:
             raise StoreError("人間による確認の記録は、コードの成果物の版に対して行います")
         exp = {"state": "none"}
+        if dest is None and len(self.export_dests(iid, n)) > 1:
+            raise StoreError("この版は、複数の場所に取り出しています。確かめた場所を --dest で指定してください: " + ", ".join(self.export_dests(iid, n)))
         if dest is not None or any(e["version"] == n for e in st["exports"]):
             ck = self.verify_export(iid, dest, n)
             exp = {"state": "identical" if ck["ok"] else "different", "dest": ck["dest"], "missing": ck["missing"], "modified": ck["modified"]}
@@ -482,6 +500,7 @@ class Reviser(Runner):
     def adopt(self, iid, anyway=False):
         """戻り値：{"adopted": bool, ...}。安全条件・機械的な必須検査・権限制御は、anyway でも迂回できない。"""
         it, st, v = self._load(iid)
+        self._need_review(it)
         cur = st["current"]
         if st["adopted"] == cur:
             raise StoreError("この版は、すでに採用済みです")

@@ -14,6 +14,8 @@ def content_hash(item):
     """仕事の内容・制約の指紋。題名・目的・種類・製品全体への適用・生きている完了条件・依存。並び順・関連づけ・状態は含めない。"""
     core = {"title": item.get("title"), "purpose": item.get("purpose"), "kind": item.get("kind"), "scope": item.get("scope", "item"),
             "criteria": [c["text"] for c in active_criteria(item)], "depends_on": sorted(item.get("depends_on", []))}
+    if item.get("assurance") == "R2":     # 人間のレビュー（R2）の指定は、許可と対応づける。変わると許可が外れる（R0・R1 の既存の指紋は変えない）
+        core["assurance"] = "R2"
     if item.get("needs"):     # AI が判断した「必要な能力」。変わると許可が外れる（未設定の既存の仕事の指紋は変えない）
         core["needs"] = item["needs"]
     return hashlib.sha256(json.dumps(core, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
@@ -73,7 +75,7 @@ class Permits:
         if item.get("state") in ("cancelled", "merged") or item.get("stale_source"):
             return "仕事が取り消し・統合された、またはもとの文章が訂正されたため"
         if cur[1]["hash"] != content_hash(item):
-            return "内容が変わったため"
+            return "内容、または人間のレビュー（R2）の指定が変わったため"
         return "製品全体に適用する条件が変わったため"
 
     def check_before_run(self, item):

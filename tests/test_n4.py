@@ -153,6 +153,20 @@ class Confirm(N4Base):
         self.assertEqual(st["human_checks"][-1]["version"], 1)
 
 
+class MultipleDests(N4Base):
+    def test_check_without_dest_covers_all_and_confirm_needs_dest(self):
+        d2 = os.path.join(self.dest_tmp.name, "proj2")
+        self.rv.export("T003", self.dest)
+        self.rv.export("T003", d2)
+        self.assertEqual(self.rv.export_dests("T003"), [str(Path(d2).resolve()), str(Path(self.dest).resolve())])
+        Path(self.dest, "calc.py").write_text("x", encoding="utf-8")            # 古い方の取り出し先だけを変えた
+        with self.assertRaises(StoreError) as cm:
+            self.rv.confirm("T003", "pass")                                     # どちらを確かめたか分からないので、場所の指定が要る
+        self.assertIn("--dest", str(cm.exception))
+        self.assertTrue(self.rv.confirm("T003", "pass", dest=d2)["export"]["state"] == "identical")
+        self.assertEqual(self.rv.confirm("T003", "fail", dest=self.dest)["export"]["state"], "different")
+
+
 class CliSmoke(N4Base):
     def run_cli(self, *argv):
         buf, old = io.StringIO(), os.environ.get("ANS_DATA")
@@ -172,6 +186,8 @@ class CliSmoke(N4Base):
         self.assertIn("実行しません", out)
         self.assertIn("ans confirm", out)
         self.assertEqual(self.run_cli("export", "T003", "--check")[0], 0)
+        rc, out = self.run_cli("export", "T003", self.dest)
+        self.assertIn("すでに同じ内容で入っています", out)
         Path(self.dest, "calc.py").write_text("x", encoding="utf-8")
         rc, out = self.run_cli("export", "T003", "--check")
         self.assertEqual(rc, 1)

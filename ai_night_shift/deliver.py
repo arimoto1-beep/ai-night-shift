@@ -96,7 +96,8 @@ def read_evidence(path, limit=1500, cap=200_000):
     """人間が実行した結果のファイルを、記録用に要約する（名前・指紋・大きさ・冒頭）。機密の疑いがあれば冒頭は載せない。"""
     if not os.path.isfile(path):
         raise StoreError(f"結果のファイルが見つかりません: {path}")
-    raw = open(path, "rb").read(cap + 1)
+    with open(path, "rb") as f:
+        raw = f.read(cap + 1)
     if len(raw) > cap:
         raise StoreError(f"結果のファイルが大きすぎます（{cap} バイトまで）")
     text = raw.decode("utf-8", errors="replace")

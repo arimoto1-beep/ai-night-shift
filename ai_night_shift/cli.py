@@ -285,6 +285,8 @@ def cmd_backlog(args, box):
             flags.append("取りこぼし確認が未完")
         if it.get("scope") == "product_wide":
             flags.append("製品全体に適用")
+        if it.get("assurance") == "R2":
+            flags.append("人間のレビューが必要")
         f = f" ⚠ {' / '.join(flags)}" if flags else ""
         _out(f"{n:>2}. {iid} [{KIND_JA.get(it['kind'], it['kind'])}/{_permit_label(it, permits)}] {it['title']}{f}")
     if not n:
@@ -317,6 +319,8 @@ def cmd_item(args, box):
         _out(f"あなたの修正（{c['id']}）: 「{c['text']}」")
     if it.get("needs"):
         _out(f"実行に必要な能力（AI の判断）: {it['needs']}")
+    if it.get("assurance") == "R2":
+        _out("人間のレビュー（R2）: 実行後に「要確認」になり、あなたが ans adopt で承認するまで採用されません")
     if it.get("origin") == "ai_discovered":
         d = it.get("discovered_from", {})
         _out(f"※ AI が実行中に見つけた仕事です（{d.get('item')} の実行 {d.get('run')} で。理由: {d.get('reason')}）")
@@ -414,9 +418,17 @@ def cmd_allow(args, box):
     if not ids:
         _out("許可できる仕事がありません")
         return 0
-    rec, refused = pm.grant([bl.get_item(i) for i in ids], bl.decisions("open"), args.note or "")
+    cand = [bl.get_item(i) for i in ids]
+    if args.review:      # 人間のレビュー（R2）の指定。許可の指紋に含めて許可する（許可できなかった仕事の指定は変えない）
+        cand = [dict(it, assurance="R2") for it in cand]
+    rec, refused = pm.grant(cand, bl.decisions("open"), args.note or "")
     for i, why in refused:
         _out(f"許可できません {i}: {why}")
+    if rec and args.review:
+        for g in rec["items"]:
+            it = bl.get_item(g["item"])
+            it["assurance"] = "R2"
+            bl.save_item(it)
     if rec:
         for g in rec["items"]:
             it = bl.get_item(g["item"])
@@ -425,6 +437,9 @@ def cmd_allow(args, box):
                 it["state"] = "ready"
                 bl.save_item(it)
         _out(f"実行を許可しました（{rec['id']}）: " + ", ".join(g["item"] for g in rec["items"]))
+        r2 = [g["item"] for g in rec["items"] if bl.get_item(g["item"]).get("assurance") == "R2"]
+        if r2:
+            _out("※人間のレビュー（R2）が必要な仕事: " + ", ".join(r2) + "。実行後は「要確認」になり、あなたが内容を読んで ans adopt で承認するまで、採用されません")
         _out("※許可は、仕事の内容が変わると外れます。許可された仕事の中の細かい作業ごとの確認は求めません")
         from .inbox import package_dir
         from .ledger import load_policy
@@ -627,19 +642,28 @@ def cmd_export(args, box):
     rv = _reviser(args, box, False)
     iid = bl_id(box, args.id)
     if args.check:
-        r = rv.verify_export(iid, args.dest, args.version)
-        if r["ok"]:
-            _out(f"v{r['version']} と同一です（{r['dest']}）")
-            return 0
-        _out(f"v{r['version']} と異なります（{r['dest']}）: " + "、".join([f"{m}（ない）" for m in r["missing"]] + [f"{m}（内容が違う）" for m in r["modified"]]))
-        return 1
+        dests = [args.dest] if args.dest else rv.export_dests(iid, args.version)       # 場所を省くと、その版を取り出したすべての場所
+        if not dests:
+            raise StoreError("この版は、まだ取り出していません（ans export）")
+        rc = 0
+        for d in dests:
+            r = rv.verify_export(iid, d, args.version)
+            if r["ok"]:
+                _out(f"v{r['version']} と同一です（{r['dest']}）")
+            else:
+                rc = 1
+                _out(f"v{r['version']} と異なります（{r['dest']}）: " + "、".join([f"{m}（ない）" for m in r["missing"]] + [f"{m}（内容が違う）" for m in r["modified"]]))
+        return rc
     if not args.dest:
         raise StoreError("取り出し先を指定してください: ans export <仕事> <フォルダ>")
     r = rv.export(iid, args.dest, args.version)
     for k, lab in (("new", "取り出した"), ("same", "すでに同じ内容（そのまま）")):
         for f in r[k]:
             _out(f"  {lab}: {f}")
-    _out(f"v{r['version']} を {r['dest']} に取り出しました（AI夜勤は実行しません。既存のファイルは上書きしていません）")
+    if r["new"]:
+        _out(f"v{r['version']} を {r['dest']} に取り出しました（AI夜勤は実行しません。既存のファイルは上書きしていません）")
+    else:
+        _out(f"v{r['version']} は、{r['dest']} にすでに同じ内容で入っています（何も書いていません）")
     _out(f"実行は、あなたが対象プロジェクトの既存の環境で行ってください。実行後は: ans confirm {iid} pass|fail [メモ] --evidence <結果のファイル>")
     return 0
 
@@ -924,6 +948,7 @@ def build():
     p.add_argument("ids", nargs="*")
     p.add_argument("--all", action="store_true", help="許可できる仕事をすべて")
     p.add_argument("--note")
+    p.add_argument("--review", action="store_true", help="この仕事は、実行後に人間のレビューを必須にする（R2。許可と同時に指定する）")
     p = sub.add_parser("revoke", help="実行の許可を取り消す")
     p.add_argument("id")
     p = sub.add_parser("run", help="実行を許可した仕事を実行する")

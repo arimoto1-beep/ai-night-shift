@@ -128,6 +128,33 @@ def validate(obj, frs_by_id, existing, policy, entry_ids):
     return refs, disp, cited
 
 
+def make_alias(entries):
+    """AI に見せる短い断片ID（E1-1 など）。実際のIDは長く、写し間違いやすいため。"""
+    to_alias = {}
+    for i, (e, fl) in enumerate(entries.items(), 1):
+        for f in fl:
+            to_alias[f["id"]] = f"E{i}-{f['n']}"
+    return to_alias
+
+
+def to_prompt(text, to_alias):
+    for long in sorted(to_alias, key=len, reverse=True):
+        text = text.replace(long, to_alias[long])
+    return text
+
+
+def from_alias(obj, to_alias):
+    """AI の応答の断片IDを、実際のIDへ戻す（実際のIDや未知の値はそのまま）。"""
+    back = {a: l for l, a in to_alias.items()}
+    if isinstance(obj, dict):
+        return {k: ([back.get(x, x) for x in v] if k == "fragments" and isinstance(v, list)
+                    else back.get(v, v) if k == "fragment" and isinstance(v, str) else from_alias(v, to_alias))
+                for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [from_alias(x, to_alias) for x in obj]
+    return obj
+
+
 class Organizer:
     def __init__(self, box, backlog, ledger, policy, adapter, profile="fake", run_id=None):
         self.box, self.bl, self.ledger, self.policy = box, backlog, ledger, policy
@@ -180,8 +207,19 @@ class Organizer:
         picked, held = self.candidates()
         for eid, kinds in held:
             self.report.append(f"送信保留（機密の疑い: {', '.join(kinds)}）: {eid}。外へ送ってよい内容なら ans release {eid}")
-        chunks, cur, size = [], [], 0
-        texts = {}
+        chunks, texts = self._chunks(picked)
+        made = []
+        for ch in chunks:
+            try:
+                made += self._organize_chunk(ch, texts)
+            except BudgetStop as b:
+                self.report.append(f"停止（品質の問題ではありません。{b.reason}）。残りは次回の実行で整理します")
+                break
+        self._mark_stale()
+        return made
+
+    def _chunks(self, picked):
+        chunks, cur, size, texts = [], [], 0, {}
         for eid in picked:
             meta, text = self.box.get(eid)
             t = text.decode("utf-8", errors="replace")
@@ -195,15 +233,19 @@ class Organizer:
             size += len(t)
         if cur:
             chunks.append(cur)
-        made = []
+        return chunks, texts
+
+    def preview(self):
+        """AI を呼ばずに、送る内容（指示文＋原文の断片＋既存の一覧）をそのまま作る。送信前の人間の確認用。"""
+        picked, held = self.candidates()
+        chunks, texts = self._chunks(picked)
+        existing = [i for i in self.bl.items() if i["state"] not in ("cancelled", "merged")]
+        summary = [{"id": i["id"], "kind": i["kind"], "title": i["title"], "purpose": i["purpose"]} for i in existing]
+        out = []
         for ch in chunks:
-            try:
-                made += self._organize_chunk(ch, texts)
-            except BudgetStop as b:
-                self.report.append(f"停止（品質の問題ではありません。{b.reason}）。残りは次回の実行で整理します")
-                break
-        self._mark_stale()
-        return made
+            entries = {e: fragments(e, texts[e]) for e in ch}
+            out.append((ch, to_prompt(organize_prompt(entries, summary, self.policy["max_new_items_per_entry"]), make_alias(entries))))
+        return out, held
 
     def _organize_chunk(self, eids, texts):
         entries = {e: fragments(e, texts[e]) for e in eids}
@@ -212,13 +254,14 @@ class Organizer:
         summary = [{"id": i["id"], "kind": i["kind"], "title": i["title"], "purpose": i["purpose"]} for i in existing.values()]
         feedback, obj = "", None
         for attempt in (1, 2):
-            prompt = organize_prompt(entries, summary, self.policy["max_new_items_per_entry"], feedback)
+            alias = make_alias(entries)
+            prompt = to_prompt(organize_prompt(entries, summary, self.policy["max_new_items_per_entry"], to_prompt(feedback, alias)), alias)
             res = self.call("organize", prompt, {"entries": entries, "backlog": summary})
             if res.status != "ok":
                 self.report.append(f"AI の応答が得られませんでした（{res.status}）。{', '.join(eids)} は次回に回します")
                 return []
             try:
-                obj = extract_json(res.text)
+                obj = from_alias(extract_json(res.text), alias)
                 refs, disp, cited = validate(obj, frs, existing, self.policy, eids)
                 break
             except (ValueError, Invalid) as e:
@@ -317,11 +360,12 @@ class Organizer:
         self.bl.save_item(item)
 
     def _audit(self, nonreq, refs, frs, disp, cited, obj):
-        res = self.call("audit", audit_prompt(nonreq), {"fragments": nonreq})
+        alias = {f["id"]: f"X{i}" for i, f in enumerate(nonreq, 1)}
+        res = self.call("audit", to_prompt(audit_prompt(nonreq), alias), {"fragments": nonreq})
         if res.status != "ok":
             return False
         try:
-            missed = extract_json(res.text).get("missed", [])
+            missed = from_alias(extract_json(res.text), alias).get("missed", [])
         except ValueError:
             return False
         for m in missed:

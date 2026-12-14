@@ -90,6 +90,18 @@ class Flow(Base):
         self.assertEqual(o.candidates()[0], [e])      # 原文は未整理のまま残る
         self.assertTrue(any("保存していません" in r for r in o.report))
 
+    def test_short_ids_shown_to_ai_and_mapped_back(self):
+        e = self.add("家計簿を作りたい。スマホで見たい")
+        fr = fragments(e, "家計簿を作りたい。スマホで見たい")
+        short = {"items": [{**self.simple(e), "criteria": [{"text": "a", "fragments": ["E1-1"]}, {"text": "b", "fragments": ["E1-2"]}]}], "dispositions": []}
+        o = self.org([J(short)])
+        o.run()
+        self.assertIn("E1-1: 家計簿を作りたい。", self.adapter.calls[0].prompt)
+        self.assertNotIn(fr[0]["id"], self.adapter.calls[0].prompt.split("## 原文の断片")[1])
+        t = self.bl.get_item("T001")
+        self.assertEqual(t["criteria"][0]["fragments"][0]["id"], fr[0]["id"])      # 保存は実際のID
+        self.assertEqual([d["fragment"] for d in self.bl.batches()[0]["dispositions"]], [fr[0]["id"], fr[1]["id"]])
+
     def test_fenced_json_accepted(self):
         self.assertEqual(extract_json("説明\n```json\n{\"a\": 1}\n```"), {"a": 1})
 
@@ -382,6 +394,17 @@ class Cli(Base):
         self.assertIn("1 回", out)
         rc, out, _ = self.run_cli("plan", "--fake")
         self.assertIn("新しい原文はありません", out)
+
+    def test_show_prompt_does_not_call_or_write(self):
+        self.add("家計簿を作りたい")
+        self.add("password = abcdefgh12345678")
+        rc, out, _ = self.run_cli("plan", "--show-prompt")
+        self.assertEqual(rc, 0)
+        self.assertIn("家計簿を作りたい", out)
+        self.assertNotIn("abcdefgh12345678", out)
+        self.assertIn("AI は呼んでいません", out)
+        self.assertFalse((self.data / "ledger").exists())
+        self.assertFalse((self.data / "organized").exists())
 
     def test_questions_answer_release_cli(self):
         e = self.add("token = abcdefgh12345678")

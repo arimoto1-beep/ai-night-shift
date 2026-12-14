@@ -161,6 +161,18 @@ def cmd_plan(args, box):
     from .ledger import Ledger, load_policy
     from .inbox import package_dir
     from .organize import Organizer
+    if args.show_prompt:
+        policy = load_policy(package_dir())
+        org = Organizer(box, _bl(box), Ledger(box.data), policy, None, profile="fake")
+        prompts, held = org.preview()
+        for eids, pr in prompts:
+            _out(f"=== 送信する内容（原文 {len(eids)} 件、{len(pr)} 文字）。AI は呼んでいません ===")
+            _out(pr)
+        for eid, kinds in held:
+            _out(f"（送信保留・含まれません: {eid} 機密の疑い {', '.join(kinds)}）")
+        if not prompts:
+            _out("送る内容はありません")
+        return 0
     if not args.fake:
         raise StoreError("実際の AI はまだ接続していません（未承認）。試験用の簡易 Fake で動かすには --fake（意味の理解はしません。実データには使わないでください）")
     policy = load_policy(package_dir())
@@ -309,6 +321,7 @@ def build():
     sub.add_parser("version")
     p = sub.add_parser("plan", help="未整理の原文を、バックログの仕事に整理する（平面バックログ分解）")
     p.add_argument("--fake", action="store_true", help="試験用の簡易 Fake（実 AI は未接続）")
+    p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
     p = sub.add_parser("backlog", help="バックログの一覧（優先順）")
     p.add_argument("--all", action="store_true")
     p = sub.add_parser("item", help="仕事の詳細と原文の対応")

@@ -83,3 +83,20 @@ class FakeWorkspaceEnv:
     def teardown(self, ws):
         import shutil
         shutil.rmtree(ws.path, ignore_errors=True)
+
+
+class NoExecEnv(FakeWorkspaceEnv):
+    """no_exec（標準の最小構成）：生成コードを実行しない。環境の構築は要らない。AI が書いた変更は、Guard が検証して作業コピーにだけ書く。
+    作業領域の隔離（workspace_isolation）は、AI が道具を持たない（ツールなし）ことと、Guard だけが書くことによる。確認コマンドは実行せず、提案として成果物に載せる。
+    code_exec の仕事も、**人間が設定した方式として**、この環境では「実行しない結果」を返す（自動の切り替えではない）。"""
+    name = "no-exec-env"
+    executes = False
+
+    def __init__(self, base, source=None):
+        super().__init__(base, caps={"workspace_isolation": "verified"}, source=source)
+
+    def required_caps(self, need):
+        return ["workspace_isolation"] if need in ("workspace_files", "code_exec") else [need]
+
+    def run(self, ws, command, limits):
+        raise RuntimeError("no_exec の環境では、コードを実行しません")

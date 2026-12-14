@@ -104,6 +104,15 @@ class RuleFake:
                 else:
                     out.append({"n": n, "kind": "unclear", "ops": [], "question": "どの部分を、どう直したいですか"})
             return Result("ok", json.dumps({"instructions": out}, ensure_ascii=False), model="fake")
+        if req.purpose == "code":         # 試験用：決まった1ファイルを返す（意味の理解も実行もしない）
+            c = req.context["ctx"]
+            return Result("ok", json.dumps({"status": "done", "summary": "（試験用の結果）", "changes": [{"path": "README.txt", "content": "（試験用）\n"}],
+                                           "run": ["python -m unittest"], "criteria": [{"id": x["id"], "met": True, "evidence": "（試験用）"} for x in c["item"]["criteria"]],
+                                           "global": [{"item": g["id"], "criterion": x["id"], "result": "not_applicable", "evidence": "（試験用）"}
+                                                      for g in c["global"] for x in g["criteria"]]}, ensure_ascii=False), model="fake")
+        if req.purpose == "code_revise":
+            return Result("ok", json.dumps({"instructions": [{"n": n, "kind": "unclear", "question": "どの部分を、どう直したいですか"}
+                                                             for n, _ in enumerate(req.context["instructions"], 1)], "summary": "", "changes": [], "run": []}, ensure_ascii=False), model="fake")
         if req.purpose == "audit":
             return Result("ok", json.dumps({"missed": []}), model="fake")
         items = []

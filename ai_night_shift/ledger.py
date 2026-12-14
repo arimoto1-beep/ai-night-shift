@@ -26,6 +26,7 @@ DEFAULT_POLICY = {
     "max_calls_total_by_profile": {},     # 例：{"haiku": 4}（全期間の合計。試験運用の上限）
     "max_run_seconds": 900,               # 1回の実行の全体の時間
     "max_calls_per_item": 3,              # S4：1つの仕事に使える呼び出し（実行1＋形式の不備のやり直し1＋独立した確認1）
+    "exec_mode": "no_exec",               # N-1：実行方式（環境ごとに人間が設定）。現在は no_exec（生成コードを実行しない）だけ
     "max_code_rounds": 2,                 # E-1：コードの仕事で、AI に変更を返させる回数（確認コマンドの結果を見て直す往復を含む）
     "code_run_seconds": 60,               # E-1：確認コマンド1つの実行時間の上限（通信は遮断）
     "max_discoveries_per_run": 3,         # S4：1回の実行で、発見した仕事として追加できる件数

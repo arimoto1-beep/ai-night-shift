@@ -10,7 +10,7 @@ from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
             "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify",
-            "result", "review", "morning", "revise", "revert", "adopt"]
+            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey"]
 
 
 def _out(s=""):
@@ -439,6 +439,16 @@ def _refname(args):
     return Path(f).name if f else ""
 
 
+def _env(policy):
+    """実行方式（policy の exec_mode）から環境を作る。標準は no_exec（環境の構築は不要）。未知の方式・まだ使えない方式は、止める（弱い方式への自動の切り替えはしない）。"""
+    from .env import NoExecEnv
+    from .inbox import package_dir
+    mode = policy.get("exec_mode", "no_exec")
+    if mode != "no_exec":
+        raise StoreError(f"実行方式 {mode} は、この版では使えません（標準の no_exec のみ。実行を伴う方式は、その環境での能力の確認と承認が済んでから有効にします）")
+    return NoExecEnv(package_dir().parent / "ai_night_shift_work")
+
+
 def _runner(args, box):
     from .ai import RuleFake
     from .inbox import package_dir
@@ -450,8 +460,8 @@ def _runner(args, box):
     if args.profile:
         ad = _real_adapter(args.profile)
         _preflight_or_stop(ad)
-        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile, reference=_reference(args), reference_name=_refname(args))
-    return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", reference=_reference(args), reference_name=_refname(args))
+        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile, env=_env(policy), reference=_reference(args), reference_name=_refname(args))
+    return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", env=_env(policy), reference=_reference(args), reference_name=_refname(args))
 
 
 def _show_prompts(args, box, what):
@@ -550,12 +560,12 @@ def _reviser(args, box, need_ai):
     if getattr(args, "profile", None):
         ad = _real_adapter(args.profile)
         _preflight_or_stop(ad)
-        return Reviser(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile)
+        return Reviser(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile, env=_env(policy))
     if getattr(args, "fake", False):
-        return Reviser(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
+        return Reviser(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", env=_env(policy))
     if need_ai:
         raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した範囲のみ）／--fake（試験用）")
-    return Reviser(box, _bl(box), Ledger(box.data), policy, None, profile="none")
+    return Reviser(box, _bl(box), Ledger(box.data), policy, None, profile="none", env=_env(policy))
 
 
 def _vlabel(st, v):
@@ -576,6 +586,49 @@ def _check_line(st, v):
     return "AI の確認: " + ("問題は見つかりませんでした（AI の判定です。内容を確かめたことではありません）" if ok else "満たしていない点があります（" + "、".join(ind["unmet"] + [f"{a}/{b}" for a, b in ind["global_unmet"]]) + "）")
 
 
+def _test_lines(st, v):
+    """コードの版の確認状態。4つを区別する：テスト未実施／AI夜勤によるテスト合格／不合格／人間による確認（機械的な検証ではない）。"""
+    from .review import Reviser
+    if v.get("files") is None:
+        return []
+    cs = v.get("check_state") or ("ai_pass" if v.get("tests_ok") else "ai_fail" if v.get("tests_ok") is False else "not_run")
+    out = ["確認コマンド: " + {"not_run": "テスト未実施（AI夜勤は実行していません）", "ai_pass": "AI夜勤によるテスト合格（AI が提案した確認。ご依頼を満たした証明ではありません）",
+                          "ai_fail": "AI夜勤によるテスト不合格（採用できません）"}[cs]]
+    hc = Reviser.human_check(st, v["v"])
+    out.append("人間による確認: " + ("まだ" if not hc else ("合格" if hc["result"] == "pass" else "不合格") + (f"（{hc['note']}）" if hc["note"] else "") + "　※あなたの報告の記録です。AI夜勤が機械的に検証した結果ではありません"))
+    for c in v.get("proposed_checks") or []:
+        out.append("  確認コマンドの提案（対象プロジェクトの既存の環境で、あなたが実行）: " + c)
+    return out
+
+
+def cmd_confirm(args, box):
+    rec = _reviser(args, box, False).confirm(bl_id(box, args.id), args.result, " ".join(args.note), args.version)
+    _out(f"v{rec['version']} への、人間による確認（{'合格' if rec['result'] == 'pass' else '不合格'}）を記録しました。AI夜勤が機械的に検証した結果としては扱いません")
+    return 0
+
+
+def bl_id(box, x):
+    return _bl(box).resolve_item(x)
+
+
+def cmd_env_survey(args, box):
+    import json as _j
+
+    from .survey import survey
+    r = survey()
+    _out("環境の調査（読み取りのみ。何も変更していません）")
+    for i in r["items"]:
+        val = i["value"]
+        s = "はい" if val is True else "いいえ" if val is False else "未確認" if val is None else (", ".join(val) if isinstance(val, list) else str(val))
+        _out(f"  {i['label']}: {s}" + (f"（{i['detail']}）" if i["detail"] else ""))
+    _out("実行方式の見込み（有効にするには、その環境での能力の確認と承認が要ります）")
+    for c in r["candidates"]:
+        _out(f"  {c['mode']}: {c['outlook']} — {c['reason']}")
+    _out("前提: " + r["assumed"])
+    fsutil.write_bytes_atomic(box.data / "env_survey.json", _j.dumps(r, ensure_ascii=False, indent=1).encode("utf-8"))
+    return 0
+
+
 def cmd_result(args, box):
     from .review import Versions, split_doc
     bl = _bl(box)
@@ -589,6 +642,8 @@ def cmd_result(args, box):
     v = vs.get(iid, args.version or st["current"])
     _out(f"{iid} {it['title']} — {_vlabel(st, v['v'])}")
     _out(_check_line(st, v["v"]))
+    for ln in _test_lines(st, v):
+        _out(ln)
     _out("")
     for i, (t, _) in enumerate(split_doc(v["text"]), 1):
         _out(f"[P{i}] {t}")
@@ -868,12 +923,18 @@ def build():
     p.add_argument("--anyway", action="store_true", help="AI の内容評価が不合格でも、自分の判断で採用する（安全条件・必須検査・権限は迂回できません）")
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")
+    p = sub.add_parser("confirm", help="コードの成果物を、対象プロジェクトの既存の環境で確かめた結果を記録する（人間による確認）")
+    p.add_argument("id")
+    p.add_argument("result", choices=["pass", "fail"])
+    p.add_argument("note", nargs="*")
+    p.add_argument("--version", type=int)
+    sub.add_parser("env-survey", help="この環境で使える実行方式の素材を調べる（読み取りのみ）")
     p = sub.add_parser("ai-check", help="実 AI の疎通確認（1回・固定の入力）")
     p.add_argument("--profile", required=True)
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "review", "morning"}
+LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "review", "morning"}
 
 
 def main(argv=None):

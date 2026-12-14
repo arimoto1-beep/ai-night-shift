@@ -160,7 +160,11 @@ class Versions:
 
     def state(self, iid):
         p = self._p(iid, "state.json")
-        return read_json(p) if p.exists() else None
+        if not p.exists():
+            return None
+        st = read_json(p)
+        st.setdefault("human_checks", [])
+        return st
 
     def save_state(self, iid, st):
         write_json_atomic(self._p(iid, "state.json"), st)
@@ -193,12 +197,13 @@ class Versions:
               "item_hash": ih, "global_hash": gh, "reference": rec.get("reference"), "created": iso(utc_now())}
         code = rec["result"].get("code")
         if code:      # コードの成果物：版ごとに、ファイル一式と確認コマンドの結果を持つ
-            v1.update(files=code["files"], tests=code["tests"], tests_ok=code["tests_ok"])
+            v1.update(files=code["files"], tests=code["tests"], tests_ok=code["tests_ok"], check_state=code.get("check_state"),
+                      proposed_checks=code.get("proposed_checks", []))
         self.put(it["id"], v1)
         checks = {}
         if rec.get("independent") is not None:
             checks["1"] = {"independent": rec["independent"], "basis": "independent_ai", "from_run": rec["id"]}
-        st = {"current": 1, "adopted": None, "checks": checks, "adoptions": []}
+        st = {"current": 1, "adopted": None, "checks": checks, "adoptions": [], "human_checks": []}
         self.save_state(it["id"], st)
         return st
 
@@ -352,16 +357,19 @@ class Reviser(Runner):
             return self._finish(rec)
         W.apply_changes(ws.path, ch)
         cmds = C.commands_of(obj)
-        tests = C.run_checks(self.env, ws, cmds, {"seconds": self.policy.get("code_run_seconds", 60), "network": "blocked"}) if cmds else []
+        can_run = getattr(self.env, "executes", True)
+        proposed = [] if can_run else cmds
+        tests = C.run_checks(self.env, ws, cmds, {"seconds": self.policy.get("code_run_seconds", 60), "network": "blocked"}) if (cmds and can_run) else []
         now = W.snapshot(ws.path)
         d = W.diff(W.manifest_of(files), W.manifest(ws.path))
         rec["changes"] = [{"op": "remove" if c.get("delete") else ("modify" if c["path"] in files else "add"), "path": c["path"],
                            "before": files.get(c["path"], ""), "after": c.get("content", "")} for c in ch]
         n = max(int(p.stem[1:]) for p in (self.vs.dir / iid).glob("v*.json")) + 1
         ok = all(t["ok"] for t in tests) if tests else None
-        self.vs.put(iid, {"v": n, "item": iid, "text": C.report(obj.get("summary", "") or "修正しました", now, d, tests), "parent": v["v"],
+        self.vs.put(iid, {"v": n, "item": iid, "text": C.report(obj.get("summary", "") or "修正しました", now, d, tests, proposed, can_run), "parent": v["v"],
                           "origin": f"revision {rid}", "item_hash": v["item_hash"], "global_hash": v["global_hash"], "reference": v.get("reference"),
-                          "created": iso(utc_now()), "files": now, "tests": tests, "tests_ok": ok})
+                          "created": iso(utc_now()), "files": now, "tests": tests, "tests_ok": ok,
+                          "check_state": C.check_state(tests, can_run), "proposed_checks": proposed})
         st["current"] = n
         self.vs.save_state(iid, st)
         rec.update(status="applied", version_to=n, tests_ok=ok)
@@ -400,6 +408,28 @@ class Reviser(Runner):
         append_event(self.box.data, "revision_reverted", id=rec["id"], item=iid)
         return rec
 
+    @staticmethod
+    def human_check(st, version):
+        """その版への、人間による確認の最新の記録（なければ None）。AI夜勤が機械的に検証した結果ではない。"""
+        mine = [h for h in st.get("human_checks", []) if h["version"] == version]
+        return mine[-1] if mine else None
+
+    def confirm(self, iid, result, note="", version=None):
+        """人間が、対象プロジェクトの既存の環境で確かめた結果を記録する（コードの版だけ）。"""
+        if result not in ("pass", "fail"):
+            raise StoreError("結果は pass か fail です")
+        it, st, v = self._load(iid)
+        n = int(version or st["current"])
+        target = self.vs.get(iid, n)
+        if target.get("files") is None:
+            raise StoreError("人間による確認の記録は、コードの成果物の版に対して行います")
+        rec = {"version": n, "result": result, "note": str(note).strip()[:500], "by": "human", "basis": "human_report",
+               "machine_verified": False, "ts": iso(utc_now())}
+        st["human_checks"].append(rec)
+        self.vs.save_state(iid, st)
+        append_event(self.box.data, "human_checked", item=iid, version=n, result=result)
+        return rec
+
     def adopt(self, iid, anyway=False):
         """戻り値：{"adopted": bool, ...}。安全条件・機械的な必須検査・権限制御は、anyway でも迂回できない。"""
         it, st, v = self._load(iid)
@@ -412,6 +442,12 @@ class Reviser(Runner):
             raise StoreError("成果物に、機密の疑いがある内容が含まれるため、採用できません")   # 上書き不可
         if v.get("tests_ok") is False:
             raise StoreError("確認コマンドが通っていない版は、採用できません（機械的な必須検査。--anyway でも採用できません）")   # 上書き不可
+        hc = self.human_check(st, cur)
+        if v.get("files") is not None:       # コードの版：テスト未実施なら、人間による確認の記録が要る（人間の確認は、AI夜勤の機械的な検証ではない）
+            if hc and hc["result"] == "fail":
+                raise StoreError("この版は、人間による確認で不合格と記録されています（直すか、戻してください）")
+            if v.get("check_state") == "not_run" and not (hc and hc["result"] == "pass"):
+                raise StoreError("この版は、AI夜勤がテストを実行していません。対象プロジェクトの環境で確かめた結果を、ans confirm で記録してください（記録がないと採用できません）")
         chk = st["checks"].get(str(cur))
         need_ai = (it.get("assurance", "R1") != "R0" or v.get("files") is not None) and not (chk and chk.get("independent") is not None)
         if need_ai:
@@ -429,7 +465,8 @@ class Reviser(Runner):
             return out
         st["adopted"] = cur
         st["adoptions"].append({"version": cur, "by": "human", "ts": iso(utc_now()), "ai_check": out["ai"], "overridden": ai_ok is False,
-                                "basis": (chk or {}).get("basis", "none")})
+                                "basis": (chk or {}).get("basis", "none"), "check_state": v.get("check_state"),
+                                "human_check": (hc or {}).get("result")})
         self.vs.save_state(iid, st)
         it["state"] = "adopted"
         self.bl.save_item(it)

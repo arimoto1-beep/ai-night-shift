@@ -33,10 +33,24 @@ def _tests_text(tests):
     return "\n".join(f"- `{t['command']}` → " + ("成功" if t["ok"] else "失敗（終了コード " + str(t["exit"]) + ("、時間切れ" if t["timed_out"] else "") + "）") + (f"\n  出力: {t['output']}" if t["output"] else "") for t in tests)
 
 
-def code_prompt(ctx, files, tests=None, feedback=""):
+def check_state(tests, executes=True):
+    """確認コマンドの状態（人間による確認とは別）：not_run＝テスト未実施／ai_pass＝AI夜勤によるテスト合格／ai_fail＝AI夜勤によるテスト不合格。"""
+    if not executes or not tests:
+        return "not_run"
+    return "ai_pass" if all(t["ok"] for t in tests) else "ai_fail"
+
+
+NOT_RUN_NOTE = ("AI夜勤は、確認コマンドを実行していません（テスト未実施）。この環境では、AI が作ったコードを実行しない設定です。"
+                "次のコマンドを、対象プロジェクトの既存の開発環境で実行して確かめ、結果を `ans confirm` で記録してください。"
+                "**人間による確認は、AI夜勤が機械的に検証した結果ではありません。**")
+
+
+def code_prompt(ctx, files, tests=None, feedback="", executes=True):
     from .run import run_prompt
     base = run_prompt(ctx).split("\n## 仕事", 1)[1]        # 仕事・修正・全体の条件・参考情報・利用者の以前の指示は、文章の仕事と同じ書き方
     L = [CODE_RULES, "\n## 仕事" + base, "\n## 現在のファイル", _files_text(files)]
+    if not executes:
+        L.insert(1, "（この環境では、コアは確認コマンドを実行しません。run には、人間が対象プロジェクトの環境で実行して確かめるための、確認コマンドの提案を書いてください。）")
     if tests:
         L += ["\n## 前回の変更の後の、確認コマンドの結果（コアが隔離環境で実行）", _tests_text(tests)]
     if feedback:
@@ -75,7 +89,7 @@ def commands_of(obj, limit=3):
     return [c for c in cs if len(c) <= 200][:limit] if isinstance(obj.get("run") or [], list) else []
 
 
-def report(summary, files, d, tests):
+def report(summary, files, d, tests, proposed=None, executes=True):
     """利用者が読む成果物の本文（Python が組み立てる。AI の自己申告ではなく、実際の変更と実行結果）。"""
     L = ["# 結果の要約", "", str(summary).strip(), "", "## 変更したファイル", ""]
     for k, lab in (("added", "追加"), ("modified", "変更"), ("deleted", "削除")):
@@ -84,6 +98,10 @@ def report(summary, files, d, tests):
         L.append("（変更はありません）")
     for p in d["added"] + d["modified"]:
         L += ["", f"### {p}", "", "```", files[p], "```"]
+    if not executes:
+        L += ["", "## 確認コマンド（AI夜勤は実行していません：テスト未実施）", "", NOT_RUN_NOTE, ""]
+        L += (["```"] + list(proposed) + ["```"]) if proposed else ["（AI は、確認コマンドを提案していません。対象プロジェクトの標準のテスト方法で確かめてください）"]
+        return "\n".join(L)
     L += ["", "## 確認コマンドの結果（隔離された環境で実行）", "",
           "これは、AI 自身が作った確認コマンドの結果です。**あらかじめ定めた検証基準への合格ではなく、成功しても、ご依頼を満たした証明にはなりません。**", ""]
     L += [(_tests_text(tests) if tests else "（確認コマンドは実行していません。動かして確かめたわけではありません）")]
@@ -95,18 +113,19 @@ def execute(r, it, ctx, rec, feedback):
     from .ledger import BudgetStop
     from .run import BadResult, validate_result
     env, iid = r.env, it["id"]
+    can_run = getattr(env, "executes", True)
     ws = env.prepare_workspace(it)
     cap, base = r.policy.get("max_calls_per_item", 3), rec["calls"]
     rounds = max(1, min(r.policy.get("max_code_rounds", 2), cap - base - 1))      # 独立した確認の1回を残す
     limits = {"seconds": r.policy.get("code_run_seconds", 60), "network": "blocked"}   # 生成コードの通信は遮断（AI サービスへの通信とは別）
-    tests, obj, used, fb = [], None, 0, feedback
+    tests, obj, used, fb, proposed = [], None, 0, feedback, []
     while used < rounds:
         r._check(iid)
         try:
             files = W.snapshot(ws.path)
         except W.ChangeRejected as e:
             return json.dumps({"status": "incomplete", "summary": "", "incomplete": {"kind": "too_large", "reason": str(e.args[0])}}, ensure_ascii=False), "end_turn"
-        res = r.call("code", code_prompt(ctx, files, tests, fb), {"item": iid, "ctx": ctx, "files": files, "tests": tests, "round": used + 1})
+        res = r.call("code", code_prompt(ctx, files, tests, fb, can_run), {"item": iid, "ctx": ctx, "files": files, "tests": tests, "round": used + 1})
         used += 1
         if res.status != "ok":
             raise BudgetStop(f"AI の応答が得られませんでした（{res.status}）" if res.status != "limit" else "AI サービスの利用上限に達しました")
@@ -128,6 +147,9 @@ def execute(r, it, ctx, rec, feedback):
             break
         W.apply_changes(ws.path, ch)
         cmds = commands_of(cur)
+        if not can_run:                                     # 実行しない方式：提案として残し、1回で終える
+            proposed = cmds
+            break
         tests = run_checks(env, ws, cmds, limits) if cmds else []
         if all(t["ok"] for t in tests):
             break
@@ -136,8 +158,8 @@ def execute(r, it, ctx, rec, feedback):
     now = W.snapshot(ws.path)
     d = W.diff(ws.baseline, W.manifest(ws.path))
     if obj["status"] == "done":
-        obj["deliverable"] = report(obj.get("summary", ""), now, d, tests)
+        obj["deliverable"] = report(obj.get("summary", ""), now, d, tests, proposed, can_run)
     obj["code"] = {"files": now, "tests": tests, "tests_ok": (all(t["ok"] for t in tests) if tests else None), "diff": d,
-                   "skipped": ws.skipped}
+                   "skipped": ws.skipped, "check_state": check_state(tests, can_run), "proposed_checks": proposed, "executes": can_run}
     return json.dumps(obj, ensure_ascii=False), "end_turn"
 

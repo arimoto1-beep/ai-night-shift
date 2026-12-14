@@ -19,6 +19,7 @@ class Result:
     model: str = "unknown"
     stop_reason: str = "unknown"
     note: str = ""
+    evidence: dict = field(default_factory=dict)   # 起動時の確認の証跡（認証情報・本文を含まない）。実 AI のアダプタだけが付ける
 
 
 class FakeAdapter:

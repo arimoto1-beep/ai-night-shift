@@ -61,9 +61,12 @@ class Ledger:
                       "purpose": purpose, "input_chars": input_chars})
         return cid
 
-    def result(self, cid, status, usage, model, stop_reason="unknown", note=""):
-        self._append({"ts": iso(utc_now()), "type": "result", "call_id": cid, "status": status,
-                      "usage": usage, "model": model or "unknown", "stop_reason": stop_reason, "note": note})
+    def result(self, cid, status, usage, model, stop_reason="unknown", note="", evidence=None):
+        rec = {"ts": iso(utc_now()), "type": "result", "call_id": cid, "status": status,
+               "usage": usage, "model": model or "unknown", "stop_reason": stop_reason, "note": note}
+        if evidence:
+            rec["evidence"] = evidence
+        self._append(rec)
 
     def records(self):
         if not self.path.exists():

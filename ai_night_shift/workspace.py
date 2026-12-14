@@ -5,6 +5,7 @@ AI は、ツールなしで「変更したファイルの内容」を返す（�
 import fnmatch
 import hashlib
 import os
+import re
 import shutil
 from pathlib import PurePosixPath
 
@@ -25,7 +26,24 @@ def _excluded_name(name):
 
 def _excluded(rel):
     parts = PurePosixPath(rel).parts
-    return any(p in EXCLUDE_DIRS for p in parts[:-1]) or parts[-1] in EXCLUDE_DIRS or _excluded_name(parts[-1])
+    low = {d.lower() for d in EXCLUDE_DIRS}      # Windows・macOS は大文字小文字を区別しないので、区別せずに比べる
+    return any(p.lower() in low for p in parts[:-1]) or parts[-1].lower() in low or _excluded_name(parts[-1])
+
+
+_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+
+
+def _odd_component(name):
+    """OS が別の名前として扱いうる部品（書く先が、見た目と違う場所になる）。Windows の予約名・末尾のドット/空白・8.3 短縮名・制御文字。"""
+    if name != name.strip() or name.endswith("."):
+        return "末尾のドットや空白"
+    if any(ord(ch) < 32 for ch in name):
+        return "制御文字"
+    if name.split(".")[0].lower() in _RESERVED:
+        return "OS の予約名"
+    if re.search(r"~\d", name):
+        return "短縮名（~）"
+    return ""
 
 
 def _walk(root):
@@ -107,6 +125,14 @@ def validate_changes(changes, existing, limits=LIMITS):
         if "\\" in p or p.startswith("/") or ":" in p or ".." in pp.parts or "" in p.split("/") or p in seen:
             errs.append(f"{w}: パスが不正です（作業領域の中の相対パスだけ）: {p}")
             continue
+        odd = next((x for x in (_odd_component(q) for q in pp.parts) if x), "")
+        if odd:
+            errs.append(f"{w}: パスが不正です（{odd}）: {p}")
+            continue
+        low_existing = {e.lower(): e for e in existing}
+        if p.lower() in low_existing and low_existing[p.lower()] != p:
+            errs.append(f"{w}: 既存のファイルと、大文字小文字だけが違います: {p}")
+            continue
         if _excluded(p):
             errs.append(f"{w}: 書いてはいけない場所・ファイルです: {p}")
             continue
@@ -149,6 +175,9 @@ def apply_changes(root, changes):
         full = os.path.realpath(os.path.join(root, *c["path"].split("/")))
         if os.path.commonpath([base, full]) != base or full == base:
             raise ChangeRejected([f"作業領域の外です: {c['path']}"])
+        real_rel = os.path.relpath(full, base).replace(os.sep, "/")      # 実体の場所（リンク先）でも、除外の場所に当たらないこと
+        if _excluded(real_rel):
+            raise ChangeRejected([f"書いてはいけない場所です: {c['path']}"])
         targets.append(full)
     for c, full in zip(changes, targets):
         if c.get("delete"):

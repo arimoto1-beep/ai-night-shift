@@ -208,7 +208,8 @@ class Organizer:
             fsutil.write_bytes_atomic(self.box.data / "ailog" / f"{cid}.txt", (res.text or "").encode("utf-8"))
         except OSError:
             pass
-        self.ledger.result(cid, res.status, res.usage, res.model, res.stop_reason, note=(res.text[:300] if res.status == "safety" else res.note))
+        self.ledger.result(cid, res.status, res.usage, res.model, res.stop_reason, note=(res.text[:300] if res.status == "safety" else res.note),
+                           evidence=getattr(res, "evidence", None))
         if res.status == "safety":
             raise BudgetStop("安全停止: " + res.text)
         return res

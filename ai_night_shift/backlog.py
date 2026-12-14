@@ -83,7 +83,7 @@ class Backlog:
         if item["state"] in ("cancelled", "merged"):
             return
         opens = [d for d in self.decisions("open") if d["item"] == item["id"]]
-        has_criteria = bool(item.get("criteria")) and bool(item.get("purpose"))
+        has_criteria = any(not c.get("dropped") for c in item.get("criteria", [])) and bool(item.get("purpose"))
         item["state"] = "needs_human" if opens else ("ready" if has_criteria else "organized")
 
     # ---- 並び順（人間が変える） ----

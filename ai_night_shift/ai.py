@@ -51,6 +51,21 @@ class RuleFake:
 
     def invoke(self, req):
         import json
+        if req.purpose == "fix":
+            import re
+            ids = list(req.context.get("hint", [])) + re.findall(r"T\d{3}", req.context["text"].upper())
+            txt = req.context["text"]
+            if ids and re.search(r"必要ない|いらない|不要", txt):
+                ops = [{"op": "cancel", "item": ids[0], "reason": txt}]
+            elif ids and re.search(r"先に", txt):
+                ops = [{"op": "move", "item": ids[0], "where": "top"}]
+            elif ids and re.search(r"製品全体", txt):
+                ops = [{"op": "scope", "item": ids[0], "scope": "product_wide"}]
+            elif len(ids) == 2 and re.search(r"一緒", txt):
+                ops = [{"op": "merge", "from": ids[1], "into": ids[0]}]
+            else:
+                return Result("ok", json.dumps({"ops": [], "clarify": "どの仕事のことか（例：T002）と、どうしたいかを教えてください"}, ensure_ascii=False), model="fake")
+            return Result("ok", json.dumps({"ops": ops, "clarify": ""}, ensure_ascii=False), model="fake")
         if req.purpose == "audit":
             return Result("ok", json.dumps({"missed": []}), model="fake")
         items = []

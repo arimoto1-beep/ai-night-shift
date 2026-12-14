@@ -230,6 +230,11 @@ class Organizer:
         self._mark_stale()
         return made
 
+    @staticmethod
+    def _sum(i):
+        return {"id": i["id"], "kind": i["kind"], "title": i["title"], "purpose": i["purpose"], "scope": i.get("scope", "item"),
+                "corrections": [c["text"] for c in i.get("corrections", [])][-2:]}
+
     def _chunks(self, picked):
         chunks, cur, size, texts = [], [], 0, {}
         for eid in picked:
@@ -252,7 +257,7 @@ class Organizer:
         picked, held = self.candidates()
         chunks, texts = self._chunks(picked)
         existing = [i for i in self.bl.items() if i["state"] not in ("cancelled", "merged")]
-        summary = [{"id": i["id"], "kind": i["kind"], "title": i["title"], "purpose": i["purpose"]} for i in existing]
+        summary = [self._sum(i) for i in existing]
         out = []
         for ch in chunks:
             entries = {e: fragments(e, texts[e]) for e in ch}
@@ -263,7 +268,7 @@ class Organizer:
         entries = {e: fragments(e, texts[e]) for e in eids}
         frs = {f["id"]: {**f, "entry": e} for e, fl in entries.items() for f in fl}
         existing = {i["id"]: i for i in self.bl.items() if i["state"] not in ("cancelled", "merged")}
-        summary = [{"id": i["id"], "kind": i["kind"], "title": i["title"], "purpose": i["purpose"]} for i in existing.values()]
+        summary = [self._sum(i) for i in existing.values()]
         feedback, obj = "", None
         for attempt in (1, 2):
             alias = make_alias(entries)

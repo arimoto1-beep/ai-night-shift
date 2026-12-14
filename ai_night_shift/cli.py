@@ -9,7 +9,7 @@ from .fsutil import StoreError
 from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
-            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check"]
+            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke"]
 
 
 def _out(s=""):
@@ -152,6 +152,17 @@ KIND_JA = {"develop": "開発", "investigate": "調査", "verify": "確認", "ot
 STATE_JA = {"organized": "整理済み", "ready": "整理済み・実行は未許可", "needs_human": "ご回答待ち", "cancelled": "取り消し", "merged": "統合済み"}
 
 
+def _permit_label(item, permits):
+    s = permits.status(item)
+    if item["state"] in ("cancelled", "merged"):
+        return STATE_JA.get(item["state"], item["state"])
+    if s == "valid":
+        return "実行許可済み"
+    if s == "stale":
+        return "許可が外れました（内容が変わったため。もう一度許可してください）"
+    return STATE_JA.get(item["state"], item["state"])
+
+
 def _bl(box):
     from .backlog import Backlog
     return Backlog(box.data)
@@ -238,6 +249,8 @@ def cmd_plan(args, box):
 
 def cmd_backlog(args, box):
     bl = _bl(box)
+    from .permits import Permits
+    permits = Permits(box.data)
     items = {i["id"]: i for i in bl.items()}
     n = 0
     opens = {}
@@ -257,21 +270,28 @@ def cmd_backlog(args, box):
             flags.append("重複の可能性:" + ",".join(it["possible_dup_of"]))
         if it.get("audit_failed"):
             flags.append("取りこぼし確認が未完")
+        if it.get("scope") == "product_wide":
+            flags.append("製品全体に適用")
         f = f" ⚠ {' / '.join(flags)}" if flags else ""
-        _out(f"{n:>2}. {iid} [{KIND_JA.get(it['kind'], it['kind'])}/{STATE_JA.get(it['state'], it['state'])}] {it['title']}{f}")
+        _out(f"{n:>2}. {iid} [{KIND_JA.get(it['kind'], it['kind'])}/{_permit_label(it, permits)}] {it['title']}{f}")
     if not n:
         _out("（バックログは空です。登録は ans \"...\"、整理は ans plan）")
     return 0
 
 
 def cmd_item(args, box):
+    from .permits import Permits, active_criteria
     bl = _bl(box)
     it = bl.get_item(bl.resolve_item(args.id))
-    _out(f"{it['id']}  {it['title']}  [{KIND_JA.get(it['kind'])}/{STATE_JA.get(it['state'], it['state'])}]")
+    _out(f"{it['id']}  {it['title']}  [{KIND_JA.get(it['kind'])}/{_permit_label(it, Permits(box.data))}]")
+    if it.get("scope") == "product_wide":
+        _out("※ 製品全体に適用する仕事です")
     _out(f"目的: {it['purpose']}")
     _out("完了の条件（原文の対応つき）:")
     for c in it["criteria"]:
-        _out(f"  {c['id']}. {c['text']}" + ("  ※取りこぼし確認で追加" if c.get("from_audit") else ""))
+        mark = "（取り下げ済み）" if c.get("dropped") else ""
+        extra = "  ※取りこぼし確認で追加" if c.get("from_audit") else ("  ※あなたの修正で追加" if c.get("from_correction") else ("  ※あなたの修正で直した" if c.get("revised_by") else ""))
+        _out(f"  {c['id']}. {mark}{c['text']}{extra}")
         for f in c["fragments"]:
             _out(f"       原文 {f['id']}: 「{f['text']}」")
     if it.get("depends_on"):
@@ -280,6 +300,96 @@ def cmd_item(args, box):
         _out("関連: " + ", ".join(it["relates_to"]))
     for c in it.get("clarifications", []):
         _out(f"確認済み: {c['question']} → {c['answer']}")
+    for c in it.get("corrections", []):
+        _out(f"あなたの修正（{c['id']}）: 「{c['text']}」")
+    return 0
+
+
+def _corrector(args, box):
+    from .ai import RuleFake
+    from .correct import Corrector
+    from .inbox import package_dir
+    from .ledger import Ledger, load_policy
+    if not args.fake and not args.profile:
+        raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した範囲のみ）／--fake（試験用の簡易 Fake）")
+    policy = load_policy(package_dir())
+    if args.profile:
+        ad = _real_adapter(args.profile)
+        _preflight_or_stop(ad)
+        return Corrector(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile)
+    return Corrector(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
+
+
+def cmd_fix(args, box):
+    import re
+    words = list(args.text)
+    hint = []
+    while words and re.fullmatch(r"[Tt]\d+", words[0]):
+        hint.append(_bl(box).resolve_item(words.pop(0)))
+    from .ledger import BudgetStop
+    if args.show_prompt:
+        from .correct import fix_prompt
+        from .ledger import Ledger, load_policy
+        from .inbox import package_dir
+        from .correct import Corrector
+        c = Corrector(box, _bl(box), Ledger(box.data), load_policy(package_dir()), None, profile="fake")
+        pr = fix_prompt(" ".join(words).strip(), c._summary(), hint)
+        _out(f"=== 送信する内容（{len(pr)} 文字）。AI は呼んでいません ===")
+        _out(pr)
+        return 0
+    cor = _corrector(args, box)
+    try:
+        rec = cor.fix(" ".join(words), hint)
+    except BudgetStop as b:
+        _out(f"停止しました（{b.reason}）。何も変更していません")
+        return 1
+    if rec["status"] == "applied":
+        for l in rec["changes"]:
+            _out("・" + l)
+        _out(f"あなたの言葉は修正 {rec['id']} として記録しました。違っていたら ans undo で元に戻せます")
+        return 0
+    if rec["status"] == "needs_info":
+        _out("もう少し教えてください（何も変更していません）：" + rec["clarify"])
+        _out("答えを入れて、もう一度 ans fix \"…\" で伝えてください")
+        return 0
+    _out("修正できませんでした：" + rec.get("why", ""))
+    return 1
+
+
+def cmd_undo(args, box):
+    from .correct import Corrector
+    from .inbox import package_dir
+    from .ledger import Ledger, load_policy
+    rec = Corrector(box, _bl(box), Ledger(box.data), load_policy(package_dir()), None, profile="fake").undo(args.id)
+    _out(f"修正 {rec['id']} を元に戻しました")
+    return 0
+
+
+def cmd_allow(args, box):
+    from .permits import Permits
+    bl = _bl(box)
+    pm = Permits(box.data)
+    if args.all:
+        ids = [i["id"] for i in bl.items() if i["state"] == "ready" and pm.status(i) != "valid" and not i.get("stale_source")]
+    else:
+        ids = [bl.resolve_item(x) for x in args.ids]
+    if not ids:
+        _out("許可できる仕事がありません")
+        return 0
+    rec, refused = pm.grant([bl.get_item(i) for i in ids], bl.decisions("open"), args.note or "")
+    for i, why in refused:
+        _out(f"許可できません {i}: {why}")
+    if rec:
+        _out(f"実行を許可しました（{rec['id']}）: " + ", ".join(g["item"] for g in rec["items"]))
+        _out("※許可は、仕事の内容が変わると外れます。許可された仕事の中の細かい作業ごとの確認は求めません")
+    return 0 if rec else 1
+
+
+def cmd_revoke(args, box):
+    from .permits import Permits
+    bl = _bl(box)
+    iid = bl.resolve_item(args.id)
+    _out("許可を取り消しました" if Permits(box.data).revoke(iid) else "この仕事は許可されていません")
     return 0
 
 
@@ -393,12 +503,25 @@ def build():
     p = sub.add_parser("release", help="送信保留（機密の疑い）の原文を、外部へ送ってよいと記録する")
     p.add_argument("id")
     sub.add_parser("ledger", help="AI 呼び出しの記録の要約")
+    p = sub.add_parser("fix", help="ふだんの言葉でバックログを直す（例：ans fix T002 これは必要ない）")
+    p.add_argument("text", nargs="+")
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
+    p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
+    p = sub.add_parser("undo", help="直近の修正を元に戻す")
+    p.add_argument("id", nargs="?")
+    p = sub.add_parser("allow", help="仕事の実行を許可する")
+    p.add_argument("ids", nargs="*")
+    p.add_argument("--all", action="store_true", help="許可できる仕事をすべて")
+    p.add_argument("--note")
+    p = sub.add_parser("revoke", help="実行の許可を取り消す")
+    p.add_argument("id")
     p = sub.add_parser("ai-check", help="実 AI の疎通確認（1回・固定の入力）")
     p.add_argument("--profile", required=True)
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check"}
+LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke"}
 
 
 def main(argv=None):

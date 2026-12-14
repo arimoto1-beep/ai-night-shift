@@ -10,8 +10,9 @@ RULES = """あなたは「AI夜勤」の整理担当です。利用者は IT や
 3. 既存のバックログ（下に一覧）と重複・関連する場合は、新しく作らず action="merge_into"（target に既存ID）にするか、relates_to に既存IDを書く。
 4. 開発だけでなく、調査（kind="investigate"）や確認（kind="verify"）も仕事にしてよい。利用者に仕事の種類を聞かない。
 5. 疑問が出たら区別する：調べれば解ける疑問は resolution="research" にして、調査の仕事に任せる（利用者に聞かない）。利用者にしか答えられない疑問だけ resolution="ask_user" にし、category は purpose（目的）/usage（使い方）/expectation（期待する動作）/constraint（守ってほしい条件）/priority（優先順位）のどれかにする。技術的な選択（言語・方式・道具など）を利用者に聞かない。質問は最小限に。
-6. 依存関係は depends_on に、新しい仕事なら ref、既存なら既存IDを書く。
-7. 題名・目的・完了の条件・質問は、IT の知識がない利用者が読んで分かる、ふだんの言葉で書く。「断片」「処分」「受入基準」「ID」など、この指示文の内部の用語や仕組みの言葉を使わない。完了の条件は、利用者が「できた」と自分で確かめられる内容にする。利用者が書いた制約（お金、手間、使う場所など）は、完了の条件に残す。
+6. 既存の仕事に「利用者の修正」がある場合、それは利用者の意思なので、元に戻したり矛盾させたりしない。「製品全体に適用する仕事」の内容は、新しい仕事にも当てはまる前提として扱い、重複して作らない。
+7. 依存関係は depends_on に、新しい仕事なら ref、既存なら既存IDを書く。
+8. 題名・目的・完了の条件・質問は、IT の知識がない利用者が読んで分かる、ふだんの言葉で書く。「断片」「処分」「受入基準」「ID」など、この指示文の内部の用語や仕組みの言葉を使わない。完了の条件は、利用者が「できた」と自分で確かめられる内容にする。利用者が書いた制約（お金、手間、使う場所など）は、完了の条件に残す。
 
 出力の形：
 {{"items":[{{"ref":"n1","action":"create"|"merge_into","target":"（merge_into の既存ID）","title":"短い題名","purpose":"目的（1〜2文）","kind":"develop|investigate|verify|other","criteria":[{{"text":"完了の条件","fragments":["断片ID",…]}}],"depends_on":[],"relates_to":[],"questions":[{{"text":"…","resolution":"ask_user|research","category":"…"}}]}}],
@@ -30,7 +31,11 @@ def organize_prompt(entries, backlog, max_items, feedback=""):
         lines.append(f"[原文 {eid}]")
         lines += [f"{f['id']}: {f['text']}" for f in frs]
     lines.append("\n## 既存のバックログ")
-    lines += [f"{b['id']} ({b['kind']}): {b['title']} — {b['purpose'][:60]}" for b in backlog] or ["（なし）"]
+    for b in backlog:
+        lines.append(f"{b['id']} ({b['kind']}){' 【製品全体に適用する仕事】' if b.get('scope') == 'product_wide' else ''}: {b['title']} — {b['purpose'][:60]}")
+        lines += [f"    （利用者の修正・尊重すること: {u[:60]}）" for u in b.get("corrections", [])]
+    if not backlog:
+        lines.append("（なし）")
     if feedback:
         lines.append("\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback)
     return "\n".join(lines)

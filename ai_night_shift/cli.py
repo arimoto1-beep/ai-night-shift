@@ -10,7 +10,7 @@ from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
             "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify",
-            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey"]
+            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export"]
 
 
 def _out(s=""):
@@ -608,12 +608,39 @@ def _test_lines(st, v):
     out.append("人間による確認: " + ("まだ" if not hc else ("合格" if hc["result"] == "pass" else "不合格") + (f"（{hc['note']}）" if hc["note"] else "") + "　※あなたの報告の記録です。AI夜勤が機械的に検証した結果ではありません"))
     for c in v.get("proposed_checks") or []:
         out.append("  確認コマンドの提案（対象プロジェクトの既存の環境で、あなたが実行）: " + c)
+    ex = [e for e in st.get("exports", []) if e["version"] == v["v"]]
+    out.append("取り出し: " + (f"{ex[-1]['dest']}（ans export {v['item']} --check で版との同一性を確かめられます）" if ex else f"まだ（ans export {v['item']} <フォルダ>）"))
     return out
 
 
 def cmd_confirm(args, box):
-    rec = _reviser(args, box, False).confirm(bl_id(box, args.id), args.result, " ".join(args.note), args.version)
+    rec = _reviser(args, box, False).confirm(bl_id(box, args.id), args.result, " ".join(args.note), args.version, args.dest, args.evidence)
     _out(f"v{rec['version']} への、人間による確認（{'合格' if rec['result'] == 'pass' else '不合格'}）を記録しました。AI夜勤が機械的に検証した結果としては扱いません")
+    ex = rec["export"]
+    _out("  取り出したファイル: " + {"identical": f"版と同一であることを確かめました（{ex.get('dest')}）", "different": "版と異なります（不合格として記録）", "none": "取り出しの記録なし（版との同一性は確かめていません）"}[ex["state"]])
+    if rec.get("evidence"):
+        _out(f"  実行結果のファイル: {rec['evidence']['name']}（指紋 {rec['evidence']['sha256'][:12]}…、{rec['evidence']['bytes']} バイト）を記録しました")
+    return 0
+
+
+def cmd_export(args, box):
+    rv = _reviser(args, box, False)
+    iid = bl_id(box, args.id)
+    if args.check:
+        r = rv.verify_export(iid, args.dest, args.version)
+        if r["ok"]:
+            _out(f"v{r['version']} と同一です（{r['dest']}）")
+            return 0
+        _out(f"v{r['version']} と異なります（{r['dest']}）: " + "、".join([f"{m}（ない）" for m in r["missing"]] + [f"{m}（内容が違う）" for m in r["modified"]]))
+        return 1
+    if not args.dest:
+        raise StoreError("取り出し先を指定してください: ans export <仕事> <フォルダ>")
+    r = rv.export(iid, args.dest, args.version)
+    for k, lab in (("new", "取り出した"), ("same", "すでに同じ内容（そのまま）")):
+        for f in r[k]:
+            _out(f"  {lab}: {f}")
+    _out(f"v{r['version']} を {r['dest']} に取り出しました（AI夜勤は実行しません。既存のファイルは上書きしていません）")
+    _out(f"実行は、あなたが対象プロジェクトの既存の環境で行ってください。実行後は: ans confirm {iid} pass|fail [メモ] --evidence <結果のファイル>")
     return 0
 
 
@@ -938,13 +965,22 @@ def build():
     p.add_argument("result", choices=["pass", "fail"])
     p.add_argument("note", nargs="*")
     p.add_argument("--version", type=int)
+    p.add_argument("--dest", help="取り出した場所（省くと、その版の直近の取り出し先）。ファイルが版と同一か確かめる")
+    p.add_argument("--evidence", help="実行結果のファイル（名前・指紋・冒頭を記録）")
+    p = sub.add_parser("export", help="コードの成果物の版を、指定した場所へ取り出す（実行はしない。上書きしない）")
+    p.add_argument("id")
+    p.add_argument("dest", nargs="?")
+    p.add_argument("--version", type=int)
+    p.add_argument("--check", action="store_true", help="取り出したファイルが版と同一か確かめる（dest を省くと、直近の取り出し先）")
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
     sub.add_parser("env-survey", help="この環境で使える実行方式の素材を調べる（読み取りのみ）")
     p = sub.add_parser("ai-check", help="実 AI の疎通確認（1回・固定の入力）")
     p.add_argument("--profile", required=True)
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "review", "morning"}
+LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export", "review", "morning"}
 
 
 def main(argv=None):

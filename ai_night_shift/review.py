@@ -164,6 +164,7 @@ class Versions:
             return None
         st = read_json(p)
         st.setdefault("human_checks", [])
+        st.setdefault("exports", [])
         return st
 
     def save_state(self, iid, st):
@@ -203,7 +204,7 @@ class Versions:
         checks = {}
         if rec.get("independent") is not None:
             checks["1"] = {"independent": rec["independent"], "basis": "independent_ai", "from_run": rec["id"]}
-        st = {"current": 1, "adopted": None, "checks": checks, "adoptions": [], "human_checks": []}
+        st = {"current": 1, "adopted": None, "checks": checks, "adoptions": [], "human_checks": [], "exports": []}
         self.save_state(it["id"], st)
         return st
 
@@ -414,8 +415,46 @@ class Reviser(Runner):
         mine = [h for h in st.get("human_checks", []) if h["version"] == version]
         return mine[-1] if mine else None
 
-    def confirm(self, iid, result, note="", version=None):
-        """人間が、対象プロジェクトの既存の環境で確かめた結果を記録する（コードの版だけ）。"""
+    def _forbidden(self):
+        from .inbox import package_dir
+        return [str(self.box.data), str(package_dir()), str(package_dir().parent / "ai_night_shift_work")]
+
+    def export(self, iid, dest, version=None):
+        """コードの成果物の版を、人間が指定した場所へ取り出す（AI夜勤は実行しない。既存のファイルは上書きしない）。"""
+        from . import deliver
+        it, st, v = self._load(iid)
+        n = int(version or st["current"])
+        target = self.vs.get(iid, n)
+        if target.get("files") is None:
+            raise StoreError("取り出せるのは、コードの成果物の版だけです")
+        if scan("\n".join(target["files"].values())):
+            raise StoreError("成果物に、機密の疑いがある内容が含まれるため、取り出せません")
+        p = deliver.export(target["files"], dest, self._forbidden())
+        rec = {"version": n, "dest": str(Path(dest).resolve()), "files": {k: deliver.sha(c) for k, c in sorted(target["files"].items())}, "ts": iso(utc_now())}
+        st["exports"].append(rec)
+        self.vs.save_state(iid, st)
+        append_event(self.box.data, "exported", item=iid, version=n)
+        return dict(p, version=n, dest=rec["dest"])
+
+    def verify_export(self, iid, dest=None, version=None):
+        """取り出したファイルが、成果物の版と同一かを確かめる。dest を省くと、その版の直近の取り出し先。"""
+        from . import deliver
+        it, st, v = self._load(iid)
+        n = int(version or st["current"])
+        target = self.vs.get(iid, n)
+        if target.get("files") is None:
+            raise StoreError("確かめられるのは、コードの成果物の版だけです")
+        if dest is None:
+            mine = [e for e in st["exports"] if e["version"] == n]
+            if not mine:
+                raise StoreError("この版は、まだ取り出していません（ans export）")
+            dest = mine[-1]["dest"]
+        return dict(deliver.check(target["files"], dest), version=n, dest=str(Path(dest).resolve()))
+
+    def confirm(self, iid, result, note="", version=None, dest=None, evidence=None):
+        """人間が、対象プロジェクトの既存の環境で確かめた結果を記録する（コードの版だけ）。
+        取り出した場所があれば、取り出したファイルが版と同一であることも確かめて記録する（異なれば、合格は記録できない）。evidence：実行結果のファイル。"""
+        from . import deliver
         if result not in ("pass", "fail"):
             raise StoreError("結果は pass か fail です")
         it, st, v = self._load(iid)
@@ -423,8 +462,18 @@ class Reviser(Runner):
         target = self.vs.get(iid, n)
         if target.get("files") is None:
             raise StoreError("人間による確認の記録は、コードの成果物の版に対して行います")
+        exp = {"state": "none"}
+        if dest is not None or any(e["version"] == n for e in st["exports"]):
+            ck = self.verify_export(iid, dest, n)
+            exp = {"state": "identical" if ck["ok"] else "different", "dest": ck["dest"], "missing": ck["missing"], "modified": ck["modified"]}
+            if not ck["ok"] and result == "pass":
+                raise StoreError("取り出したファイルが、この版と異なります（" + ", ".join(ck["missing"] + ck["modified"])
+                                 + "）。確かめたのが別のものになるため、合格は記録できません。もう一度取り出す（ans export）か、元に戻してください")
+        ev = deliver.read_evidence(evidence) if evidence else None
         rec = {"version": n, "result": result, "note": str(note).strip()[:500], "by": "human", "basis": "human_report",
-               "machine_verified": False, "ts": iso(utc_now())}
+               "machine_verified": False, "ts": iso(utc_now()), "export": exp}
+        if ev:
+            rec["evidence"] = ev
         st["human_checks"].append(rec)
         self.vs.save_state(iid, st)
         append_event(self.box.data, "human_checked", item=iid, version=n, result=result)

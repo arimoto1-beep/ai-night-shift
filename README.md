@@ -39,6 +39,8 @@ PoC の Phase 1 では、CLI に一つの要求を渡し、Claude Code の Haiku
 | [予備実験 QT-P01 の結果](docs/research/QUICK_THINKING_PILOT_01_RESULTS.md) | 12実行の結果、分解・検証の事例、仮説の考察、改善候補 |
 | [PoC の成果の整理](docs/POC_OUTCOMES.md) | QT-P01〜QT-P12 の目的・結果、有効だった方式・確認できなかった方式、知見、原則、未解決の問題、製品版の条件、研究候補 |
 | [PoC の実装の調査](docs/POC_IMPLEMENTATION_SURVEY.md) | 現在のコードの構造の静的な調査。改修と新規の利点・課題 |
+| [製品版の要求整理の引き継ぎ資料](docs/PRODUCT_REQUIREMENTS_HANDOFF.md) | 新規設計の担当AI向け。人間の要求・PoC の事実・知見・安全条件・未解決・研究候補・要判断を区別 |
+| [製品版の実行環境の整理（ENV-01〜05）](docs/PRODUCT_ENVIRONMENT_OPTIONS.md) | 各要求の選択肢・利点・課題・推奨案。実行環境は未決定 |
 
 ## リポジトリとライセンス
 

@@ -149,7 +149,7 @@ def cmd_init(args, box):
 
 
 KIND_JA = {"develop": "開発", "investigate": "調査", "verify": "確認", "other": "その他"}
-STATE_JA = {"organized": "整理済み", "ready": "準備完了", "needs_human": "ご回答待ち", "cancelled": "取り消し", "merged": "統合済み"}
+STATE_JA = {"organized": "整理済み", "ready": "整理済み・実行は未許可", "needs_human": "ご回答待ち", "cancelled": "取り消し", "merged": "統合済み"}
 
 
 def _bl(box):

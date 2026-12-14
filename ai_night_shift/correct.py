@@ -16,12 +16,12 @@ def fix_prompt(text, summary, hint):
 利用者の意図に合う最小の操作だけを選び、JSON だけを出力してください。影響のない仕事には触れない。利用者に仕様やデータの構造を説明させない。
 
 使える操作（op）：
-- cancel：{"op":"cancel","item":"T002","reason":"…"}（これは必要ない）
-- rewrite：{"op":"rewrite","item":"T001","title":"（変える時だけ）","purpose":"（変える時だけ）","criteria":[{"id":"C1","text":"新しい文"}],"add":["足す完了の条件"]}（そういう意味ではない／こう直してほしい）
-- drop_criteria：{"op":"drop_criteria","item":"T001","criteria":["C2"]}（ここまでやらなくてよい）
-- scope：{"op":"scope","item":"T001","scope":"product_wide"}（これは製品全体に適用してほしい。個別に戻す時は "item"）
-- merge：{"op":"merge","from":"T003","into":"T005"}（これとこれは一緒でよい）
-- move：{"op":"move","item":"T004","where":"top|bottom|before|after","other":"（before/after の基準）"}（これを先にやってほしい）
+- cancel：{"op":"cancel","item":"<仕事の番号>","reason":"…"}（これは必要ない）
+- rewrite：{"op":"rewrite","item":"<仕事の番号>","title":"（変える時だけ）","purpose":"（変える時だけ）","criteria":[{"id":"C1","text":"新しい文"}],"add":["足す完了の条件"]}（そういう意味ではない／こう直してほしい）
+- drop_criteria：{"op":"drop_criteria","item":"<仕事の番号>","criteria":["C2"]}（ここまでやらなくてよい）
+- scope：{"op":"scope","item":"<仕事の番号>","scope":"product_wide"}（これは製品全体に適用してほしい。個別に戻す時は "item"）
+- merge：{"op":"merge","from":"<仕事の番号>","into":"<仕事の番号>"}（これとこれは一緒でよい）
+- move：{"op":"move","item":"<仕事の番号>","where":"top|bottom|before|after","other":"<基準にする仕事の番号>"}（これを先にやってほしい）
 出力：{"ops":[…],"clarify":""}
 意図がはっきりしない・どの仕事か決められない時は、推測で変えず、ops を空にして、clarify に、利用者がふだんの言葉で答えられる短い質問を1つ書く。
 書き換える文は、IT の知識がない人が読んで分かる言葉で書く。内部の用語を使わない。利用者が言った制約は消さない。

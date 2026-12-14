@@ -9,7 +9,8 @@ from .fsutil import StoreError
 from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
-            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify"]
+            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify",
+            "result", "review", "morning", "revise", "revert", "adopt"]
 
 
 def _out(s=""):
@@ -150,14 +151,14 @@ def cmd_init(args, box):
 
 KIND_JA = {"develop": "開発", "investigate": "調査", "verify": "確認", "other": "その他"}
 STATE_JA = {"organized": "整理済み", "ready": "整理済み・実行は未許可", "needs_human": "ご回答待ち", "cancelled": "取り消し", "merged": "統合済み",
-            "running": "実行中", "accepted": "実行済み・AI の確認済み（人の確認と採用はまだ）", "in_review": "実行済み・人間のレビュー待ち", "held": "保留"}
+            "running": "実行中", "adopted": "採用済み", "accepted": "実行済み・AI の確認済み（人の確認と採用はまだ）", "in_review": "実行済み・人間のレビュー待ち", "held": "保留"}
 
 
 def _permit_label(item, permits):
     s = permits.status(item)
     if item["state"] in ("cancelled", "merged"):
         return STATE_JA.get(item["state"], item["state"])
-    if item["state"] in ("accepted", "in_review", "running"):
+    if item["state"] in ("accepted", "in_review", "running", "adopted"):
         return STATE_JA[item["state"]]
     if s == "valid" and item["state"] != "held":
         return "実行許可済み"
@@ -540,6 +541,167 @@ def cmd_classify(args, box):
     return 0
 
 
+def _reviser(args, box, need_ai):
+    from .ai import RuleFake
+    from .inbox import package_dir
+    from .ledger import Ledger, load_policy
+    from .review import Reviser
+    policy = load_policy(package_dir())
+    if getattr(args, "profile", None):
+        ad = _real_adapter(args.profile)
+        _preflight_or_stop(ad)
+        return Reviser(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile)
+    if getattr(args, "fake", False):
+        return Reviser(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
+    if need_ai:
+        raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した範囲のみ）／--fake（試験用）")
+    return Reviser(box, _bl(box), Ledger(box.data), policy, None, profile="none")
+
+
+def _vlabel(st, v):
+    tags = []
+    if st["current"] == v:
+        tags.append("今の版")
+    if st["adopted"] == v:
+        tags.append("採用済み")
+    return f"v{v}" + (f"（{'・'.join(tags)}）" if tags else "")
+
+
+def _check_line(st, v):
+    c = st["checks"].get(str(v))
+    ind = (c or {}).get("independent")
+    if ind is None:
+        return "AI の確認: まだ（採用の前に1回だけ行います）"
+    ok = not ind["unmet"] and not ind["global_unmet"]
+    return "AI の確認: " + ("問題は見つかりませんでした（AI の判定です。内容を確かめたことではありません）" if ok else "満たしていない点があります（" + "、".join(ind["unmet"] + [f"{a}/{b}" for a, b in ind["global_unmet"]]) + "）")
+
+
+def cmd_result(args, box):
+    from .review import Versions, split_doc
+    bl = _bl(box)
+    iid = bl.resolve_item(args.id)
+    it = bl.get_item(iid)
+    vs = Versions(box.data)
+    st = vs.ensure(it)
+    if not st:
+        _out(f"{iid}: 確認できる成果物はまだありません（実行して確認できた仕事だけが対象です）")
+        return 0
+    v = vs.get(iid, args.version or st["current"])
+    _out(f"{iid} {it['title']} — {_vlabel(st, v['v'])}")
+    _out(_check_line(st, v["v"]))
+    _out("")
+    for i, (t, _) in enumerate(split_doc(v["text"]), 1):
+        _out(f"[P{i}] {t}")
+    _out("")
+    _out(f"直したい点は、ふだんの言葉で: ans revise {iid} \"…\"（段落番号 P1… で示すと確実です）。よければ: ans adopt {iid}")
+    return 0
+
+
+def cmd_review(args, box):
+    from .review import Versions
+    bl = _bl(box)
+    vs = Versions(box.data)
+    n = 0
+    for it in bl.items():
+        if it["state"] not in ("accepted", "in_review", "adopted"):
+            continue
+        st = vs.ensure(it)
+        if not st:
+            continue
+        n += 1
+        mark = "採用済み" if st["adopted"] == st["current"] else ("要確認（人の確認が必須）" if it["state"] == "in_review" else "確認待ち")
+        _out(f"{it['id']} {it['title']} — {mark}、{_vlabel(st, st['current'])}。ans result {it['id']}")
+    if not n:
+        _out("確認する成果物はありません")
+    return 0
+
+
+def cmd_morning(args, box):
+    from .review import Versions
+    bl = _bl(box)
+    vs = Versions(box.data)
+    items = bl.items()
+    waiting = [i for i in items if i["state"] in ("accepted", "in_review") and vs.ensure(i)]
+    held = [i for i in items if i["state"] == "held"]
+    asks = bl.decisions("open")
+    _out("おはようございます。")
+    if waiting:
+        _out(f"■ 確認してほしい成果物 {len(waiting)} 件")
+        for i in waiting:
+            _out(f"  {i['id']} {i['title']}  → ans result {i['id']}")
+    if held:
+        _out(f"■ 止まっている仕事 {len(held)} 件")
+        for i in held:
+            h = i.get("hold") or {}
+            _out(f"  {i['id']} {i['title']}: {h.get('reason') or h.get('kind') or ''}")
+    if asks:
+        _out(f"■ お答え待ちの質問 {len(asks)} 件 → ans questions")
+    if not (waiting or held or asks):
+        _out("今、確認が必要なものはありません")
+    return 0
+
+
+def cmd_revise(args, box):
+    from .ledger import BudgetStop
+    bl = _bl(box)
+    iid = bl.resolve_item(args.id)
+    texts = [t for t in args.text if t.strip()]
+    rv = _reviser(args, box, not args.show_prompt)
+    if args.show_prompt:
+        p = rv.prompt_for(iid, texts or ["（指示）"])
+        _out(f"=== 送信する内容（{len(p)} 文字）。AI は呼んでいません ===")
+        _out(p)
+        return 0
+    try:
+        rec = rv.revise(iid, texts)
+    except BudgetStop as b:
+        _out(f"停止しました（{b.reason}）。何も変更していません")
+        return 1
+    for m in rec.get("messages", []):
+        _out(m)
+    if rec["status"] == "applied":
+        for c in rec["changes"]:
+            _out({"replace": "・直した", "delete": "・削除した", "insert_after": "・足した"}[c["op"]] + f"（{c['para']}）")
+            if c["before"]:
+                _out("    前: " + c["before"])
+            if c["after"]:
+                _out("    後: " + c["after"])
+        _out(f"修正 {rec['id']} として記録しました（v{rec['version_from']} → v{rec['version_to']}）。違っていたら ans revert {iid} で戻せます。よければ ans adopt {iid}")
+        return 0
+    if rec["status"] == "failed":
+        _out("直せませんでした（何も変更していません）: " + rec["why"])
+        return 1
+    _out("成果物は変更していません")
+    return 0
+
+
+def cmd_revert(args, box):
+    bl = _bl(box)
+    iid = bl.resolve_item(args.id)
+    rec = _reviser(args, box, False).revert(iid)
+    _out(f"修正 {rec['id']} を元に戻しました（v{rec['version_from']} に戻りました）")
+    return 0
+
+
+def cmd_adopt(args, box):
+    from .ledger import BudgetStop
+    bl = _bl(box)
+    iid = bl.resolve_item(args.id)
+    rv = _reviser(args, box, False)
+    try:
+        out = rv.adopt(iid, anyway=args.anyway)
+    except BudgetStop as b:
+        _out(f"停止しました（{b.reason}）。採用していません（AI の確認ができないときは、採用できません）")
+        return 1
+    ind = out["ind"]
+    if not out["adopted"]:
+        _out(f"AI の確認で、満たしていない点が見つかりました（採用していません）: " + "、".join(ind["unmet"] + [f"{a}/{b}" for a, b in ind["global_unmet"]]))
+        _out(f"直すなら ans revise {iid} \"…\"。内容を読んで、それでも採用するなら ans adopt {iid} --anyway（AI の評価と、あなたが採用したことを両方記録します）")
+        return 1
+    _out(f"v{out['version']} を正式に採用しました" + ("（AI の評価は不合格でしたが、あなたの判断で採用。両方を記録しました）" if out["overridden"] else ""))
+    return 0
+
+
 def cmd_revoke(args, box):
     from .permits import Permits
     bl = _bl(box)
@@ -688,12 +850,30 @@ def build():
     p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")
+    p = sub.add_parser("result", help="成果物を読む（段落番号つき）")
+    p.add_argument("id")
+    p.add_argument("--version", type=int)
+    sub.add_parser("review", help="確認する成果物の一覧")
+    sub.add_parser("morning", help="朝の確認：成果物・止まっている仕事・質問")
+    p = sub.add_parser("revise", help="成果物の直したい点を、ふだんの言葉で伝える（複数可。1回の AI 呼び出しで処理）")
+    p.add_argument("id")
+    p.add_argument("text", nargs="*")
+    p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
+    p = sub.add_parser("revert", help="直前の修正を元に戻す")
+    p.add_argument("id")
+    p = sub.add_parser("adopt", help="成果物を正式に採用する（人間の判断）")
+    p.add_argument("id")
+    p.add_argument("--anyway", action="store_true", help="AI の内容評価が不合格でも、自分の判断で採用する（安全条件・必須検査・権限は迂回できません）")
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
     p = sub.add_parser("ai-check", help="実 AI の疎通確認（1回・固定の入力）")
     p.add_argument("--profile", required=True)
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify"}
+LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "review", "morning"}
 
 
 def main(argv=None):

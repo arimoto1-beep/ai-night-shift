@@ -80,6 +80,30 @@ class RuleFake:
                                            "criteria": [{"id": x["id"], "met": True, "evidence": "（試験用）"} for x in c["item"]["criteria"]],
                                            "global": [{"item": g["id"], "criterion": x["id"], "result": "met", "evidence": "（試験用）"}
                                                       for g in c["global"] for x in g["criteria"]]}, ensure_ascii=False), model="fake")
+        if req.purpose == "revise":       # 試験用：決まった書き方の指示だけを機械的に操作へ直す（意味は理解しない）
+            import re
+            out = []
+            for n, t in enumerate(req.context["instructions"], 1):
+                m = re.search(r"P(\d+)を「(.*)」に", t)
+                d = re.search(r"P(\d+)を削除", t)
+                a = re.search(r"P(\d+)の後に「(.*)」", t)
+                if m:
+                    out.append({"n": n, "kind": "deliverable", "ops": [{"op": "replace", "para": f"P{m.group(1)}", "text": m.group(2)}], "question": ""})
+                elif d:
+                    out.append({"n": n, "kind": "deliverable", "ops": [{"op": "delete", "para": f"P{d.group(1)}"}], "question": ""})
+                elif a:
+                    out.append({"n": n, "kind": "deliverable", "ops": [{"op": "insert_after", "para": f"P{a.group(1)}", "text": a.group(2)}], "question": ""})
+                elif "目的" in t:
+                    out.append({"n": n, "kind": "requirement", "ops": [], "question": ""})
+                elif "別件" in t:
+                    out.append({"n": n, "kind": "new_request", "ops": [], "question": ""})
+                elif "全体" in t:
+                    out.append({"n": n, "kind": "too_broad", "ops": [], "question": ""})
+                elif "全部" in t:
+                    out.append({"n": n, "kind": "deliverable", "ops": [{"op": "replace", "para": f"P{i + 1}", "text": "直した"} for i in range(len(req.context["blocks"]))], "question": ""})
+                else:
+                    out.append({"n": n, "kind": "unclear", "ops": [], "question": "どの部分を、どう直したいですか"})
+            return Result("ok", json.dumps({"instructions": out}, ensure_ascii=False), model="fake")
         if req.purpose == "audit":
             return Result("ok", json.dumps({"missed": []}), model="fake")
         items = []

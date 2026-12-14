@@ -39,6 +39,17 @@ def global_result(x):
     return {True: "met", False: "not_met"}.get(x.get("met"))
 
 
+def deliverable_feedback(data, item_id):
+    """この仕事の成果物への、利用者の修正指示（原文のまま。適用され、戻されていないもの）。再実行の指示文に添える。"""
+    d = Path(data) / "revisions"
+    out = []
+    for p in sorted(d.glob("V*.json")) if d.exists() else []:
+        r = read_json(p)
+        if r.get("item") == item_id and r.get("status") == "applied" and not r.get("reverted"):
+            out += [i["text"] for i in r["instructions"] if i.get("kind") == "deliverable"]
+    return out
+
+
 class PermitLost(Exception):
     pass
 
@@ -95,6 +106,9 @@ def run_prompt(ctx, feedback=""):
         L += [f"{d['id']}: {d['title']} — {d['summary']}" for d in ctx["deps"]]
     if ctx.get("reference"):
         L.append("\n## 参考情報（確認済みの事実）\n" + ctx["reference"])
+    if ctx.get("feedback"):
+        L.append("\n## 利用者の以前の修正指示（この仕事の成果物について。同じ誤りを繰り返さない。仕事の要求を変えるものではない）")
+        L += [f"- {t}" for t in ctx["feedback"]]
     if feedback:
         L.append("\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback)
     return "\n".join(L)
@@ -223,7 +237,7 @@ class Runner(Organizer):
         iid = it["id"]
         if it["state"] in ("cancelled", "merged"):
             return False, "取り消し・統合済みです", False
-        if it["state"] in ("accepted", "in_review"):
+        if it["state"] in ("accepted", "in_review", "adopted"):
             return False, "実行済みです", False
         if it["state"] == "held":
             h = it.get("hold") or {}
@@ -231,7 +245,7 @@ class Runner(Organizer):
                 return False, "完了できなかった仕事です。内容を直すか、許可し直すと、もう一度実行できます", False
             if h.get("kind") == "blocked":
                 states = {b: self.bl.get_item(b)["state"] for b in it.get("blocked_by", [])}
-                if any(s not in ("accepted", "cancelled", "merged") for s in states.values()):
+                if any(s not in ("accepted", "adopted", "cancelled", "merged") for s in states.values()):
                     return False, "先に必要な仕事（" + ", ".join(sorted(states)) + "）が終わっていません", False
         elif it["state"] not in ("ready", "running"):
             return False, "まだ準備ができていません", False
@@ -244,7 +258,7 @@ class Runner(Organizer):
             return False, "ご回答待ちの質問があります", False
         if it.get("stale_source"):
             return False, "もとの文章が訂正されています", False
-        deps = [d for d in it.get("depends_on", []) if self.bl.get_item(d)["state"] not in ("accepted", "cancelled", "merged")]
+        deps = [d for d in it.get("depends_on", []) if self.bl.get_item(d)["state"] not in ("accepted", "adopted", "cancelled", "merged")]
         if deps:
             return False, "先にやること（" + ", ".join(deps) + "）が終わっていません", False
         ok, why = self.capability(it)
@@ -258,7 +272,7 @@ class Runner(Organizer):
         out, skipped = [], []
         for iid in want:
             it = self.bl.get_item(iid)
-            if not ids and it["state"] in ("cancelled", "merged", "accepted", "in_review"):
+            if not ids and it["state"] in ("cancelled", "merged", "accepted", "in_review", "adopted"):
                 continue
             ok, why, hold = self.eligible(it)
             if ok:
@@ -284,7 +298,7 @@ class Runner(Organizer):
                 "global": [{"id": g["id"], "title": g["title"], "purpose": g["purpose"],
                             "criteria": [{"id": c["id"], "text": c["text"]} for c in active_criteria(g)],
                             "corrections": [c["text"] for c in g.get("corrections", [])]} for g in glob],
-                "deps": deps, "reference": self.reference}
+                "deps": deps, "reference": self.reference, "feedback": deliverable_feedback(self.box.data, it["id"])}
 
     # ---- 検証（Python が機械的に。意味の正しさは保証しない：R2 は人間のレビュー） ----
     def verify(self, it, ctx, res):
@@ -315,6 +329,7 @@ class Runner(Organizer):
             rec.update(state="started", ctx=ch, result=None, calls=0, verification=None, interrupted=None)
         if not rec:
             rec = {"id": self.store.new_id(), "item": iid, "state": "started", "ts": iso(utc_now()), "ctx": ch, "calls": 0,
+                   "item_hash": content_hash(it), "global_hash": self.pm.global_now(),
                    "outcome": None, "permit": (self.pm.current(iid) or [{}])[0].get("id"), "profile": self.profile}
             append_event(self.box.data, "run_started", id=rec["id"], item=iid)
         rec["interrupted"] = None
@@ -390,15 +405,10 @@ class Runner(Organizer):
         return self._incomplete(it, rec, cat, "AI の申告" if cat != "unknown" else "不明",
                                 str(inc.get("reason") or res.get("summary") or "").strip() or "理由は示されませんでした", new_ids)
 
-    def _independent(self, it, ctx, rec, ver):
-        """独立した AI の確認（作り手の根拠は渡さない）。AI の判定であり、人が内容を確かめたことではない。"""
-        ind = rec.get("independent")
-        if ind is None:
-            self._check(it["id"])
-            if rec["calls"] >= self.policy.get("max_calls_per_item", 3):
-                return {**ver, "ok": False, "independent": "skipped", "unmet": [], "global_unmet": [], "why": "この仕事に使える呼び出しの上限に達したため、独立した確認ができませんでした"}
-            r = self.call("verify", verify_prompt(ctx, str(rec["result"].get("deliverable", ""))), {"item": it["id"], "ctx": ctx})
-            rec["calls"] += 1
+    def ai_verify(self, ctx, deliverable, claims):
+        """独立した AI の確認を1回行い、結果を返す（作り手の根拠は渡さない）。claims は実行担当の全体条件の判断（記録の比較用だけ。AI には渡さない）。"""
+        if True:
+            r = self.call("verify", verify_prompt(ctx, deliverable), {"item": ctx["item"]["id"], "ctx": ctx})
             if r.status != "ok":
                 raise BudgetStop(f"AI の応答が得られませんでした（{r.status}）" if r.status != "limit" else "AI サービスの利用上限に達しました")
             try:
@@ -409,7 +419,6 @@ class Runner(Organizer):
                 rs, gs = {}, {}
             good = lambda x: bool(x) and x.get("pass") is True and str(x.get("reason", "")).strip()
             vd = lambda x: x.get("verdict") if isinstance(x, dict) and str(x.get("reason", "")).strip() else None
-            claims = {(g["item"], g["criterion"]): global_result(g) for g in rec["result"].get("global", []) if isinstance(g, dict)}
             review, g_unmet = [], []
             for g in ctx["global"]:
                 for c in g["criteria"]:
@@ -418,9 +427,20 @@ class Runner(Organizer):
                                    "reason": str(gs.get((g["id"], c["id"]), {}).get("reason", ""))[:200]})
                     if v not in ("met", "not_applicable"):     # 適用されるのに満たしていない／判定がない
                         g_unmet.append([g["id"], c["id"]])
-            ind = {"unmet": [c["id"] for c in ctx["item"]["criteria"] if not good(rs.get(c["id"]))],
-                   "global_unmet": g_unmet, "global_review": review,
-                   "reasons": {k: str(v.get("reason", ""))[:200] for k, v in rs.items()}}
+            return {"unmet": [c["id"] for c in ctx["item"]["criteria"] if not good(rs.get(c["id"]))],
+                    "global_unmet": g_unmet, "global_review": review,
+                    "reasons": {k: str(v.get("reason", ""))[:200] for k, v in rs.items()}}
+
+    def _independent(self, it, ctx, rec, ver):
+        """独立した AI の確認（作り手の根拠は渡さない）。AI の判定であり、人が内容を確かめたことではない。"""
+        ind = rec.get("independent")
+        if ind is None:
+            self._check(it["id"])
+            if rec["calls"] >= self.policy.get("max_calls_per_item", 3):
+                return {**ver, "ok": False, "independent": "skipped", "unmet": [], "global_unmet": [], "why": "この仕事に使える呼び出しの上限に達したため、独立した確認ができませんでした"}
+            claims = {(g["item"], g["criterion"]): global_result(g) for g in rec["result"].get("global", []) if isinstance(g, dict)}
+            ind = self.ai_verify(ctx, str(rec["result"].get("deliverable", "")), claims)
+            rec["calls"] += 1
             rec["independent"] = ind
             self.store.save(rec)
         ok = not ind["unmet"] and not ind["global_unmet"]

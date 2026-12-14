@@ -85,7 +85,7 @@ class Backlog:
             return
         if item["state"] == "held" and (item.get("hold") or {}).get("kind") != "direct_incomplete":
             return
-        if item["state"] in ("held", "accepted", "in_review"):    # 内容を直した：もう一度実行できる状態に戻す（過去の結果は実行の記録に残る）
+        if item["state"] in ("held", "accepted", "in_review", "adopted"):    # 内容を直した：もう一度実行できる状態に戻す（過去の結果は実行の記録に残る）
             item.setdefault("hold_history", []).append(item.pop("hold", {"kind": item["state"]}))
         opens = [d for d in self.decisions("open") if d["item"] == item["id"]]
         has_criteria = any(not c.get("dropped") for c in item.get("criteria", [])) and bool(item.get("purpose"))

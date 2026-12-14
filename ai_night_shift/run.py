@@ -403,7 +403,7 @@ class Runner(Organizer):
         rec.update(state="verified", verification=ver)
         self.store.save(rec)
         crash_point("run:after_verify")
-        if res["status"] == "done" and ver["ok"] and it.get("assurance", "R1") != "R0":
+        if res["status"] == "done" and ver["ok"] and (it.get("assurance", "R1") != "R0" or res.get("code")):     # コードの成果物は、R0 でも独立した確認が要る
             ver = self._independent(it, ctx, rec, ver)             # R1・R2：独立した確認（新しいセッション。成果物だけを渡す）
             crash_point("run:after_review")
         new_ids, blocks = self._discoveries(it, rec, res)
@@ -494,7 +494,7 @@ class Runner(Organizer):
         it["last_run"] = rec["id"]
         it.pop("hold", None)
         self.bl.save_item(it)
-        basis = "independent_ai" if it.get("assurance", "R1") != "R0" else "ai_self_report"
+        basis = "independent_ai" if rec.get("independent") is not None else "ai_self_report"
         self._finish(rec, "in_review" if r2 else "accepted", discovered=new_ids, basis=basis)
         na = (rec.get("verification") or {}).get("global_na") or []
         note = ("。全体の条件のうち、この仕事では直接確認できないもの（" + ", ".join(f"{a}/{b}" for a, b in na) + "）は、製品全体として達成したことにはなりません") if na else ""

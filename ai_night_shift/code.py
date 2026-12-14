@@ -58,13 +58,13 @@ def revise_code_prompt(ctx, files, instructions, tests, feedback=""):
     return "\n".join(L)
 
 
-def run_checks(env, ws, commands, limits):
+def run_checks(env, ws, commands, limits, origin="ai_generated"):
     """確認コマンドを、環境（隔離）で実行する。出力に機密の疑いがあれば、表示しない。"""
     out = []
     for c in commands:
         r = env.run(ws, c, limits)
         txt = str(r.get("stdout", ""))[-1500:]
-        out.append({"command": c, "exit": r.get("exit"), "timed_out": bool(r.get("timed_out")), "seconds": r.get("seconds", 0.0),
+        out.append({"command": c, "origin": origin, "exit": r.get("exit"), "timed_out": bool(r.get("timed_out")), "seconds": r.get("seconds", 0.0),
                     "ok": r.get("exit") == 0 and not r.get("timed_out"),
                     "output": "（機密の疑いがあるため表示しません）" if scan(txt) else txt})
     return out
@@ -84,7 +84,8 @@ def report(summary, files, d, tests):
         L.append("（変更はありません）")
     for p in d["added"] + d["modified"]:
         L += ["", f"### {p}", "", "```", files[p], "```"]
-    L += ["", "## 確認コマンドの結果（隔離された環境で実行）", ""]
+    L += ["", "## 確認コマンドの結果（隔離された環境で実行）", "",
+          "これは、AI 自身が作った確認コマンドの結果です。**あらかじめ定めた検証基準への合格ではなく、成功しても、ご依頼を満たした証明にはなりません。**", ""]
     L += [(_tests_text(tests) if tests else "（確認コマンドは実行していません。動かして確かめたわけではありません）")]
     return "\n".join(L)
 

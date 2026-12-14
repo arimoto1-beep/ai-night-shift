@@ -10,7 +10,7 @@ from ai_night_shift.env import NEED_CAPS, FakeWorkspaceEnv
 from ai_night_shift.ledger import Ledger
 from ai_night_shift.review import Reviser, Versions
 from ai_night_shift.run import RunStore
-from tests.test_s4 import Base, J
+from tests.test_s4 import Base, J, verdict
 
 APP = {"path": "calc.py", "content": "def add(a, b):\n    return a + b\n"}
 TEST = {"path": "test_calc.py", "content": "import calc\nassert calc.add(1, 2) == 3\n"}
@@ -46,6 +46,7 @@ class E1Base(Base):
 
     def go(self, responses, runs=(), caps=None):
         self.allow("T003")
+        responses = list(responses) + [verdict(("C1",), glob=[("T001", "C1")])]        # コードの成果物は、R0 でも独立した確認が要る（最後の1回）
         r = self.runner(responses, env=self.env(runs, caps))
         r.run_all(["T003"])
         return r
@@ -80,7 +81,7 @@ class Run(E1Base):
         self.go([code([APP, TEST])], runs=[OK])
         self.assertEqual(self.item("T003")["state"], "accepted")
         rec = self.rec()
-        self.assertEqual(rec["calls"], 1)
+        self.assertEqual((rec["calls"], rec["basis"]), (2, "independent_ai"))        # 実行1＋独立した確認1
         c = rec["result"]["code"]
         self.assertEqual((c["tests_ok"], c["diff"]["added"]), (True, ["calc.py", "test_calc.py"]))
         self.assertIn("def add(a, b)", rec["result"]["deliverable"])
@@ -94,7 +95,7 @@ class Run(E1Base):
     def test_failed_check_is_fed_back_and_fixed(self):
         fixed = {"path": "calc.py", "content": "def add(a, b):\n    return a + b  # 直した\n"}
         self.go([code([{"path": "calc.py", "content": "def add(a, b):\n    return a - b\n"}]), code([fixed])], runs=[NG, OK])
-        self.assertEqual((self.item("T003")["state"], self.rec()["calls"]), ("accepted", 2))
+        self.assertEqual((self.item("T003")["state"], self.rec()["calls"]), ("accepted", 3))
         self.assertIn("FAILED: add", self.adapter.calls[1].prompt)                          # 2回目には確認の結果が渡る
         self.assertIn("return a - b", self.adapter.calls[1].prompt)                         # 現在のファイルも渡る
 
@@ -116,6 +117,29 @@ class Run(E1Base):
     def test_incomplete_status_passes_through(self):
         self.go([code([], run=(), status="incomplete", incomplete={"kind": "missing_info", "reason": "仕様が不足"})])
         self.assertEqual(self.item("T003")["hold"]["category"], "info_missing")
+
+
+class Quality(E1Base):
+    """確認コマンドの成功だけでは、要求を満たしたとは判断しない（D-E3-4）。"""
+    def test_code_item_with_r0_still_gets_independent_check(self):
+        self.go([code([APP])], runs=[OK])
+        rec = self.rec()
+        self.assertEqual((len(self.adapter.calls), rec["independent"] is not None), (2, True))
+
+    def test_passing_checks_but_independent_check_fails_is_not_accepted(self):
+        self.allow("T003")
+        bad = verdict(("C1",), glob=[("T001", "C1")], ok=False)
+        r = self.runner([code([APP]), bad], env=self.env([OK]))
+        r.run_all(["T003"])
+        it = self.item("T003")
+        self.assertEqual((it["state"], it["hold"]["category"]), ("held", "verification_failed"))     # 確認コマンドは成功していても
+
+    def test_ai_generated_checks_are_labeled_and_not_called_proof(self):
+        self.go([code([APP])], runs=[OK])
+        res = self.rec()["result"]
+        self.assertEqual(res["code"]["tests"][0]["origin"], "ai_generated")
+        self.assertIn("あらかじめ定めた検証基準への合格ではなく", res["deliverable"])
+        self.assertIn("証明にはなりません", res["deliverable"])
 
 
 class Guard(E1Base):
@@ -140,7 +164,7 @@ class Guard(E1Base):
 
     def test_rejected_change_retries_once_then_succeeds_nothing_written_outside(self):
         self.go([code([{"path": "../outside.py", "content": "x"}]), code([APP], run=())])
-        self.assertEqual((self.item("T003")["state"], self.rec()["calls"]), ("accepted", 2))
+        self.assertEqual((self.item("T003")["state"], self.rec()["calls"]), ("accepted", 3))
         self.assertIn("パスが不正", self.adapter.calls[1].prompt)
         self.assertFalse((Path(self.wsdir.name) / "outside.py").exists())
 

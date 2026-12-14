@@ -413,7 +413,7 @@ class Reviser(Runner):
         if v.get("tests_ok") is False:
             raise StoreError("確認コマンドが通っていない版は、採用できません（機械的な必須検査。--anyway でも採用できません）")   # 上書き不可
         chk = st["checks"].get(str(cur))
-        need_ai = it.get("assurance", "R1") != "R0" and not (chk and chk.get("independent") is not None)
+        need_ai = (it.get("assurance", "R1") != "R0" or v.get("files") is not None) and not (chk and chk.get("independent") is not None)
         if need_ai:
             if self.adapter is None:
                 raise StoreError("採用の前に、AI の確認が必要です。--profile haiku（人間が承認した範囲のみ）か --fake をつけてください")

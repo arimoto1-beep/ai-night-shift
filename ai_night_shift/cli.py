@@ -11,7 +11,7 @@ from .fsutil import StoreError
 from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
-            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify", "start", "status",
+            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify", "start", "status", "talk",
             "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export", "night", "enable-unattended", "disable-unattended"]
 
 
@@ -1150,6 +1150,55 @@ def cmd_status(args, box):
     return 0
 
 
+def cmd_talk(args, box):
+    """普段の言葉で操作する対話画面（T009）。対話の処理は dialogue.Engine。ここは入出力だけ（確認は、画面で人間が答える）。"""
+    from . import dialogue
+    from .ledger import Ledger
+    policy = _policy(box)
+    interp, why = None, ""
+    profile = _pick_profile(args, box, policy)
+    if profile:
+        try:
+            ad = _real_adapter(profile)
+            _preflight_or_stop(ad)
+            interp = dialogue.Interpreter(box, _bl(box), Ledger(box.data), policy, ad, profile=profile)
+        except StoreError as e:
+            why = str(e)
+    else:
+        why = "実 AI を使う同意がありません（ans start）"
+    eng = dialogue.Engine(box.data, dialogue.run_cli, lambda: _policy(box), interp)
+    _out("AI夜勤の対話です。普段の言葉で話しかけてください（終了：終了）。許可や実行の前には、必ず確認します。")
+    if not interp:
+        _out(f"※AI を使った解釈は使えません（{why}）。定型の言い方（状況／一覧／T001を許可して実行／T002を先に／登録: 内容）は使えます。")
+    tty = sys.stdin.isatty()
+    while True:
+        try:
+            text = input("> ")
+        except (EOFError, KeyboardInterrupt):
+            _out("")
+            break
+        if text.strip() in ("終了", "exit", "quit", "q"):
+            break
+        rep = eng.handle(text)
+        while True:
+            if rep.text:
+                _out(rep.text)
+            if not rep.confirm:
+                break
+            for ln in rep.confirm.lines:
+                _out(ln)
+            if not tty:
+                _out("非対話の入力では確認できません。実行しませんでした。")
+                rep = eng.answer_confirm(rep.confirm.token, False)
+                continue
+            try:
+                ans = input("この内容でよければ y を入力（それ以外は実行しません）: ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                ans = ""
+            rep = eng.answer_confirm(rep.confirm.token, ans in ("y", "yes"))
+    return 0
+
+
 def cmd_ledger(args, box):
     from .ledger import Ledger
     s = Ledger(box.data).summary()
@@ -1232,6 +1281,8 @@ def build():
     p.add_argument("--add", type=int, help="累計の上限を、この回数だけ増やす（利用状況を見て明示的に承認する）")
     p.add_argument("--yes", action="store_true", help="確認に答えずに進める（非対話の明示）")
     sub.add_parser("status", help="同意の状態と、効いている上限・使用量（AI は呼ばない）")
+    p = sub.add_parser("talk", help="普段の言葉で操作する対話画面（許可・実行の前に確認します）")
+    p.add_argument("--profile", help="実 AI のプロファイル（省略時は ans start の同意に従う）")
     p = sub.add_parser("revoke", help="実行の許可を取り消す")
     p.add_argument("id")
     p = sub.add_parser("run", help="実行を許可した仕事を実行する")

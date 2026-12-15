@@ -330,7 +330,7 @@ class Incomplete(Base):
         r = self.runner([done(("C1",), glob=[("T001", "C1")])])
         log = r.run_all(["T004"])
         self.assertEqual(self.adapter.calls, [])                         # 許可し直すまで自動では再実行しない
-        rc, out = self.cli("allow", "T004")
+        rc, out = self.cli("allow", "T004", "--yes")
         self.assertEqual(self.item("T004")["state"], "ready")
         self.assertEqual(len(self.item("T004")["hold_history"]), 1)
         r = self.runner([done(("C1",), glob=[("T001", "C1")])])
@@ -820,7 +820,7 @@ class Misc(Base):
             return rc, out.getvalue()
         rc, out = c("run", "--fake")
         self.assertIn("実行が許可されていません", out)
-        rc, out = c("allow", "T002", "T004")
+        rc, out = c("allow", "T002", "T004", "--yes")
         rc, out = c("run", "--fake", "T002", "T004")
         self.assertIn("人が内容を確かめたわけではなく、採用もまだです", out)
         rc, out = c("backlog")

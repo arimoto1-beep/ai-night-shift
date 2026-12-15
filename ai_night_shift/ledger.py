@@ -70,9 +70,11 @@ DEFAULT_POLICY = {
 QUOTA_WINDOWS = ("five_hour", "seven_day")
 
 
-def load_policy(pkg):
+def read_policy_file(pkg):
+    """方針ファイルを重ねた方針と、ファイルが明示した項目名を返す。"""
     p = Path(os.environ["ANS_POLICY"]) if os.environ.get("ANS_POLICY") else Path(pkg) / "config" / "policy.json"
     pol = dict(DEFAULT_POLICY)
+    loaded = {}
     if p.exists():
         try:
             loaded = json.loads(p.read_text(encoding="utf-8-sig"))      # Windows PowerShell の BOM つき UTF-8 も読む
@@ -81,6 +83,15 @@ def load_policy(pkg):
         if not isinstance(loaded, dict):
             raise StoreError(f"方針ファイルの形式が正しくありません（{p.name}）。何も変更せずに止めます")
         pol.update(loaded)
+    return pol, set(loaded)
+
+
+def load_policy(pkg, data=None):
+    """data を渡したときだけ、実 AI の利用の同意記録（T008）を反映する。無人運用の経路は data を渡さない（同意と独立）。"""
+    pol, keys = read_policy_file(pkg)
+    if data is not None:
+        from . import settings
+        settings.apply(pol, keys, data)
     return pol
 
 

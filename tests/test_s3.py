@@ -309,7 +309,7 @@ class Cli(Base):
         self.assertIn("元に戻せます", out)
         rc, out, _ = self.run_cli("fix", "--fake", "あれは違う")
         self.assertIn("もう少し教えてください", out)
-        rc, out, _ = self.run_cli("allow", "T001", "T003")
+        rc, out, _ = self.run_cli("allow", "T001", "T003", "--yes")
         self.assertIn("実行を許可しました", out)
         rc, out, _ = self.run_cli("backlog")
         self.assertIn("T001 [開発/実行許可済み]", out.replace(" ", "").replace("T001[", "T001 [")) if False else self.assertIn("実行許可済み", out)
@@ -323,7 +323,7 @@ class Cli(Base):
         self.assertIn("元に戻しました", out)
         rc, out, _ = self.run_cli("backlog")
         self.assertIn("実行許可済み", out)
-        rc, out, _ = self.run_cli("allow", "--all")
+        rc, out, _ = self.run_cli("allow", "--all", "--yes")
         self.assertIn("実行を許可しました", out)
         rc, out, _ = self.run_cli("revoke", "T001")
         self.assertIn("取り消しました", out)
@@ -335,7 +335,7 @@ class Cli(Base):
 
     def test_allow_refuses_cancelled(self):
         self.bl.cancel("T001")
-        rc, out, _ = self.run_cli("allow", "T001")
+        rc, out, _ = self.run_cli("allow", "T001", "--yes")
         self.assertEqual(rc, 1)
         self.assertIn("許可できません", out)
 

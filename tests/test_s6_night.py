@@ -454,7 +454,7 @@ class Permit(N):
     def test_allow_cli_marks_night(self):
         buf = io.StringIO()
         with mock.patch.object(cli, "Inbox", lambda: self.box), mock.patch.object(cli, "data_dir", lambda: self.data), contextlib.redirect_stdout(buf):
-            cli.main(["allow", "T002", "--night"])
+            cli.main(["allow", "T002", "--night", "--yes"])
         self.assertTrue(self.pm.night_ok(self.item("T002")))
         self.assertIn("夜勤", buf.getvalue())
 

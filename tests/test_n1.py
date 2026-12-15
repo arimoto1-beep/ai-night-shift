@@ -172,7 +172,7 @@ class AllowMessage(N1Base):
         os.environ["ANS_DATA"] = str(self.data)
         try:
             with contextlib.redirect_stdout(buf):
-                cli.main(["allow", "T003"])
+                cli.main(["allow", "T003", "--yes"])
         finally:
             os.environ.pop("ANS_DATA") if old is None else os.environ.__setitem__("ANS_DATA", old)
         self.assertIn("AI が作ったコードを実行しません", buf.getvalue())

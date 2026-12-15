@@ -33,7 +33,7 @@ class R2(Base):
         self.runner([done(("C1",), glob=GLOB), verdict(("C1",), glob=GLOB)]).run_all(["T004"])
 
     def test_allow_review_sets_r2_with_a_valid_permit(self):
-        rc, out = self.run_cli("allow", "T004", "--review")
+        rc, out = self.run_cli("allow", "T004", "--review", "--yes")
         self.assertEqual(rc, 0)
         self.assertIn("人間のレビュー（R2）が必要", out)
         self.assertEqual(self.item("T004")["assurance"], "R2")
@@ -48,7 +48,7 @@ class R2(Base):
         self.assertNotEqual(content_hash(dict(t, assurance="R2")), base)
 
     def test_run_goes_to_in_review_and_adoption_needs_no_extra_ai_call(self):
-        self.run_cli("allow", "T004", "--review")
+        self.run_cli("allow", "T004", "--review", "--yes")
         self.go()
         self.assertEqual(self.item("T004")["state"], "in_review")
         rec = self.store_last("T004")
@@ -74,16 +74,16 @@ class R2(Base):
         self.assertNotIn(self.item("T004")["state"], ("accepted", "in_review"))
 
     def test_removing_r2_after_review_permit_also_invalidates(self):
-        self.run_cli("allow", "T004", "--review")
+        self.run_cli("allow", "T004", "--review", "--yes")
         t = self.item("T004")
         t["assurance"] = "R1"
         self.bl.save_item(t)
         self.assertEqual(self.pm.status(self.item("T004")), "stale")
 
     def test_allow_without_review_keeps_r2(self):
-        self.run_cli("allow", "T004", "--review")
+        self.run_cli("allow", "T004", "--review", "--yes")
         self.run_cli("revoke", "T004")
-        rc, out = self.run_cli("allow", "T004")
+        rc, out = self.run_cli("allow", "T004", "--yes")
         self.assertEqual(self.item("T004")["assurance"], "R2")
         self.assertEqual(self.pm.status(self.item("T004")), "valid")
         self.assertIn("人間のレビュー（R2）が必要", out)
@@ -92,7 +92,7 @@ class R2(Base):
         self.allow("T004")
         self.go()
         self.assertEqual(self.item("T004")["state"], "accepted")
-        rc, out = self.run_cli("allow", "T004", "--review")
+        rc, out = self.run_cli("allow", "T004", "--review", "--yes")
         self.assertEqual(rc, 1)
         self.assertEqual(self.item("T004").get("assurance"), "R0")
 

@@ -11,7 +11,7 @@ from .fsutil import StoreError
 from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
-            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify",
+            "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify", "start", "status",
             "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export", "night", "enable-unattended", "disable-unattended"]
 
 
@@ -203,6 +203,26 @@ def _preflight_or_stop(adapter):
         raise StoreError("実 AI を起動しません: " + pf["why"])
 
 
+def _policy(box):
+    """方針。実 AI の利用の同意記録（ans start）も反映する。無人運用の経路はこれを使わない。"""
+    from .inbox import package_dir
+    from .ledger import load_policy
+    return load_policy(package_dir(), data=box.data)
+
+
+def _pick_profile(args, box, policy):
+    """--profile があればそれ。--fake なら None。どちらも無ければ、有効な同意があるときだけ同意したプロファイル。"""
+    from . import settings
+    if getattr(args, "profile", None):
+        return args.profile
+    if getattr(args, "fake", False):
+        return None
+    return settings.default_profile(box.data, policy)
+
+
+_NO_MODE = "実行方法を指定してください：--profile haiku／--fake（試験用）。実 AI を使い始めるなら、先に ans start（上限を確認して同意）"
+
+
 def cmd_ai_check(args, box):
     """疎通確認（1回）。機密のない固定の入力で、ツール・設定・MCP の無効化と認証経路を確認する。"""
     from .ledger import BudgetStop, Ledger, load_policy
@@ -230,7 +250,7 @@ def cmd_plan(args, box):
     from .inbox import package_dir
     from .organize import Organizer
     if args.show_prompt:
-        policy = load_policy(package_dir())
+        policy = _policy(box)
         org = Organizer(box, _bl(box), Ledger(box.data), policy, None, profile="fake")
         org.protect = {_bl(box).resolve_item(x) for x in (args.protect or [])}
         prompts, held = org.preview()
@@ -242,13 +262,14 @@ def cmd_plan(args, box):
         if not prompts:
             _out("送る内容はありません")
         return 0
-    if not args.fake and not args.profile:
-        raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した試験運用のみ）／--fake（試験用の簡易 Fake。意味の理解はしません。実データには使わないでください）")
-    policy = load_policy(package_dir())
-    if args.profile:
-        adapter = _real_adapter(args.profile)
+    policy = _policy(box)
+    profile = _pick_profile(args, box, policy)
+    if not args.fake and not profile:
+        raise StoreError(_NO_MODE)
+    if profile:
+        adapter = _real_adapter(profile)
         _preflight_or_stop(adapter)
-        org = Organizer(box, _bl(box), Ledger(box.data), policy, adapter, profile=args.profile)
+        org = Organizer(box, _bl(box), Ledger(box.data), policy, adapter, profile=profile)
     else:
         org = Organizer(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
     org.protect = {_bl(box).resolve_item(x) for x in (args.protect or [])}
@@ -354,13 +375,14 @@ def _corrector(args, box):
     from .correct import Corrector
     from .inbox import package_dir
     from .ledger import Ledger, load_policy
-    if not args.fake and not args.profile:
-        raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した範囲のみ）／--fake（試験用の簡易 Fake）")
-    policy = load_policy(package_dir())
-    if args.profile:
-        ad = _real_adapter(args.profile)
+    policy = _policy(box)
+    profile = _pick_profile(args, box, policy)
+    if not args.fake and not profile:
+        raise StoreError(_NO_MODE)
+    if profile:
+        ad = _real_adapter(profile)
         _preflight_or_stop(ad)
-        return Corrector(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile)
+        return Corrector(box, _bl(box), Ledger(box.data), policy, ad, profile=profile)
     return Corrector(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake")
 
 
@@ -409,6 +431,19 @@ def cmd_undo(args, box):
     return 0
 
 
+def _confirm_allow(args, box, cand, policy):
+    """許可の前に、対象・必要な能力・実行方式・上限を1回だけ示して、人間に確認する。--yes は明示した非対話の確認。"""
+    from . import settings
+    from .ledger import Ledger
+    _out("実行を許可しようとしている仕事:")
+    for it in cand:
+        _out(f"  {it['id']} {it.get('title', '')}  必要な能力: {it.get('needs') or '未判断'}")
+    for ln in settings.limits_lines(policy, Ledger(box.data), box.data, _pick_profile(args, box, policy)):
+        _out("  " + ln)
+    _out("  " + settings.NOTE)
+    return _yes_or_ask(args, "この内容で実行を許可しますか？")
+
+
 def cmd_allow(args, box):
     from .permits import Permits
     bl = _bl(box)
@@ -422,8 +457,10 @@ def cmd_allow(args, box):
         return 0
     from .inbox import package_dir
     from .ledger import load_policy
-    policy = load_policy(package_dir())      # 状態を変える前に、設定を読んで検証する（読めなければ何も変えずに止める）
+    policy = _policy(box)      # 状態を変える前に、設定を読んで検証する（読めなければ何も変えずに止める）
     cand = [bl.get_item(i) for i in ids]
+    if not _confirm_allow(args, box, cand, policy):
+        return 1
     if args.review:      # 人間のレビュー（R2）の指定。許可の指紋に含めて許可する（許可できなかった仕事の指定は変えない）
         cand = [dict(it, assurance="R2") for it in cand]
     rec, refused = pm.grant(cand, bl.decisions("open"), args.note or "", night=args.night)
@@ -478,13 +515,14 @@ def _runner(args, box):
     from .inbox import package_dir
     from .ledger import Ledger, load_policy
     from .run import Runner
-    if not args.fake and not args.profile:
-        raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した範囲のみ）／--fake（試験用。何も実行しません）")
-    policy = load_policy(package_dir())
-    if args.profile:
-        ad = _real_adapter(args.profile)
+    policy = _policy(box)
+    profile = _pick_profile(args, box, policy)
+    if not args.fake and not profile:
+        raise StoreError(_NO_MODE)
+    if profile:
+        ad = _real_adapter(profile)
         _preflight_or_stop(ad)
-        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile, env=_env(policy), reference=_reference(args), reference_name=_refname(args))
+        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=profile, env=_env(policy), reference=_reference(args), reference_name=_refname(args))
     return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", env=_env(policy), reference=_reference(args), reference_name=_refname(args))
 
 
@@ -527,11 +565,24 @@ def cmd_run(args, box):
         return _show_prompts(args, box, "run")
     ids = [bl.resolve_item(x) for x in args.ids] or None
     r = _runner(args, box)
+    _show_limits(r, box)
     for line in r.run_all(ids):
         _out(line)
     if not r.log:
         _out("実行できる仕事はありません（実行を許可した仕事だけが対象です。ans allow）")
+    _show_limits(r, box, after=True)
     return 0
+
+
+def _show_limits(r, box, after=False):
+    """実 AI を使う実行の前後に、効いている上限と使用量を示す（Fake のときは出さない）。"""
+    from . import settings
+    from .ledger import Ledger
+    if r.profile == "fake":
+        return
+    _out(("【実行後】" if after else "【この実行の上限】") + " " + " ／ ".join(settings.limits_lines(r.policy, Ledger(box.data), box.data, r.profile)[:2]))
+    if not after:
+        _out(settings.NOTE)
 
 
 def cmd_resume(args, box):
@@ -540,8 +591,10 @@ def cmd_resume(args, box):
     if not ids:
         _out("途中の実行はありません")
         return 0
+    _show_limits(r, box)
     for line in r.run_all(ids):
         _out(line)
+    _show_limits(r, box, after=True)
     return 0
 
 
@@ -682,15 +735,16 @@ def _reviser(args, box, need_ai):
     from .inbox import package_dir
     from .ledger import Ledger, load_policy
     from .review import Reviser
-    policy = load_policy(package_dir())
-    if getattr(args, "profile", None):
-        ad = _real_adapter(args.profile)
+    policy = _policy(box)
+    profile = _pick_profile(args, box, policy) if need_ai or getattr(args, "profile", None) else None
+    if profile:
+        ad = _real_adapter(profile)
         _preflight_or_stop(ad)
-        return Reviser(box, _bl(box), Ledger(box.data), policy, ad, profile=args.profile, env=_env(policy))
+        return Reviser(box, _bl(box), Ledger(box.data), policy, ad, profile=profile, env=_env(policy))
     if getattr(args, "fake", False):
         return Reviser(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", env=_env(policy))
     if need_ai:
-        raise StoreError("実行方法を指定してください：--profile haiku（実 AI。人間が承認した範囲のみ）／--fake（試験用）")
+        raise StoreError(_NO_MODE)
     return Reviser(box, _bl(box), Ledger(box.data), policy, None, profile="none", env=_env(policy))
 
 
@@ -1016,6 +1070,86 @@ def cmd_release(args, box):
     return 0
 
 
+def _yes_or_ask(args, question):
+    """確認は1回だけ。--yes は明示した非対話の確認。端末がなく --yes も無ければ、何も変えずに止める。"""
+    if args.yes:
+        return True
+    if not sys.stdin.isatty():
+        raise StoreError("非対話では確認できません。内容を確認のうえ --yes を付けて実行してください（何も変更していません）")
+    try:
+        ans = input(question + " [y/N]: ")
+    except EOFError:
+        raise StoreError("確認の入力を受け取れませんでした。何も変更していません（--yes で明示できます）")
+    if ans.strip().lower() not in ("y", "yes"):
+        _out("変更しませんでした")
+        return False
+    return True
+
+
+def _policy_and_keys(box):
+    from . import settings
+    from .inbox import package_dir
+    from .ledger import read_policy_file
+    pol, keys = read_policy_file(package_dir())
+    settings.apply(pol, keys, box.data)
+    return pol, keys
+
+
+def cmd_start(args, box):
+    """実 AI を使い始める同意を記録する（AI は呼ばない）。上限を見せて確認する。繰り返しても上限は増えない。"""
+    from . import settings
+    from .ledger import Ledger
+    led = Ledger(box.data)
+    if args.off:
+        c, did = settings.revoke(box.data)
+        _out("同意を撤回しました。--profile を省略した実 AI の実行はできません" if did else "有効な同意はありません")
+        _out("※方針ファイルや --profile の明示による従来の手動の利用は、別の仕組みとして残ります（ans status で確認）")
+        return 0
+    c = settings.read(box.data)
+    if args.add:
+        if c is None:
+            raise StoreError("同意の記録がありません。先に ans start を実行してください")
+        if args.add <= 0:
+            raise StoreError("追加する回数は 1 以上にしてください")
+        _out(f"現在の利用: {c['profile']} 累計 {led.count_profile(c['profile'])} 回 ／ 上限 {c['cap']} 回。{args.add} 回を追加し、上限を {c['cap'] + args.add} 回にします")
+        _out("  " + settings.NOTE)
+        if not _yes_or_ask(args, "上限を増やしますか？"):
+            return 1
+        c = settings.add_cap(box.data, args.add)
+        _out(f"上限を {c['cap']} 回にしました")
+        return 0
+    if c is None or not c["active"]:
+        base = led.count_profile(settings.DEFAULT_PROFILE) if c is None else c["base_calls"]
+        cap = base + settings.DEFAULT_ADD if c is None else c["cap"]
+        pol, _ = _policy_and_keys(box)
+        _out(f"実 AI（{settings.DEFAULT_PROFILE}）を使い始めます。AI はここでは呼びません。")
+        _out(f"  今の累計 {base} 回。累計の上限は {cap} 回です（同意時点から追加 {cap - base} 回。暫定の初期値）")
+        for ln in settings.limits_lines(pol, led, box.data)[1:]:
+            _out("  " + ln)
+        _out("  " + settings.NOTE)
+        _out("  ※仕事の実行は、仕事ごとに ans allow で別に許可します。無人運用はこの同意では有効になりません")
+        if not _yes_or_ask(args, "実 AI を使い始めることに同意しますか？"):
+            return 1
+        c, did = settings.grant(box.data, base)
+        _out("同意を記録しました" if did == "created" else "同意を再開しました（上限は増えていません）")
+    else:
+        _out("すでに同意済みです（上限は増えません。増やすときは ans start --add 回数）")
+    pol, keys = _policy_and_keys(box)
+    for ln in settings.status_lines(pol, keys, led, box.data):
+        _out(ln)
+    return 0
+
+
+def cmd_status(args, box):
+    """実 AI の利用の同意と、効いている上限・使用量を示す（AI は呼ばない）。"""
+    from . import settings
+    from .ledger import Ledger
+    pol, keys = _policy_and_keys(box)
+    for ln in settings.status_lines(pol, keys, Ledger(box.data), box.data):
+        _out(ln)
+    return 0
+
+
 def cmd_ledger(args, box):
     from .ledger import Ledger
     s = Ledger(box.data).summary()
@@ -1092,6 +1226,12 @@ def build():
     p.add_argument("--note")
     p.add_argument("--review", action="store_true", help="この仕事は、実行後に人間のレビューを必須にする（R2。許可と同時に指定する）")
     p.add_argument("--night", action="store_true", help="夜勤（人間がいない間の実行）も許可する。通常の許可から自動では広がらない")
+    p.add_argument("--yes", action="store_true", help="確認に答えずに許可する（非対話の明示。既定では確認が要る）")
+    p = sub.add_parser("start", help="実 AI を使い始める同意を記録する（上限を確認。AI は呼ばない）")
+    p.add_argument("--off", action="store_true", help="同意を撤回する")
+    p.add_argument("--add", type=int, help="累計の上限を、この回数だけ増やす（利用状況を見て明示的に承認する）")
+    p.add_argument("--yes", action="store_true", help="確認に答えずに進める（非対話の明示）")
+    sub.add_parser("status", help="同意の状態と、効いている上限・使用量（AI は呼ばない）")
     p = sub.add_parser("revoke", help="実行の許可を取り消す")
     p.add_argument("id")
     p = sub.add_parser("run", help="実行を許可した仕事を実行する")
@@ -1174,7 +1314,7 @@ def build():
     return ap
 
 
-LOCKED = {"amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export"}      # review・morning は、夜勤の実行中でも読めるよう、自分で短く試す（_read_lock）
+LOCKED = {"start", "amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export"}      # review・morning は、夜勤の実行中でも読めるよう、自分で短く試す（_read_lock）
 
 
 def main(argv=None):

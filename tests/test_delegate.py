@@ -87,6 +87,11 @@ class Delegating(D):
         self.delegate()
         why = Permits(self.data).check_before_run(self.item())
         self.assertIn("委託中", why)
+        rc, out = self.ans("run", "--fake")                                # 実際の実行の選択でも、実行されない
+        self.assertEqual(self.item()["state"], "ready")
+        self.assertEqual(len(Ledger(self.data).records()), self.ledger0)
+        from ai_night_shift.run import RunStore
+        self.assertEqual(RunStore(self.data).all(), [])
 
     def test_cannot_delegate_twice_or_unfinished_or_cancelled(self):
         self.delegate()
@@ -356,6 +361,37 @@ class Adopting(D):
         self.assertEqual(self.ans("confirm", "DL001", "pass")[0], 2)
         self.assertEqual(self.ans("confirm", "DL001", "pass", "--criterion", "C9")[0], 2)
         self.assertEqual(self.ans("confirm", "DL001", "pass", "--all", "--criterion", "C1")[0], 2)
+
+    def test_after_adoption_content_fix_keeps_history_and_allows_new_delegation(self):
+        """採用後に ans fix で内容を直した場合（correct.py と同じ: rev を上げ、refresh_state で整理済みへ戻す）。"""
+        self.received()
+        self.ans("confirm", "DL001", "pass", "--all", "確認した")
+        self.assertEqual(self.ans("adopt", "DL001")[0], 0)
+        old = json.dumps(self.dl().get("DL001"), sort_keys=True)
+        it = self.item()
+        it["criteria"][0]["text"] = "直した一つ目の条件"
+        it["rev"] = it.get("rev", 1) + 1
+        self.bl.refresh_state(it)
+        self.bl.save_item(it)
+        self.assertEqual(self.item()["state"], "ready")                  # 整理済みへ戻る
+        rc, out = self.ans("delegations")                                # 整合の処理は、採用済みの委託を作り直さない
+        self.assertEqual(json.dumps(self.dl().get("DL001"), sort_keys=True), old)
+        self.assertIn("不整合", out)                                      # 食い違いは表示される（直さない）
+        self.assertEqual(self.dl().get("DL001")["status"], "adopted")
+        rc, out = self.delegate()                                        # 新しい委託が可能
+        self.assertEqual(rc, 0, out)
+        r2 = self.dl().get("DL002")
+        self.assertEqual(r2["item_hash"], content_hash(self.item()))
+        self.assertNotEqual(r2["item_hash"], self.dl().get("DL001")["item_hash"])
+        self.assertIn("直した一つ目の条件", Path(r2["request"]["path"]).read_text(encoding="utf-8"))
+        self.assertIn("委託中", Permits(self.data).check_before_run(self.item()))     # 新しい委託の間は、重複して実行されない
+        self.assertEqual(json.dumps(self.dl().get("DL001"), sort_keys=True), old)      # 過去の履歴は保持
+        self.assertEqual([r["id"] for r in self.dl().all()], ["DL001", "DL002"])
+        self.ans("receive", "DL002", "--report", self.report("DL002"))
+        self.ans("confirm", "DL002", "pass", "--all", "確認した")
+        self.assertEqual(self.ans("adopt", "DL002")[0], 0)
+        self.assertEqual((self.item()["state"], self.item()["delegation"]), ("adopted", "DL002"))
+        self.assertEqual(json.dumps(self.dl().get("DL001"), sort_keys=True), old)
 
 
 class PastDelegation(D):

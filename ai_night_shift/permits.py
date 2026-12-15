@@ -80,6 +80,10 @@ class Permits:
 
     def check_before_run(self, item):
         """S4 で実行する直前に必ず呼ぶ。許可が有効でなければ理由を返す（None なら実行してよい）。実行開始時の確認だけに頼らない。"""
+        from .delegate import Delegations
+        dl = Delegations(self.data).active(item["id"])
+        if dl:
+            return f"外部AIへの委託中（{dl['id']}）のため、実行できません"
         s = self.status(item)
         if s == "valid":
             return None
@@ -88,6 +92,10 @@ class Permits:
     def check_allowable(self, item, open_decisions):
         if item["state"] in ("cancelled", "merged"):
             return "取り消し済み・統合済みの仕事には許可できません"
+        from .delegate import Delegations
+        dl = Delegations(self.data).active(item["id"])
+        if dl:
+            return f"外部AIへの委託中（{dl['id']}）です。AI夜勤では実行しません（委託を却下すると、許可できます）"
         if any(d["item"] == item["id"] for d in open_decisions):
             return "ご回答待ちの質問があります。先に回答してください"
         if item.get("stale_source"):

@@ -12,7 +12,8 @@ from .inbox import Inbox, data_dir
 
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
             "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify", "start", "status", "talk",
-            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export", "night", "enable-unattended", "disable-unattended"]
+            "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export", "night", "enable-unattended", "disable-unattended",
+            "delegate", "receive", "reject", "delegations", "delegation"]
 
 
 def _out(s=""):
@@ -287,6 +288,8 @@ def cmd_backlog(args, box):
     bl = _bl(box)
     from .permits import Permits
     permits = Permits(box.data)
+    from .delegate import Delegations, STATUS_JA as STATUS_JA_DL
+    delegs = Delegations(box.data)
     items = {i["id"]: i for i in bl.items()}
     n = 0
     opens = {}
@@ -310,6 +313,11 @@ def cmd_backlog(args, box):
             flags.append("製品全体に適用")
         if it.get("assurance") == "R2":
             flags.append("人間のレビューが必要")
+        dl = delegs.active(iid)
+        if dl:
+            flags.append(f"外部AIに委託中（{dl['id']}／{STATUS_JA_DL[dl['status']]}）")
+        elif it.get("delegation"):
+            flags.append(f"外部AIへの委託（{it['delegation']}）で採用")
         f = f" ⚠ {' / '.join(flags)}" if flags else ""
         _out(f"{n:>2}. {iid} [{KIND_JA.get(it['kind'], it['kind'])}/{_permit_label(it, permits)}] {it['title']}{f}")
     if not n:
@@ -809,6 +817,9 @@ def _test_lines(st, v):
 
 
 def cmd_confirm(args, box):
+    from .delegate import is_delegation_id
+    if is_delegation_id(args.id):
+        return _dl_confirm(args, box)
     rec = _reviser(args, box, False).confirm(bl_id(box, args.id), args.result, " ".join(args.note), args.version, args.dest, args.evidence)
     _out(f"v{rec['version']} への、人間による確認（{'合格' if rec['result'] == 'pass' else '不合格'}）を記録しました。AI夜勤が機械的に検証した結果としては扱いません")
     ex = rec["export"]
@@ -875,6 +886,9 @@ def cmd_result(args, box):
     bl = _bl(box)
     iid = bl.resolve_item(args.id)
     it = bl.get_item(iid)
+    if it.get("delegation"):
+        _out(f"{iid}: 外部AIへの委託（{it['delegation']}）で採用されています。外部の成果物は、ans delegation {it['delegation']} で確認します")
+        return 0
     vs = Versions(box.data)
     st = vs.ensure(it)
     if not st:
@@ -925,8 +939,8 @@ def _review(box, readonly):
     if readonly:
         _out("（夜勤が実行中のため、読み取り専用で表示しています。版の取り込みはしていません）")
     for it in bl.items():
-        if it["state"] not in ("accepted", "in_review", "adopted"):
-            continue
+        if it["state"] not in ("accepted", "in_review", "adopted") or it.get("delegation"):
+            continue        # 外部AIへの委託で採用した仕事は、ans delegations で扱う
         st = vs.state(it["id"]) if readonly else vs.ensure(it)
         if not st:
             if readonly:
@@ -1021,6 +1035,9 @@ def cmd_revert(args, box):
 
 
 def cmd_adopt(args, box):
+    from .delegate import is_delegation_id
+    if is_delegation_id(args.id):
+        return _dl_adopt(args, box)
     from .ledger import BudgetStop
     bl = _bl(box)
     iid = bl.resolve_item(args.id)
@@ -1036,6 +1053,131 @@ def cmd_adopt(args, box):
         _out(f"直すなら ans revise {iid} \"…\"。内容を読んで、それでも採用するなら ans adopt {iid} --anyway（AI の評価と、あなたが採用したことを両方記録します）")
         return 1
     _out(f"v{out['version']} を正式に採用しました" + ("（AI の評価は不合格でしたが、あなたの判断で採用。両方を記録しました）" if out["overridden"] else ""))
+    return 0
+
+
+# ---------------------------------------------------------------- 外部AIへの委託と成果物の取り込み（AI は使わない）
+def _dl(box):
+    from .delegate import Delegations
+    return Delegations(box.data)
+
+
+def cmd_delegate(args, box):
+    from .permits import active_criteria
+    dl = _dl(box)
+    bl = _bl(box)
+    iid = bl.resolve_item(args.id)
+    for m in dl.reconcile():
+        _out(m)
+    it, target, note = dl.preview(iid, args.to, args.note or "")
+    if args.past:
+        if not args.request:
+            raise StoreError("事後の取り込みには、当時の依頼書のファイルを --request で指定してください")
+        _out(f"過去に人間が仲介して外部AIへ委託した仕事を、事後に記録します: {iid} {it['title']}（委託先: {target}）")
+        _out("  ・委託の承認は記録しません（当時の承認は AI夜勤に記録されていないため。日時も作りません）")
+        _out("  ・これは記録です。仕事の状態は変わりません。AI夜勤は何も実行しません")
+        if not _yes_or_ask(args, "この内容で記録しますか？"):
+            return 1
+        rec = dl.record_past(iid, target, args.request, args.when or "", note)
+        _out(f"記録しました: {rec['id']}。結果の取り込みは ans receive {rec['id']} --report ... --commit ... --repo ...")
+        return 0
+    if args.request or args.when:
+        raise StoreError("--request・--when は、事後の取り込み（--past）のときだけ使います")
+    _out(f"外部AIへ委託しようとしている仕事: {iid} {it['title']}")
+    _out(f"  委託先（あなたが選んだ名前）: {target}。AI夜勤は、外部AIを起動しません。依頼書を、あなたが渡します")
+    _out("  完了の条件: " + " / ".join(f"{c['id']}. {c['text'][:36]}" for c in active_criteria(it)))
+    _out("  依頼書には、仕事の目的・完了の条件・原文の断片が入ります。外部へ渡す前に、内容を確認してください")
+    _out("  これは「外部AIへの委託の承認」です。AI夜勤が AI で実行する許可（ans allow）ではありません。委託中は、AI夜勤では実行しません")
+    if not _yes_or_ask(args, "この内容で委託を承認しますか？"):
+        return 1
+    rec, text = dl.delegate(iid, target, note, out=args.out)
+    _out(f"承認を記録しました: {rec['id']}（依頼書の保存先: {rec['request']['path']}）")
+    if args.out:
+        _out(f"依頼書を出力しました: {args.out}")
+    else:
+        _out("---- 依頼書（ここから）----")
+        _out(text)
+        _out("---- 依頼書（ここまで）----")
+    _out(f"結果が返ったら: ans receive {rec['id']} --report <報告書> [--test-log <試験記録>] [--artifact <ファイル>] [--commit <ID> --repo <場所>]")
+    return 0
+
+
+def cmd_receive(args, box):
+    dl = _dl(box)
+    for m in dl.reconcile():
+        _out(m)
+    rec, sub, new = dl.receive(args.id, args.report, args.test_log or [], args.artifact or [], args.repo or "", args.commit or "",
+                               args.note or "", args.unmarked)
+    if not new:
+        _out(f"同じ結果が、すでに取り込まれています（取り込み {sub['n']}）。何も変更していません")
+        return 0
+    _out(f"取り込みました: {rec['id']} 取り込み {sub['n']}（ファイル {len(sub['files'])} 件。全体の機密検査・指紋の記録まで。実行・マージはしていません）")
+    _out("  これは外部AIの自己申告です。仕事は、実行済みにも検証済みにも採用済みにもなっていません")
+    if sub["n"] > 1:
+        _out("  新しい取り込みに置き換わりました。完了条件の確認は、最新の取り込みについて、もう一度記録してください")
+    it = dl.bl.get_item(rec["item"])
+    from .permits import content_hash
+    if content_hash(it) != rec["item_hash"]:
+        _out("  【注意】依頼のあとで、仕事の内容が変わっています。取り込みは記録しましたが、このままでは採用できません")
+    _out(f"次は、完了の条件ごとの確認: ans confirm {rec['id']} pass --criterion C1 …（まとめて: --all）。内容は ans delegation {rec['id']}")
+    return 0
+
+
+def _dl_confirm(args, box):
+    if args.version or args.dest or args.evidence:
+        raise StoreError("委託の確認には、--version・--dest・--evidence は使えません")
+    if bool(args.criterion) == bool(args.all):
+        raise StoreError("確認する完了の条件を、--criterion C1（複数可）または --all で指定してください")
+    dl = _dl(box)
+    for m in dl.reconcile():
+        _out(m)
+    rec, ids = dl.confirm(args.id, args.result, args.criterion, " ".join(args.note or []))
+    _out(f"記録しました（人間の確認。AI夜勤の機械的な検証ではありません）: {', '.join(ids)} = {'合格' if args.result == 'pass' else '不合格'}")
+    left = [k for k, v in dl.check_state(rec).items() if v != "pass"]
+    _out("すべての完了の条件が合格です。採用は ans adopt " + rec["id"] if not left else "合格していない条件: " + ", ".join(left))
+    return 0
+
+
+def _dl_adopt(args, box):
+    dl = _dl(box)
+    for m in dl.reconcile():
+        _out(m)
+    rec = dl.adopt(args.id)
+    _out(f"採用しました: {rec['id']}。仕事 {rec['item']} を採用済みにしました（外部AIの報告ではなく、あなたの完了条件ごとの確認に基づきます）")
+    return 0
+
+
+def cmd_reject(args, box):
+    dl = _dl(box)
+    rec = dl.reject(args.id, args.reason or "")
+    _out(f"却下しました: {rec['id']}（記録は残ります。仕事 {rec['item']} の状態は変えていません）")
+    return 0
+
+
+def cmd_delegations(args, box):
+    from .delegate import summary_line
+    with _read_lock(box) as rl:
+        dl = _dl(box)
+        if not rl.readonly:
+            for m in dl.reconcile():
+                _out(m)
+        rows = dl.all()
+        if not rows:
+            _out("（外部AIへの委託はありません）")
+        for r in rows:
+            _out(summary_line(dl, r) + ("  【不整合】" if dl.consistency(r) else ""))
+    return 0
+
+
+def cmd_delegation(args, box):
+    from .delegate import detail_lines
+    with _read_lock(box) as rl:
+        dl = _dl(box)
+        if not rl.readonly:
+            for m in dl.reconcile():
+                _out(m)
+        for ln in detail_lines(dl, dl.get(args.id)):
+            _out(ln)
     return 0
 
 
@@ -1380,6 +1522,8 @@ def build():
     p.add_argument("--version", type=int)
     p.add_argument("--dest", help="取り出した場所（省くと、その版の直近の取り出し先）。ファイルが版と同一か確かめる")
     p.add_argument("--evidence", help="実行結果のファイル（名前・指紋・冒頭を記録）")
+    p.add_argument("--criterion", action="append", metavar="C1", help="（委託 DL… の確認）確認する完了の条件。複数可")
+    p.add_argument("--all", action="store_true", help="（委託 DL… の確認）すべての完了の条件に同じ結果を記録する")
     p = sub.add_parser("export", help="コードの成果物の版を、指定した場所へ取り出す（実行はしない。上書きしない）")
     p.add_argument("id")
     p.add_argument("dest", nargs="?")
@@ -1387,13 +1531,37 @@ def build():
     p.add_argument("--check", action="store_true", help="取り出したファイルが版と同一か確かめる（dest を省くと、直近の取り出し先）")
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")
+    p = sub.add_parser("delegate", help="仕事を外部AIへ委託する（承認を記録し、依頼書を出力。AI は使わず、外部AIも起動しない）")
+    p.add_argument("id")
+    p.add_argument("--to", required=True, metavar="名前", help="委託先の名前（利用者が選ぶ。例：claude-code）")
+    p.add_argument("--note", help="依頼書に添える追加の指示")
+    p.add_argument("--out", help="依頼書の出力先（省くと画面に表示。既存のファイルは上書きしない）")
+    p.add_argument("--past", action="store_true", help="過去に人間が仲介して委託した仕事を、事後に記録する（承認は記録しない）")
+    p.add_argument("--request", help="（--past）当時の依頼書のファイル")
+    p.add_argument("--when", help="（--past）当時の時期（人間の申告。承認の日時としては記録しない）")
+    p.add_argument("--yes", action="store_true", help="確認に答えずに実行する（非対話の明示）")
+    p = sub.add_parser("receive", help="外部AIの結果（報告書・試験記録・成果物の参照）を取り込む（読み取りと記録だけ。実行・マージはしない）")
+    p.add_argument("id", help="委託の番号（DL001 など）")
+    p.add_argument("--report", help="報告書のファイル")
+    p.add_argument("--test-log", action="append", metavar="FILE", help="試験記録のファイル（複数可）")
+    p.add_argument("--artifact", action="append", metavar="FILE", help="成果物のファイル（差分など。複数可）")
+    p.add_argument("--commit", help="コミットID（参照情報。実在は機械検証しない）")
+    p.add_argument("--repo", help="リポジトリの場所（--commit と一緒に）")
+    p.add_argument("--note")
+    p.add_argument("--unmarked", action="store_true", help="報告書に依頼IDがなくても、人間が対応を確かめたうえで取り込む")
+    p = sub.add_parser("reject", help="委託の結果を採用しない（却下。記録は残る）")
+    p.add_argument("id")
+    p.add_argument("--reason")
+    sub.add_parser("delegations", help="外部AIへの委託の一覧")
+    p = sub.add_parser("delegation", help="委託 1 件の詳細（外部AIの報告・機械の検証・人間の確認を区別して表示）")
+    p.add_argument("id")
     sub.add_parser("env-survey", help="この環境で使える実行方式の素材を調べる（読み取りのみ）")
     p = sub.add_parser("ai-check", help="実 AI の疎通確認（1回・固定の入力）")
     p.add_argument("--profile", required=True)
     return ap
 
 
-LOCKED = {"start", "amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export"}      # review・morning は、夜勤の実行中でも読めるよう、自分で短く試す（_read_lock）
+LOCKED = {"start", "amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export", "delegate", "receive", "reject"}      # review・morning は、夜勤の実行中でも読めるよう、自分で短く試す（_read_lock）
 
 
 def main(argv=None):

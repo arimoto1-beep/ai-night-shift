@@ -258,6 +258,10 @@ class Runner(Organizer):
                     return False, "先に必要な仕事（" + ", ".join(sorted(states)) + "）が終わっていません", False
         elif it["state"] not in ("ready", "running"):
             return False, "まだ準備ができていません", False
+        from .delegate import Delegations
+        dl = Delegations(self.box.data).active(iid)
+        if dl:
+            return False, f"外部AIへ委託中です（{dl['id']}）。重複して実行しません", False
         s = self.pm.status(it)
         if s == "none":
             return False, "実行が許可されていません", False

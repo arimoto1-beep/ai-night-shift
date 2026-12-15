@@ -11,7 +11,7 @@ from .fsutil import StoreError, iso, utc_now, write_json_atomic
 
 SCHEMA = 1
 DEFAULT_PROFILE = "haiku"
-DEFAULT_ADD = 10       # 暫定の初期値：同意時点の累計に足す回数。呼び出し回数は利用枠（サブスクリプション）の安全を意味しない
+DEFAULT_ADD = 100      # 暫定の初期値（新しい同意だけ。既存の同意の上限は変えない）：同意時点の累計に足す回数。呼び出し回数は利用枠（サブスクリプション）の安全を意味しない
 
 
 def path(data):
@@ -106,7 +106,7 @@ def call_usage(policy, ledger, profile=None, data=None):
     prof = profile or (c["profile"] if c else DEFAULT_PROFILE)
     return {"profile": prof, "used": ledger.count_profile(prof), "cap": (policy.get("max_calls_total_by_profile") or {}).get(prof),
             "day_used": ledger.count_calls(since=ledger._now() - timedelta(days=1)), "per_run": policy["max_calls_per_run"],
-            "per_day": policy["max_calls_per_day"], "per_item": policy.get("max_calls_per_item", 3), "per_week": policy.get("max_calls_per_week"),
+            "per_day": policy["max_calls_per_day"], "per_item": policy.get("max_calls_per_item", 3), "per_week": policy.get("max_calls_per_week"), "per_dialogue": policy.get("max_interpret_per_session", 50),
             "max_input_chars": policy["max_input_chars"], "max_run_seconds": policy["max_run_seconds"], "exec_mode": policy.get("exec_mode", "no_exec")}
 
 
@@ -115,6 +115,7 @@ def limits_lines(policy, ledger, data, profile=None):
     u = call_usage(policy, ledger, profile, data)
     lines = [f"{u['profile']} の累計呼び出し: {u['used']} 回" + (f" ／ 上限 {u['cap']} 回（残り {max(u['cap'] - u['used'], 0)} 回）" if u["cap"] is not None else " ／ 累計の上限: なし（同意記録・方針ファイルでの設定なし）")]
     lines.append(f"1回の実行の上限 {u['per_run']} 回 ／ 直近1日 {u['day_used']} / {u['per_day']} 回 ／ 1つの仕事 {u['per_item']} 回")
+    lines.append(f"対話の意図解釈 1回の対話あたり {u['per_dialogue']} 回")
     lines.append(f"1回の入力 {u['max_input_chars']} 文字 ／ 1回の実行 {u['max_run_seconds']} 秒 ／ 直近7日の回数の上限: " + (f"{u['per_week']} 回" if u["per_week"] is not None else "未設定"))
     lines.append(f"実行方式: {u['exec_mode']}（no_exec は、AI が作ったコードを実行しません）")
     return lines

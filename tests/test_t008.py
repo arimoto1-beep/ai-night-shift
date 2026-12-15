@@ -66,11 +66,11 @@ class C1C2(T):
         rc, out = self.ans("start", "--yes")
         self.assertEqual(rc, 0)
         c = self.consent()
-        self.assertEqual((c["base_calls"], c["cap"], c["active"]), (13, 23, True))      # 同意時点 + 10
+        self.assertEqual((c["base_calls"], c["cap"], c["active"]), (13, 13 + settings.DEFAULT_ADD, True))      # 同意時点 + 初期値（暫定 100）
         self.assertEqual(Ledger(self.data).count_profile("haiku"), 13)                  # start は AI を呼ばない（台帳が増えない）
         pol = load_policy(self.pkg, data=self.data)
         self.assertIn("haiku", pol["profiles"])
-        self.assertEqual(pol["max_calls_total_by_profile"]["haiku"], 23)
+        self.assertEqual(pol["max_calls_total_by_profile"]["haiku"], 13 + settings.DEFAULT_ADD)
         self.assertEqual((pol["max_calls_per_run"], pol["exec_mode"]), (6, "no_exec"))
 
     def test_repeated_start_does_not_raise_the_cap(self):
@@ -78,16 +78,16 @@ class C1C2(T):
         self.ans("start", "--yes")
         self.calls(2)
         rc, out = self.ans("start", "--yes")
-        self.assertEqual(self.consent()["cap"], 13)
+        self.assertEqual(self.consent()["cap"], 3 + settings.DEFAULT_ADD)
         self.assertIn("上限は増えません", out)
 
     def test_cap_only_rises_by_explicit_add_with_usage_shown(self):
         self.ans("start", "--yes")
         self.assertEqual(self.ans("start", "--add", "5")[0], 2)                         # 非対話で --yes なし：変更しない
-        self.assertEqual(self.consent()["cap"], 10)
+        self.assertEqual(self.consent()["cap"], settings.DEFAULT_ADD)
         rc, out = self.ans("start", "--add", "5", "--yes")
         self.assertIn("累計 0 回", out)
-        self.assertEqual(self.consent()["cap"], 15)
+        self.assertEqual(self.consent()["cap"], settings.DEFAULT_ADD + 5)
 
     def test_consent_needs_confirmation(self):
         rc, _ = self.ans("start")                                                       # 非対話・--yes なし
@@ -113,7 +113,7 @@ class C3(T):
         self.ans("start", "--yes")
         pol = load_policy(self.pkg, data=self.data)
         self.assertIn("haiku", pol["profiles"])
-        self.calls(10)
+        self.calls(settings.DEFAULT_ADD)
         with self.assertRaisesRegex(BudgetStop, "合計呼び出し回数の上限"):
             led.gate(pol, "rX", 10, profile="haiku")
 
@@ -122,7 +122,7 @@ class C3(T):
         self.calls(4)
         rc, out = self.ans("status")
         self.assertEqual(rc, 0)
-        for s in ("同意: あり", "累計呼び出し: 4 回", "上限 10 回（残り 6 回）", "no_exec", "独立", "保証するものではありません"):
+        for s in ("同意: あり", "累計呼び出し: 4 回", f"上限 {settings.DEFAULT_ADD} 回（残り {settings.DEFAULT_ADD - 4} 回）", "no_exec", "独立", "保証するものではありません"):
             self.assertIn(s, out)
 
     def test_status_before_consent(self):
@@ -154,7 +154,7 @@ class C4C5C6(T):
         self.assertEqual(rc, 2)
         self.assertNotIn("haiku", load_policy(self.pkg, data=self.data)["profiles"])
         self.ans("start", "--yes")                                                        # 再開：上限は増えない
-        self.assertEqual(self.consent()["cap"], 12)
+        self.assertEqual(self.consent()["cap"], 2 + settings.DEFAULT_ADD)
 
     def test_revoke_message_mentions_manual_settings_remain(self):
         self.policy_file({"profiles": ["fake", "haiku"]})
@@ -219,7 +219,7 @@ class C4C5C6(T):
         self.ans("start", "--yes")
         p = self.data / "consent.json"
         p.write_bytes(b"\xef\xbb\xbf" + p.read_bytes())
-        self.assertEqual(settings.read(self.data)["cap"], 10)
+        self.assertEqual(settings.read(self.data)["cap"], settings.DEFAULT_ADD)
 
 
 class Quota(T):

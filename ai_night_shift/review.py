@@ -225,6 +225,8 @@ class Reviser(Runner):
 
     def _load(self, iid):
         it = self.bl.get_item(iid)
+        if it.get("delegation"):
+            raise StoreError(f"この仕事は、外部AIへの委託（{it['delegation']}）で採用されています。ans delegation {it['delegation']} で確認してください")
         if it["state"] not in ("accepted", "in_review", "adopted"):
             raise StoreError("実行して確認できた成果物がありません（先に実行してください）")
         st = self.vs.ensure(it)

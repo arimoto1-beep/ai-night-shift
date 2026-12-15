@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .backlog import KINDS, NEEDS
 from .fsutil import StoreError, append_event, crash_point, iso, read_json, utc_now, write_json_atomic
-from .ledger import BudgetStop, Halt, QuotaPause
+from .ledger import BudgetStop, Halt, QuotaPause, ResponseFailure
 from .organize import Organizer, norm
 from .permits import Permits, active_criteria, content_hash
 from .prompts import extract_json
@@ -371,6 +371,8 @@ class Runner(Organizer):
                 cat = "halt"          # 人間が原因を確認するまで続ける停止（認証・追加利用など）
             elif isinstance(e, QuotaPause):
                 cat = "quota"         # 利用枠の回復で続けられる停止
+            elif isinstance(e, ResponseFailure):
+                cat = "unknown"       # AI の応答が得られなかった：原因は特定できない（内部の上限 budget とは区別する）
             rec["interrupted"] = {"category": cat, "reason": reason, "ts": iso(utc_now())}
             self.store.save(rec)
             cur = self.bl.get_item(iid)
@@ -439,7 +441,7 @@ class Runner(Organizer):
         if True:
             r = self.call("verify", verify_prompt(ctx, deliverable), {"item": ctx["item"]["id"], "ctx": ctx})
             if r.status != "ok":
-                raise BudgetStop(f"AI の応答が得られませんでした（{r.status}）" if r.status != "limit" else "AI サービスの利用上限に達しました")
+                raise ResponseFailure(r.status)
             try:
                 obj = extract_json(r.text)
                 rs = {str(x.get("id")): x for x in obj.get("results", []) if isinstance(x, dict)}
@@ -479,7 +481,7 @@ class Runner(Organizer):
         if it.get("needs") == "text_only":
             r = self.call("run", run_prompt(ctx, feedback), {"item": it["id"], "ctx": ctx})
             if r.status != "ok":
-                raise BudgetStop(f"AI の応答が得られませんでした（{r.status}）" if r.status != "limit" else "AI サービスの利用上限に達しました")
+                raise ResponseFailure(r.status)
             return r.text, r.stop_reason
         if hasattr(self.env, "prepare_workspace"):      # 作業領域・コード実行（案P。AI はツールなし）
             from . import code

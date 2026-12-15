@@ -21,6 +21,7 @@ class Result:
     note: str = ""
     evidence: dict = field(default_factory=dict)   # 起動時の確認の証跡（認証情報・本文を含まない）。実 AI のアダプタだけが付ける
     quota: dict = None     # 利用枠の信号（S6-1）：応答のストリームから取れた値だけ。取れなければ None（0 や「余裕あり」として扱わない）
+    basis: str = ""        # status が limit のときの根拠の種類：signal_rejected（利用枠の信号が拒否）／text_match（応答の文言に語を含む）／空（記録なし）。断定の強さを区別する
 
 
 class FakeAdapter:

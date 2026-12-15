@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from .fsutil import StoreError, append_event, iso, read_json, utc_now, write_json_atomic
-from .ledger import BudgetStop
+from .ledger import BudgetStop, ResponseFailure
 from .permits import Permits, content_hash
 from .prompts import extract_json
 from .run import Runner, RunStore
@@ -269,7 +269,7 @@ class Reviser(Runner):
             p = revise_prompt(self.context(it), doc, instructions) + (("\n\n## 前回の出力の問題（直して、JSON だけをもう一度出力）\n" + feedback) if feedback else "")
             res = self.call("revise", p, {"blocks": [t for t, _ in doc], "instructions": instructions})
             if res.status != "ok":
-                raise BudgetStop(f"AI の応答が得られませんでした（{res.status}）")
+                raise ResponseFailure(res.status)
             try:
                 plan = validate_revision(extract_json(res.text), doc, len(instructions))
                 break
@@ -335,7 +335,7 @@ class Reviser(Runner):
             res = self.call("code_revise", C.revise_code_prompt(ctx, files, instructions, v.get("tests") or [], fb),
                             {"files": files, "instructions": instructions, "tests": v.get("tests") or []})
             if res.status != "ok":
-                raise BudgetStop(f"AI の応答が得られませんでした（{res.status}）")
+                raise ResponseFailure(res.status)
             try:
                 obj = extract_json(res.text)
                 ins = obj.get("instructions")

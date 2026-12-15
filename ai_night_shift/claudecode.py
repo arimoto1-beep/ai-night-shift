@@ -177,7 +177,9 @@ class ClaudeCodeAdapter:
         if res.get("is_error") or p.returncode != 0:
             low = (text or "").lower()
             status = "limit" if ("limit" in low or "usage" in low and "reached" in low) else ("auth" if "login" in low or "auth" in low else "error")
-            if "rejected" in (quota or {}).get("statuses", []) and status == "error":
-                status = "limit"     # 追加利用なしで拒否された：利用上限として扱う（追加利用の兆候は Organizer が別に検出する）
-            return Result(status, text="", usage=usage, model=",".join(models), stop_reason=str(res.get("subtype", "error")), evidence=ev, quota=quota)
+            basis = "text_match" if status == "limit" else ""
+            if "rejected" in (quota or {}).get("statuses", []) and status in ("error", "limit"):
+                status, basis = "limit", "signal_rejected"     # 追加利用なしで拒否された：利用上限として扱う（追加利用の兆候は Organizer が別に検出する）
+            return Result(status, text="", usage=usage, model=",".join(models), stop_reason=str(res.get("subtype", "error")), evidence=ev, quota=quota,
+                          basis=basis if status == "limit" else "")
         return Result("ok", text, usage, ",".join(models), str(res.get("subtype", res.get("stop_reason", "unknown"))), note=PLUGIN_NOTE, evidence=ev, quota=quota)

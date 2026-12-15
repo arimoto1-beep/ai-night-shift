@@ -25,6 +25,15 @@ class QuotaPause(BudgetStop):
         self.scope, self.until = scope, until
 
 
+class ResponseFailure(BudgetStop):
+    """AI の応答が得られなかった（利用上限・認証・安全停止・追加利用のどれにも当たらない）。原因は特定できない。内部の上限（BudgetStop）とは区別して記録する。
+    BudgetStop を継承するので、既存の停止の扱い（保存して止まる・再開できる）は変わらない。"""
+
+    def __init__(self, status):
+        super().__init__(f"AI の応答が得られませんでした（{status}）。原因は特定できていません（利用上限・認証・安全停止の判定には当たりませんでした）")
+        self.status = status
+
+
 class Halt(BudgetStop):
     """人間が原因を確認するまで続ける停止（認証・追加利用・安全検査の失敗・利用枠の信号が確認できない無人運用）。枠が回復しても自動では再開しない。"""
 

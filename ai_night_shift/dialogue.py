@@ -60,8 +60,11 @@ FAST = [   # 全体が一致するときだけ（文章の途中に単語があ�
     ("item", re.compile(rf"({ID})(?:の(?:詳細|内容))?{SUF}")),
 ]
 REGISTER = re.compile(r"(?:登録|メモ)\s*[:：]\s*(.+)", re.S)
-EXPLICIT_ALLOW_RUN = re.compile(r"許可(?:して|し)(?:から)?、?\s*実行|許可と実行")
-CONSULT = re.compile(r"[?？]\s*$|(?:かな|かも|だろうか|でしょうか|ですか|ますか|どうかな|どう思う)\s*[。.!！]?\s*$|方が(?:いい|良い|よい)|べきか|もし|たら|仮に|なら")
+QUOTED = re.compile(r"「[^」]*」|『[^』]*』|\"[^\"]*\"")
+NEGATION = re.compile(r"ない|ずに|しないで|やめ|まだ|だめ|ダメ|禁止|ではなく|じゃなく|不要")
+EXPLICIT_ALLOW_RUN = re.compile(r".*(?:許可(?:して|し)(?:から)?、?\s*実行|許可と実行)(?:して(?:ください|下さい|ほしい|欲しい)?|を?お願い(?:します|いたします)?|してね)?[。.!！\s]*")
+UNCOVERED = (("実行", ("run", "allow_run"), "「{id}を実行して」"), ("整理", ("plan",), "「整理して」"), ("許可", ("allow", "allow_run"), "「{id}を許可して」"))
+CONSULT = re.compile(r"[?？]\s*$|(?:かな|かも|だろうか|でしょうか|ですか|ますか|どうかな|どう思う)\s*[。.!！]?\s*$|方が(?:いい|良い|よい)|べきか|(?:^|[、,。\s])もし|たら|仮に|なら")
 
 
 @dataclass
@@ -110,6 +113,25 @@ def fast_ops(text):
     return None
 
 
+def explicit_allow_run(text):
+    """「許可して実行」が、依頼の形で、文の終わりにあるときだけ真。否定・相談・仮定・引用・曖昧（後ろに別の文が続く）は偽（単語が含まれているだけでは真にならない）。"""
+    t = norm(text)
+    if CONSULT.search(t) or NEGATION.search(QUOTED.sub("", t)):
+        return False
+    return bool(EXPLICIT_ALLOW_RUN.fullmatch(QUOTED.sub("", t).strip()))
+
+
+def uncovered_notes(text, names, ids):
+    """利用者の言葉にあるのに、今回は行わなかった操作の注意（範囲を広げず、知らせるだけ）。"""
+    if not any(n in CHANGE_OPS for n in names):
+        return []
+    t, notes = QUOTED.sub("", norm(text)), []
+    for word, ops, hint in UNCOVERED:
+        if word in t and not any(n in ops for n in names):
+            notes.append(f"※「{word}」の指示は、まだ行っていません。続けるなら {hint.format(id=(ids[0] if ids else 'T001'))} と言ってください。")
+    return notes
+
+
 def run_cli(argv):
     """既存の cli.main をプロセス内で呼ぶ（標準出力を取得。標準入力は空にして、確認の入力を求めさせない）。SystemExit・例外で対話を終わらせない。"""
     from . import cli
@@ -144,7 +166,7 @@ def interpret_prompt(text, summary, hist, mentioned):
 - move：{"op":"move","id":"T001","where":"top|bottom|before|after","other":"T002"}（優先順位。other は before/after のときだけ）
 - allow：{"op":"allow","ids":["T001"]}（実行の許可を求める。確認は人間が行う）
 - run：{"op":"run","ids":["T001"]}（許可済みの仕事の実行を求める。確認は人間が行う）
-- allow_run：{"op":"allow_run","ids":["T001"]}（利用者が「許可して実行」と明確に言ったときだけ）
+- allow_run：{"op":"allow_run","ids":["T001"]}（許可と実行の両方を明確に依頼されたときに、1 つの操作で返す。例：「T001を許可して実行して」「献立の仕事を許可してから実行してください」「許可して、そのまま実行して」。この場合に allow だけ、または run だけを返してはいけない。許可だけ・実行だけを頼まれたときは allow／run を使う。相談・否定・仮定・引用のときは使わない）
 - unsupported：{"op":"unsupported","name":"adopt|confirm|start|cancel|fix|revoke|night|other"}（採用・確認の記録・同意や上限の追加・取り消し・内容の修正・無人運用など、対話ではできない操作）
 出力：{"mode":"command|question|consult|hypothetical","ops":[…最大3件…],"clarify":"","reply":""}
 - mode：command＝利用者が操作を指示している／question＝質問／consult＝相談（「〜した方がいいかな？」）／hypothetical＝仮定の話。command 以外では ops を空にして、reply に短い返事を書く（操作はしない）。
@@ -168,7 +190,15 @@ class Interpreter(Organizer):
     """意図の解釈の AI 呼び出し。Organizer.call を通すので、許可リスト・機密の検査・上限・台帳・利用枠の停止が既存と同じに効く。"""
 
     def interpret(self, text, summary, hist, mentioned):
-        res = self.call("interpret", interpret_prompt(text, summary, hist, mentioned), {"text": text})
+        cap = self.policy.get("max_interpret_per_session", 50)
+        if self.ledger.count_calls(run=self.run_id) >= cap:
+            raise BudgetStop(f"この対話での意図の解釈の上限（{cap} 回）に達しました。上限は自動では増えません")
+        saved = self.policy
+        self.policy = dict(saved, max_calls_per_run=cap)      # 仕事の実行の上限（max_calls_per_run）は対話の解釈には使わない。累計・1日の上限・台帳・停止は共有（Organizer.call の中）
+        try:
+            res = self.call("interpret", interpret_prompt(text, summary, hist, mentioned), {"text": text})
+        finally:
+            self.policy = saved
         if res.status != "ok":
             raise ValueError("AI の応答が正常ではありません")
         return extract_json(res.text)
@@ -193,7 +223,7 @@ class Engine:
             note = "（前の確認待ちは取り消しました。「はい」などの文章は承認になりません）\n"
         if len(text) > MAX_TEXT:
             return Reply(note + "文章が長いので、AI には送りません。要望として登録するなら「登録: 」に続けて入力してください。", "guide")
-        ops, src, extra = fast_ops(text), "fast", ""
+        ops, src, ai_note = fast_ops(text), "fast", ""
         if ops is None:
             src = "ai"
             if self.interp is None:
@@ -210,6 +240,7 @@ class Engine:
                 mode, ops, clarify, reply = self._validate(obj, text)
             except Reject as r:
                 return Reply(note + f"{r} 何も実行していません。", "error")
+            ai_note = reply
             if mode != "command" or not ops:
                 msg = clarify or reply or "操作はしていません。"
                 return Reply(note + msg[:300] + ("\n（操作はしていません）" if mode != "command" else ""), "ask" if clarify else "info")
@@ -220,7 +251,7 @@ class Engine:
                 ops = self._check_ops(ops, text)
             except Reject as r:
                 return Reply(f"{r} 何も実行していません。", "error")
-        return self._execute(ops, text, note)
+        return self._execute(ops, text, note, ai_note)
 
     # ---- 検証（AI の JSON は信頼しない） ----
     def _validate(self, obj, text):
@@ -245,8 +276,7 @@ class Engine:
             if keys & set(FORBIDDEN_KEYS) or keys - set(ARGS[o["op"]]):
                 raise Reject("許可されていない項目（承認を意味する項目を含む）が含まれていました。")
             clean.append(o)
-        if clean and not clarify:
-            clean = self._check_ops(clean, text)
+        clean = [] if clarify else self._check_ops(clean, text)      # 質問があるときは、操作しない（検証前の操作を実行させない）
         return mode, clean, clarify, reply
 
     def _active(self):
@@ -257,11 +287,14 @@ class Engine:
         ops = [dict(o) for o in ops]
         names = [o["op"] for o in ops]
         if names.count("allow") and names.count("run") and "allow_run" not in names:      # 許可＋実行は、利用者が明確に言ったときだけ 1 件にまとめる
-            if not EXPLICIT_ALLOW_RUN.search(norm(text)) or len(ops) != 2 or sorted(ops[0].get("ids", [])) != sorted(ops[1].get("ids", [])):
+            if not explicit_allow_run(text) or len(ops) != 2 or sorted(ops[0].get("ids", [])) != sorted(ops[1].get("ids", [])):
                 raise Reject("許可と実行は別々に確認します。「T001を許可して実行」と言ってください。")
             ops = [{"op": "allow_run", "ids": ops[0]["ids"]}]
-        if any(o["op"] == "allow_run" for o in ops) and not EXPLICIT_ALLOW_RUN.search(norm(text)):
+        if any(o["op"] == "allow_run" for o in ops) and not explicit_allow_run(text):
             raise Reject("「許可して実行」と明確に言われていないため、まとめて許可・実行はしません。")
+        chg = [o for o in ops if o["op"] in ("allow", "run")]
+        if len(chg) == 1 and len(ops) == len([o for o in ops if o["op"] in READ_OPS]) + 1 and explicit_allow_run(text) and isinstance(chg[0].get("ids"), list):
+            chg[0]["op"] = "allow_run"      # 利用者が「許可して実行」と明確に依頼したのに、AI が片方だけを返した：補う（確認は同じく 1 回で、対象は同じ仕事だけ）
         if sum(1 for o in ops if o["op"] in CHANGE_OPS) > 1:
             raise Reject("状態を変える操作は、1回の発話に1件までです。")
         for o in ops:
@@ -304,31 +337,42 @@ class Engine:
         if n == "move":
             return ["move", o["id"]] + (["--" + o["where"]] if o["where"] in ("top", "bottom") else ["--" + o["where"], o["other"]])
         if n in ("allow", "run"):
-            return [n] + o["ids"] + (["--yes"] if n == "allow" else [])
+            return [n] + o["ids"] + (["--yes"] if n == "allow" else []) + ["--brief"]
         return [n]
 
-    def _execute(self, ops, text, note=""):
+    @staticmethod
+    def _compose(out, notes, ai_note):
+        """実際に行った操作の結果（Python が確認した事実）と、AI の補足（操作の結果ではない）を分けて示す。"""
+        parts = ["\n".join(x for x in out if x)] if any(out) else []
+        parts += notes
+        if ai_note:
+            parts.append("（AI の補足。操作の結果ではありません）" + ai_note[:300])
+        return "\n".join(parts)
+
+    def _execute(self, ops, text, note="", ai_note=""):
         out, done = [], []
+        names = [o["op"] for o in ops]
+        notes = uncovered_notes(text, names, [i for o in ops for i in (o.get("ids") or [o["id"]] if "id" in o or "ids" in o else [])])
         for k, o in enumerate(ops):
             n = o["op"]
             if n == "unsupported":
                 out.append(GUIDE[o["name"]])
                 return self._finish(text, done, out, note, "guide")
             if n in CONFIRM_OPS:
-                return self._ask(o, ops[k + 1:], note + "\n".join(out))
+                return self._ask(o, ops[k + 1:], note + self._compose(out, [], ai_note), self._compose([], notes, ""))
             rc, txt = self.run(self._argv(o, text))
             out.append(txt)
             done.append(n)
             self.mentioned = list(dict.fromkeys(_ids(" ".join(o.get("ids", []) + [o.get("id", "")])) + self.mentioned))[:5]
             if rc != 0:
-                return self._finish(text, done, out, note + "（エラーのため、残りの操作は行いません）\n", "error")
-        return self._finish(text, done, out, note)
+                return self._finish(text, done, out, note + "（エラーのため、残りの操作は行いません）\n", "error", notes, ai_note)
+        return self._finish(text, done, out, note, "info", notes, ai_note)
 
-    def _finish(self, text, done, out, note, kind="info"):
+    def _finish(self, text, done, out, note, kind="info", notes=(), ai_note=""):
         self.hist.append(f"{text[:60]} → {','.join(done) or '操作なし'}")
-        return Reply((note + "\n".join(x for x in out if x)).strip(), kind)
+        return Reply((note + self._compose(out, list(notes), ai_note)).strip(), kind)
 
-    def _ask(self, o, rest, head):
+    def _ask(self, o, rest, head, tail=""):
         """確認が要る操作：対象を検証して、確認を返して止まる（まだ実行しない）。"""
         n, ids = o["op"], o.get("ids", [])
         if n in ("run", "allow_run"):
@@ -350,8 +394,9 @@ class Engine:
         if pol:
             lines += ["  " + ln for ln in settings.limits_lines(pol, self.ledger, self.data)] + ["  " + settings.NOTE]
         tok = secrets.token_hex(4)
-        self.pending = {"token": tok, "op": dict(o), "rest": list(rest), "fp": self._fingerprint(o), "expires": self.clock() + TTL}
-        return Reply((head + "\n" if head else "") + "確認が必要です（あなたが答えるまで、実行しません）。", "confirm", Confirm(tok, lines))
+        hashes = {i: content_hash(self.bl.get_item(i)) for i in ids}      # 確認画面の内容の指紋。許可の直前（ロックの中）の照合に渡す
+        self.pending = {"token": tok, "op": dict(o), "rest": list(rest), "fp": self._fingerprint(o), "expires": self.clock() + TTL, "hashes": hashes, "tail": tail}
+        return Reply((head + "\n" if head else "") + (tail + "\n" if tail else "") + "確認が必要です（あなたが答えるまで、実行しません）。", "confirm", Confirm(tok, lines))
 
     def _fingerprint(self, o):
         st = {}
@@ -386,9 +431,9 @@ class Engine:
         if n in ("allow", "allow_run"):
             need = [i for i in ids if self.pm.status(self.bl.get_item(i)) != "valid"]
             if need:
-                steps.append(["allow"] + need + ["--yes"])
+                steps.append(["allow"] + need + ["--yes", "--brief"] + [x for i in need for x in ("--expect", f"{i}={p['hashes'][i]}")])
         if n in ("run", "allow_run"):
-            steps.append(["run"] + ids)
+            steps.append(["run"] + ids + ["--brief"])
         if n == "plan":
             steps.append(["plan"])
         for k, argv in enumerate(steps):
@@ -409,7 +454,7 @@ class Engine:
                         break
         self.mentioned = list(dict.fromkeys(ids + self.mentioned))[:5]
         self.hist.append(f"確認して {n} {','.join(ids)}")
-        return Reply("\n".join(x for x in out if x), "info")
+        return Reply(self._compose(out, [], "") + ("\n" + p["tail"] if p.get("tail") else ""), "info")
 
     def _summary(self):
         act = [i for i in self.bl.items() if i["state"] not in ("cancelled", "merged")][:30]

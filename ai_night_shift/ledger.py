@@ -36,7 +36,8 @@ class Halt(BudgetStop):
 DEFAULT_POLICY = {
     "profiles": ["fake"],                 # 許可リスト（人間だけが変える：policy.json）
     "max_calls_per_run": 6,
-    "max_calls_per_day": 30,
+    "max_calls_per_day": 100,             # T009：自然な対話で気軽に使えるよう、暫定の初期値を 100 にした（方針ファイルの明示の値は変わらない）
+    "max_interpret_per_session": 50,      # T009：1 回の対話（ans talk）での意図の解釈の上限。仕事の実行の上限（max_calls_per_run）とは別。累計・1日の上限・台帳は共有
     "max_input_chars": 20000,             # 1回の呼び出しに送る文字数の上限
     "max_new_items_per_entry": 5,
     "max_user_questions_per_run": 5,

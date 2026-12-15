@@ -435,6 +435,8 @@ def _confirm_allow(args, box, cand, policy):
     """許可の前に、対象・必要な能力・実行方式・上限を1回だけ示して、人間に確認する。--yes は明示した非対話の確認。"""
     from . import settings
     from .ledger import Ledger
+    if getattr(args, "brief", False):      # 対話エンジンが、確認の前に同じ内容を示し済み（確認後は結果を中心に表示する）
+        return _yes_or_ask(args, "この内容で実行を許可しますか？")
     _out("実行を許可しようとしている仕事:")
     for it in cand:
         _out(f"  {it['id']} {it.get('title', '')}  必要な能力: {it.get('needs') or '未判断'}")
@@ -442,6 +444,19 @@ def _confirm_allow(args, box, cand, policy):
         _out("  " + ln)
     _out("  " + settings.NOTE)
     return _yes_or_ask(args, "この内容で実行を許可しますか？")
+
+
+def _parse_expect(items, ids):
+    import re
+    out = {}
+    for e in items or []:
+        m = re.fullmatch(r"(T\d{3})=([0-9a-f]{16})", e)
+        if not m:
+            raise StoreError(f"--expect の形式が正しくありません: {e[:40]}（仕事番号=内容ハッシュ）")
+        out[m.group(1)] = m.group(2)
+    if set(out) - set(ids):
+        raise StoreError("--expect の対象が、許可する仕事に含まれていません。何も許可していません")
+    return out
 
 
 def cmd_allow(args, box):
@@ -459,8 +474,18 @@ def cmd_allow(args, box):
     from .ledger import load_policy
     policy = _policy(box)      # 状態を変える前に、設定を読んで検証する（読めなければ何も変えずに止める）
     cand = [bl.get_item(i) for i in ids]
+    expect = _parse_expect(args.expect, ids)
     if not _confirm_allow(args, box, cand, policy):
         return 1
+    if expect:      # 確認した内容と、ロックの中で今許可する内容の一致を確かめる（確認の後に変わっていたら、その仕事は許可しない）
+        from .permits import content_hash
+        cand = [bl.get_item(i) for i in ids]
+        stale = [it["id"] for it in cand if it["id"] in expect and content_hash(it) != expect[it["id"]]]
+        for i in stale:
+            _out(f"許可できません {i}: 確認した後で、仕事の内容が変わりました。もう一度確認してください")
+        cand = [it for it in cand if it["id"] not in stale]
+        if not cand:
+            return 1
     if args.review:      # 人間のレビュー（R2）の指定。許可の指紋に含めて許可する（許可できなかった仕事の指定は変えない）
         cand = [dict(it, assurance="R2") for it in cand]
     rec, refused = pm.grant(cand, bl.decisions("open"), args.note or "", night=args.night)
@@ -565,7 +590,7 @@ def cmd_run(args, box):
         return _show_prompts(args, box, "run")
     ids = [bl.resolve_item(x) for x in args.ids] or None
     r = _runner(args, box)
-    _show_limits(r, box)
+    _show_limits(r, box, brief=args.brief)
     for line in r.run_all(ids):
         _out(line)
     if not r.log:
@@ -574,11 +599,11 @@ def cmd_run(args, box):
     return 0
 
 
-def _show_limits(r, box, after=False):
+def _show_limits(r, box, after=False, brief=False):
     """実 AI を使う実行の前後に、効いている上限と使用量を示す（Fake のときは出さない）。"""
     from . import settings
     from .ledger import Ledger
-    if r.profile == "fake":
+    if r.profile == "fake" or (brief and not after):      # brief：実行前の上限は、確認の前に示し済み（実行後の使用量は残す）
         return
     _out(("【実行後】" if after else "【この実行の上限】") + " " + " ／ ".join(settings.limits_lines(r.policy, Ledger(box.data), box.data, r.profile)[:2]))
     if not after:
@@ -1276,6 +1301,8 @@ def build():
     p.add_argument("--review", action="store_true", help="この仕事は、実行後に人間のレビューを必須にする（R2。許可と同時に指定する）")
     p.add_argument("--night", action="store_true", help="夜勤（人間がいない間の実行）も許可する。通常の許可から自動では広がらない")
     p.add_argument("--yes", action="store_true", help="確認に答えずに許可する（非対話の明示。既定では確認が要る）")
+    p.add_argument("--brief", action="store_true", help="確認前の内容の表示を省く（対話エンジンが示し済みのとき。結果・警告は省かない）")
+    p.add_argument("--expect", action="append", metavar="T番号=内容ハッシュ", help="確認した内容の指紋。許可の直前（ロックの中）に照合し、違えばその仕事を許可しない")
     p = sub.add_parser("start", help="実 AI を使い始める同意を記録する（上限を確認。AI は呼ばない）")
     p.add_argument("--off", action="store_true", help="同意を撤回する")
     p.add_argument("--add", type=int, help="累計の上限を、この回数だけ増やす（利用状況を見て明示的に承認する）")
@@ -1287,6 +1314,7 @@ def build():
     p.add_argument("id")
     p = sub.add_parser("run", help="実行を許可した仕事を実行する")
     p.add_argument("ids", nargs="*")
+    p.add_argument("--brief", action="store_true", help="実行前の上限の表示を省く（対話エンジンが確認の前に示し済みのとき）")
     p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")

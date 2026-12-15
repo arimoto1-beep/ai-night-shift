@@ -9,7 +9,7 @@ from ai_night_shift import cli, dialogue, settings
 from ai_night_shift.ai import FakeAdapter
 from ai_night_shift.backlog import Backlog
 from ai_night_shift.ledger import Ledger, load_policy
-from ai_night_shift.permits import Permits
+from ai_night_shift.permits import Permits, content_hash
 from tests.test_t008 import T
 
 
@@ -182,7 +182,8 @@ class Approval(E):
         self.assertIn("no_exec", "\n".join(r.confirm.lines))
         self.assertEqual((self.spy.calls, self.permit("T001")), ([], "none"))
         out = eng.answer_confirm(r.confirm.token, True)
-        self.assertEqual(self.spy.calls, [["allow", "T001", "--yes"], ["run", "T001"]])
+        h = content_hash(Backlog(self.data).get_item("T001"))
+        self.assertEqual(self.spy.calls, [["allow", "T001", "--yes", "--brief", "--expect", f"T001={h}"], ["run", "T001", "--brief"]])
         self.assertEqual(self.permit("T001"), "valid")
         self.assertIn("T001", out.text)
         self.assertEqual(self.ai_calls(), 0)                                     # 定型：解釈の AI 呼び出しなし
@@ -256,7 +257,7 @@ class Approval(E):
         eng = self.engine()
         r = eng.handle("T001を許可して実行")
         eng.answer_confirm(r.confirm.token, True)
-        self.assertEqual(self.spy.calls[-1], ["run", "T001"])                     # T002 は対象外
+        self.assertEqual(self.spy.calls[-1], ["run", "T001", "--brief"])          # T002 は対象外
         self.assertEqual(self.permit("T002"), "none")
         self.assertEqual(Backlog(self.data).get_item("T002")["state"], "ready")
 
@@ -296,9 +297,15 @@ class Chain(E):
 
 
 class Limits(E):
+    def small_consent(self, cap):
+        c = json.loads((self.data / "consent.json").read_text(encoding="utf-8"))
+        c["cap"] = cap
+        (self.data / "consent.json").write_text(json.dumps(c), encoding="utf-8")
+
     def test_interpretation_shares_consent_cap_and_fast_path_survives(self):
         self.items()
         eng = self.engine([J({"mode": "question", "ops": [], "reply": "はい"})] * 3)
+        self.small_consent(10)
         self.calls(8)                                                              # 同意の上限 10 のうち 8 回は使用済み
         eng.handle("これは何ですか")                                               # 9 回目
         eng.handle("これは何ですか")                                               # 10 回目
@@ -417,6 +424,189 @@ class Talk(E):
         rc, out = self.talk(["一覧", "終了"], consent=False)
         self.assertIn("同意がありません", out)
         self.assertIn("T001", out)
+
+
+NEW_TEXTS_NOT_EXPLICIT = ("T001を許可して実行しないでください", "T001を許可して実行した方がいいかな？", "もし許可して実行したらどうなる？",
+                          "「許可して実行」と言うとどうなりますか", "T001を許可して実行した後で状況を見せて", "T001を許可して。実行はまだしないで")
+
+
+class AllowRun(E):
+    ALLOW = {"mode": "command", "ops": [{"op": "allow", "ids": ["T001"]}]}
+
+    def test_explicit_request_with_allow_only_is_completed_to_allow_run(self):
+        self.items()
+        eng = self.engine([J(dict(self.ALLOW, reply="実行は改めてご依頼ください"))])
+        r = eng.handle("献立の仕事を許可してから実行してください")
+        self.assertEqual((r.kind, eng.pending["op"]["op"]), ("confirm", "allow_run"))
+        self.assertEqual(self.spy.calls, [])
+        self.assertIn("（AI の補足。操作の結果ではありません）実行は改めてご依頼ください", r.text)
+        eng.answer_confirm(r.confirm.token, True)
+        self.assertEqual(self.spy.names(), ["allow", "run"])
+
+    def test_words_alone_do_not_widen_the_scope(self):
+        self.items()
+        for t in NEW_TEXTS_NOT_EXPLICIT:
+            eng = self.engine([J(self.ALLOW)])
+            r = eng.handle(t)
+            self.assertIn(r.kind, ("confirm", "info", "ask"), t)
+            if r.kind == "confirm":
+                self.assertEqual(eng.pending["op"]["op"], "allow", t)
+                self.assertIn("「実行」の指示は、まだ行っていません", r.text, t)
+            self.spy.calls.clear()
+
+    def test_ai_allow_run_without_explicit_wording_is_rejected(self):
+        self.items()
+        eng = self.engine([J({"mode": "command", "ops": [{"op": "allow_run", "ids": ["T001"]}]})])
+        self.assertEqual(eng.handle("T001を許可して実行しないでください").kind, "error")
+
+    def test_partial_execution_is_stated_before_and_after(self):
+        self.items()
+        eng = self.engine([J(self.ALLOW)])
+        r = eng.handle("T001を許可して、整理もして")
+        self.assertIn("「整理」の指示は、まだ行っていません", r.text)
+        out = eng.answer_confirm(r.confirm.token, True)
+        self.assertIn("「整理」の指示は、まだ行っていません", out.text)
+        self.assertEqual(self.spy.names(), ["allow"])
+        self.assertEqual(self.permit("T001"), "valid")
+
+    def test_clarify_with_ops_executes_nothing(self):
+        self.items(2)
+        eng = self.engine([J({"mode": "command", "ops": [{"op": "move", "id": "T002", "where": "top"}], "clarify": "どちらですか？"})])
+        r = eng.handle("優先して")
+        self.assertEqual((r.kind, self.spy.calls), ("ask", []))
+
+
+class Expect(E):
+    def h(self, iid="T001"):
+        return content_hash(Backlog(self.data).get_item(iid))
+
+    def test_expect_matches_or_refuses_inside_the_command(self):
+        self.items()
+        rc, out = self.ans("allow", "T001", "--yes", "--expect", "T001=0123456789abcdef")
+        self.assertEqual((rc, self.permit("T001")), (1, "none"))
+        self.assertIn("確認した後で、仕事の内容が変わりました", out)
+        rc, out = self.ans("allow", "T001", "--yes", "--expect", f"T001={self.h()}")
+        self.assertEqual((rc, self.permit("T001")), (0, "valid"))
+
+    def test_bad_expect_changes_nothing(self):
+        self.items(2)
+        self.assertEqual(self.ans("allow", "T001", "--yes", "--expect", "T001=zz")[0], 2)
+        self.assertEqual(self.ans("allow", "T001", "--yes", "--expect", f"T002={self.h('T002')}")[0], 2)
+        self.assertEqual((self.permit("T001"), self.permit("T002")), ("none", "none"))
+
+    def test_change_between_recheck_and_allow_is_caught_inside_the_lock(self):
+        self.items()
+        real = Spy()
+
+        def racing(argv):
+            if argv[0] == "allow":                                                 # 再検証の後・ロックの前に、別のプロセスが内容を変えた
+                bl = Backlog(self.data)
+                it = bl.get_item("T001")
+                it["title"] = "別のプロセスが書き換えた題名"
+                bl.save_item(it)
+            return real(argv)
+        self.spy = racing
+        eng = self.engine()
+        r = eng.handle("T001を許可して実行")
+        out = eng.answer_confirm(r.confirm.token, True)
+        self.assertEqual(self.permit("T001"), "none")
+        self.assertEqual(real.names(), ["allow"])                                   # run には進まない
+        self.assertIn("変わりました", out.text)
+
+    def test_change_between_allow_and_run_is_caught_by_the_existing_permit_check(self):
+        self.items()
+        real = Spy()
+
+        def racing(argv):
+            if argv[0] == "run":                                                   # 許可の後・実行の前に内容が変わった
+                bl = Backlog(self.data)
+                it = bl.get_item("T001")
+                it["title"] = "許可の後に書き換えた題名"
+                bl.save_item(it)
+            return real(argv)
+        self.spy = racing
+        eng = self.engine()
+        r = eng.handle("T001を許可して実行")
+        out = eng.answer_confirm(r.confirm.token, True)
+        self.assertNotIn(Backlog(self.data).get_item("T001")["state"], ("accepted", "in_review", "adopted"))   # 実行されていない
+        self.assertEqual(self.permit("T001"), "stale")
+
+
+class Brief(E):
+    def test_brief_allow_omits_the_preview_but_not_warnings(self):
+        self.items()
+        rc, out = self.ans("allow", "T001", "--yes", "--brief")
+        self.assertEqual(rc, 0)
+        self.assertNotIn("実行を許可しようとしている仕事", out)
+        self.assertIn("実行を許可しました", out)
+        self.assertIn("許可は、仕事の内容が変わると外れます", out)                  # 注意は省かない
+
+    def test_confirmation_flow_shows_the_preview_only_once(self):
+        self.items()
+        eng = dialogue.Engine(self.data, Spy(), lambda: load_policy(self.pkg, data=self.data), None)
+        r = eng.handle("T001を許可して実行")
+        out = eng.answer_confirm(r.confirm.token, True).text
+        self.assertNotIn("実行を許可しようとしている仕事", out)
+        self.assertIn("T001", out)
+
+    def test_brief_run_keeps_the_after_usage_line(self):
+        class R:
+            profile = "haiku"
+            policy = load_policy(self.pkg, data=self.data)
+        box = cli.Inbox(self.data)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli._show_limits(R, box, brief=True)
+            self.assertEqual(buf.getvalue(), "")
+            cli._show_limits(R, box, after=True, brief=True)
+        self.assertIn("【実行後】", buf.getvalue())
+
+
+class NewLimits(E):
+    def test_new_defaults_are_provisional_and_only_for_new_consents(self):
+        pol = load_policy(self.pkg, data=self.data)
+        self.assertEqual((pol["max_interpret_per_session"], pol["max_calls_per_day"], pol["max_calls_per_run"]), (50, 100, 6))
+        self.assertEqual(settings.DEFAULT_ADD, 100)
+        self.calls(2)
+        self.ans("start", "--yes")
+        self.assertEqual(self.consent()["cap"], 102)
+
+    def test_existing_consent_and_explicit_stricter_settings_are_not_loosened(self):
+        self.ans("start", "--yes")
+        c = self.consent()
+        c["cap"], c["added"] = 10, 10
+        (self.data / "consent.json").write_text(json.dumps(c), encoding="utf-8")
+        self.policy_file({"max_calls_per_day": 5, "max_interpret_per_session": 3})
+        pol = load_policy(self.pkg, data=self.data)
+        self.assertEqual((pol["max_calls_total_by_profile"]["haiku"], pol["max_calls_per_day"], pol["max_interpret_per_session"]), (10, 5, 3))
+        self.assertEqual(self.ans("start", "--add", "90", "--yes")[0], 0)           # 既存の利用者が新しい初期値（累計 100）を使う方法：明示の追加
+        self.assertEqual(self.consent()["cap"], 100)
+
+    def test_interpretation_beyond_old_cap_works_and_session_cap_is_enforced(self):
+        self.items()
+        eng = self.engine([J({"mode": "question", "ops": [], "reply": "はい"})] * 8)
+        for k in range(7):                                                         # 以前の 6 回を超える
+            self.assertEqual(eng.handle(f"{k} これは何ですか").kind, "info")
+        self.policy_file({"max_interpret_per_session": 7})
+        r = eng.handle("もう1回聞きます。これは何ですか")
+        self.assertEqual(r.kind, "error")
+        self.assertIn("意図の解釈の上限（7 回）", r.text)
+        self.assertEqual(eng.handle("状況").kind, "info")
+
+    def test_interpretation_still_obeys_day_cap_and_job_run_cap_is_unchanged(self):
+        self.items()
+        eng = self.engine([J({"mode": "question", "ops": [], "reply": "はい"})] * 5)
+        self.policy_file({"max_calls_per_day": 2})
+        eng.handle("これは何ですか")
+        eng.handle("これは何ですか")
+        r = eng.handle("これは何ですか")
+        self.assertIn("1日の呼び出し回数の上限", r.text)
+        led = Ledger(self.data)
+        pol = load_policy(self.pkg, data=self.data)
+        for k in range(6):
+            led.intent("haiku", "run", 10, "job1")
+        with self.assertRaisesRegex(Exception, "今回の実行の呼び出し回数の上限|1日の"):
+            led.gate(dict(pol, max_calls_per_day=1000), "job1", 10, profile="haiku")
 
 
 if __name__ == "__main__":

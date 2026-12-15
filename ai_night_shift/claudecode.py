@@ -67,7 +67,10 @@ def parse_quota(events):
             if name in ("five_hour", "seven_day") and isinstance(w, dict):
                 windows[name] = {"utilization": w.get("utilization"), "resets_at": w.get("resetsAt")}
     return {"statuses": sorted({str(i.get("status")) for i in infos}), "overage_in_use": any(i.get("isUsingOverage") is True for i in infos),
-            "windows": windows, "shape": [quota_shape(i) for i in infos[:5]]}
+            "windows": windows, "shape": [quota_shape(i) for i in infos[:5]],
+            "names": {"overage_status": sorted({str(i.get("overageStatus")) for i in infos if "overageStatus" in i})[:5],
+                      "rate_limit_type": sorted({str(i.get("rateLimitType")) for i in infos if "rateLimitType" in i})[:5],
+                      "overage_disabled_reason": sorted({str(i.get("overageDisabledReason")) for i in infos if "overageDisabledReason" in i})[:5]}}
 
 
 class ClaudeCodeAdapter:

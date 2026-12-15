@@ -570,7 +570,7 @@ class Enablement(N):
         buf, err = io.StringIO(), io.StringIO()
         pol = self.hd3()
         with mock.patch.object(cli, "Inbox", lambda: self.box), mock.patch.object(cli, "data_dir", lambda: self.data), \
-                mock.patch("ai_night_shift.ledger.load_policy", lambda _: pol), \
+                mock.patch("ai_night_shift.ledger.load_policy", lambda _: pol), mock.patch.object(cli.sys.stdin, "isatty", lambda: False), \
                 contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
             rc = cli.main(["enable-unattended", "--profile", "fake", "--max-calls-per-week", "50", "--own-week-share", "0.1",
                            "--own-session-share", "0.03", "--week-ceiling", "0.7", "--five-hour-stop-at", "0.6", "--overage-checked"])

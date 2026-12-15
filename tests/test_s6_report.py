@@ -67,10 +67,12 @@ class Report(N):
             led.result(cid, "ok", {}, "fake", quota=q(five=0.1, week=w))
             self.clock.t += 60
         r = self.rep()
-        self.assertIn("AI夜勤自身の消費【推定】：今週 0.030", r)
+        self.assertIn("補正前の観測差分【実測の差】0.030 → 安全側の補正後【推定】0.040", r)
+        self.assertIn("消費ゼロとは判断しません", r)
+        self.assertIn("保証された上限ではありません", r)
         self.assertIn("過大評価と", r)
         self.assertIn("過小評価", r)
-        self.assertIn("数えていない呼び出し 1 回", r)
+        self.assertIn("消費を求められない呼び出し 1 回【不明】", r)
 
     def test_stale_observation_is_marked_old(self):
         led = Ledger(self.data, now=self.clock)

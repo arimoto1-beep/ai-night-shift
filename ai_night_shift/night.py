@@ -114,7 +114,7 @@ def create_enablement(data, policy, *, profile, ceilings, days=30, windows=(), f
         shutil.move(str(enablement_path(data)), str(hist / f"{old['id']}.json"))
     rec = {"id": "E" + now.strftime("%Y%m%dT%H%M%S"), "created": iso(now), "by": "human", "expires": now.timestamp() + days * 86400,
            "profile": profile, "auth": "claude.ai", "exec_mode": "no_exec", "windows": list(windows),
-           "ceilings": {k: ceilings[k] for k in CEILING_KEYS}, "session_hours": session_hours, "first_call_allowed": bool(first_call_allowed),
+           "ceilings": {k: ceilings[k] for k in CEILING_KEYS}, "session_hours": session_hours, "signal_margin": policy.get("quota_signal_margin", 0.02), "first_call_allowed": bool(first_call_allowed),
            "overage_checked": True, "hd3": {k: str(hd3.get(k, ""))[:300] for k in ("date", "text")}, "note": str(note)[:300]}
     write_json_atomic(enablement_path(data), rec)
     append_event(data, "unattended_enabled", id=rec["id"], profile=profile, days=days)
@@ -164,6 +164,11 @@ def effective_policy(policy, rec):
     if h < hc:
         out["quota_own_session_hours"] = hc
         clamped.append("quota_own_session_hours")
+    # 天井との比較の余裕：小さくすると実質的に上限を緩めることになる。有効化したときより小さい設定は、有効化の値へ戻す（大きくするのは自由）
+    m, mc = policy.get("quota_signal_margin", 0.02), rec.get("signal_margin", 0.02)
+    if m < mc:
+        out["quota_signal_margin"] = mc
+        clamped.append("quota_signal_margin")
     return out, clamped
 
 
@@ -299,9 +304,10 @@ def run_night(runner, unattended=False, until=None, preflight=None, now=None, en
         return halt(st.code or "halt", st.reason)
     if ledger.error_streak() >= cap:
         return halt("error_streak", f"AI の呼び出しが続けて {cap} 回エラーになりました")
-    if grant is not None and grant.used() and not ledger.quota_known(policy):
-        # J8(a)：初回の呼び出しの後に、利用枠の信号を確認できなければ HALT
-        return halt("first_call_no_signal", "初回の呼び出しの後も、利用枠の信号を確認できませんでした")
+    if grant is not None and grant.used() and rec["calls"] > 0:
+        if not ledger.quota_known(policy):
+            # J8(a)：初回の呼び出しの後に、利用枠の信号を確認できなければ HALT
+            return halt("first_call_no_signal", "初回の呼び出しの後も、利用枠の信号を確認できませんでした")
     if isinstance(st, QuotaPause):
         retry = st.until or (now().timestamp() + policy.get("night_retry_seconds", 3600))
         write_json_atomic(_state_path(data), {**load_state(data), "not_before": retry, "reason": st.reason})
@@ -310,10 +316,28 @@ def run_night(runner, unattended=False, until=None, preflight=None, now=None, en
         return end("pause", "budget", st.reason)
     if (data / "STOP").exists():
         return end("stopped", "stop", "停止の依頼で止まりました")
+    if grant is not None and grant.used() and rec["calls"] > 0 and _rearm_ok(ledger, policy, data, now().timestamp()):
+        grant.reset()
     st0 = load_state(data)
     if st0.pop("not_before", None) is not None:
         write_json_atomic(_state_path(data), st0)
     return end("done", "", "")
+
+
+def _rearm_ok(ledger, policy, data, t):
+    """次回の起動のために、初回呼び出しの枠を戻してよいか（毎回の起動で、利用枠が不明な状態から最大 1 回の呼び出しを許す仕組みになる。J8 の拡張）。
+    すべてを満たすときだけ：この回に実際の仕事の呼び出しがあった（呼び出し側で確認）／その呼び出しから有効な信号が取れた／
+    認証・追加利用・安全停止・エラーの続きがない（そこは上で HALT として返っている）／警告状態でない／利用上限（余裕を含む）に達していない／STOP がない。
+    ここまでの経路では、この回は上限などの停止を起こしていない（QuotaPause・BudgetStop・STOP は上で返る）。"""
+    if (Path(data) / "STOP").exists() or not ledger.quota_known(policy, t):
+        return False
+    obs = ledger.observations()
+    if not obs or "allowed_warning" in obs[-1][1].get("statuses", []) or obs[-1][1].get("overage_in_use"):
+        return False
+    try:
+        return ledger.quota_check(policy, unattended=False, now=t) == "ok"      # 天井・自身の上限（余裕を含む）に達していないこと
+    except BudgetStop:
+        return False
 
 
 # ---------------------------------------------------------------- 朝の報告（S6-4。AI を使わない。既存の記録から作る）
@@ -409,14 +433,18 @@ def build_report(data, policy, now=None, hours=24):
         age = "古い（" + str(int((t - ts) // 60)) + " 分前）" if t - ts > policy.get("quota_max_age_seconds", 900) else "新しい"
         L.append(f"  アカウント全体の利用枠【実測】（普段使いを含む。{_local(ts)} に観測、{age}）：" + "、".join(parts)
                  + ("" if unit else "　※単位が未確認のため、判定には使っていません【不明】")
-                 + ("　※追加利用の兆候あり" if q.get("overage_in_use") else ""))
+                 + ("　※追加利用の兆候あり" if q.get("overage_in_use") else "")
+                 + ("　※警告状態（allowed_warning）：無人では新しい呼び出しをしません。再開は人間が判断します" if "allowed_warning" in q.get("statuses", []) else ""))
     else:
         L.append("  アカウント全体の利用枠：【不明】（信号がまだ得られていません）")
     if unit:
         wk = led.own_week(policy, t)
         ss = led.own_week(policy, t, since=t - policy.get("quota_own_session_hours", 12) * 3600)
-        L.append(f"  AI夜勤自身の消費【推定】：今週 {wk['share']:.3f}、直近 {policy.get('quota_own_session_hours', 12)} 時間 {ss['share']:.3f}"
-                 f"（直前の観測との差分から計算。人間の利用が混ざる過大評価と、観測の欠けによる過小評価の両方がありうる。観測がなく数えていない呼び出し {wk['unattributed_calls']} 回）")
+        hrs = policy.get("quota_own_session_hours", 12)
+        L.append(f"  AI夜勤自身の消費：今週 補正前の観測差分【実測の差】{wk['raw']:.3f} → 安全側の補正後【推定】{wk['share']:.3f}"
+                 f"（観測の区間 {wk['chains']} 個 × 補正 {wk['margin']:g}）。直近 {hrs} 時間 補正前 {ss['raw']:.3f} → 補正後【推定】{ss['share']:.3f}")
+        L.append(f"    ※推定は保証された上限ではありません。人間の利用が混ざる過大評価と、観測の欠けによる過小評価の両方がありうる。増分 0 でも消費ゼロとは判断しません。"
+                 f"直前の観測がなく消費を求められない呼び出し {wk['unattributed_calls']} 回【不明】")
     else:
         L.append("  AI夜勤自身の消費：【不明】（利用枠の単位が未確認のため、推定していません）")
 

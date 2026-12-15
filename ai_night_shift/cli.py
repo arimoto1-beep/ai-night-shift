@@ -572,6 +572,9 @@ def cmd_night(args, box):
         _out("初回呼び出しの枠：" + ("使用済み" if night.FirstCallGrant(d).used() else "未使用"))
         obs = Ledger(d).observations()
         _out("直近の利用枠の信号：" + (datetime.fromtimestamp(obs[-1][0]).astimezone().strftime("%Y-%m-%d %H:%M") + " に観測" if obs else "なし"))
+        if obs and "allowed_warning" in obs[-1][1].get("statuses", []):
+            rs = [w.get("resets_at") for w in (obs[-1][1].get("windows") or {}).values() if isinstance(w, dict) and (w.get("resets_at") or 0) > datetime.now().timestamp()]
+            _out("利用枠の警告状態（allowed_warning）：無人では新しい呼び出しをしません" + (f"（すべての枠のリセット {datetime.fromtimestamp(max(rs)).astimezone().strftime('%Y-%m-%d %H:%M')} の後に再開。一方の枠のリセットだけでは解消とみなしません）" if rs else "（リセット済み）"))
         return 0
     unattended = not args.attended      # 人間が見ている間でない起動は、すべて無人。有効化の記録が有効でなければ、run_night が起動しない
     lock = fsutil.Lock(d)
@@ -1117,7 +1120,7 @@ def build():
     p.add_argument("--session-hours", type=float, default=12, help="G5 の集計期間（時間。既定 12）。短くすると上限の緩和と同じなので、変えるには再有効化が要る")
     p.add_argument("--week-ceiling", type=float, required=True, help="週間枠の使用割合の上限（普段使い用の枠を残す）")
     p.add_argument("--five-hour-stop-at", type=float, required=True)
-    p.add_argument("--allow-first-call", action="store_true", help="信号が不明なときの、実際の仕事の最初の 1 回を認める（J8。既定は認めない）")
+    p.add_argument("--allow-first-call", action="store_true", help="信号が不明なときの、実際の仕事の呼び出しを、起動ごとに最大 1 回認める（J8 の拡張。条件を満たせば次の起動でも枠が戻る。既定は認めない）")
     p.add_argument("--overage-checked", action="store_true", help="アカウント側で追加利用（従量課金）が無効であることを確認した")
     p.add_argument("--note")
     p = sub.add_parser("disable-unattended", help="無人運用の有効化を取り消す")

@@ -66,7 +66,7 @@ class QuotaShape(unittest.TestCase):
         from ai_night_shift.ledger import clean_quota
         c = clean_quota(parse_quota([self.info()]))
         c2 = dict(c); c2.pop("shape")
-        self.assertEqual(set(c2), {"statuses", "overage_in_use", "windows"})
+        self.assertEqual(set(c2) - {"names"}, {"statuses", "overage_in_use", "windows"})
 
     def test_hostile_shape_is_cleaned(self):
         from ai_night_shift.ledger import clean_quota

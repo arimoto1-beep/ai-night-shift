@@ -57,6 +57,8 @@ DEFAULT_POLICY = {
     "quota_week_ceiling": None,           # 週間枠の使用割合がこれ以上なら止める。普段使い用の枠を残す（アカウント全体の値）
     "quota_own_session_share": None,      # G5：直近 quota_own_session_hours 時間の自身の消費（推定）の上限。無人運用の開始前に必要
     "quota_own_session_hours": 12,
+    "quota_signal_margin": 0.02,          # 天井（5 時間・週間）との比較で、信号に足す余裕（割合）。暫定の安全マージンで、観測誤差や次の呼び出しの消費を保証しない。天井が None なら使わない
+    "quota_estimate_margin": 0.01,        # AI夜勤自身の消費の推定で、連続した観測の区間ごとに足す補正（割合）。画面と信号の差（1 パーセントポイント）が根拠【暫定】
     "quota_own_week_share": None,         # AI夜勤自身の週間消費（推定。正確な値でも保証された上限でもない）がこれ以上なら止める
     # ---- S6-2：夜勤セッション ----
     "night_windows": [],                  # 稼働してよい時間帯（現地時刻）。例：["23:00-06:30"]。空なら終日（夜間限定にしない）
@@ -117,12 +119,34 @@ def _clean_shape(sh, depth=0):
     return sh if sh in ("dict", "bool", "int", "float", "str", "list", "null", "other") else "other"
 
 
+# 状態名の許可リスト：**観測で確認した値だけ**を入れる（これ以外は「unknown」として保存する）。意味が確認できていない名前は、判定には使わない。
+# 確認済み：status の allowed_warning（S6-5 段階 A の実 AI の観測）。
+# overageStatus・rateLimitType・overageDisabledReason は、実際の値をまだ確認していないため空（すべて unknown）。観測で確かめた名前だけを、人間の承認で足す。
+# 未確認の候補（実装には入れない。S6_5_STAGE_A_RESULT.md に記録）：status の allowed・rejected、rateLimitType の five_hour・seven_day など。
+KNOWN_NAMES = {
+    "status": {"allowed_warning"},
+    "overage_status": set(),
+    "rate_limit_type": set(),
+    "overage_disabled_reason": set(),
+}
+NAME_KEYS = tuple(KNOWN_NAMES)
+
+
+def safe_name(v, key="status"):
+    """許可リストにある状態名だけを通す。それ以外（未知の名前・識別子・長い文字列・None）は「unknown」（不明）。
+    通した名前は観測のために保存するだけで、判定に使うのは status の allowed_warning・rejected だけ。"""
+    return v if isinstance(v, str) and v in KNOWN_NAMES.get(key, ()) else "unknown"
+
+
 def clean_quota(q):
     """信号から、判定に要る値だけを取り出す（数値・真偽・短い状態名のみ。アカウント情報は持たない）。"""
     if not isinstance(q, dict):
         return None
-    out = {"statuses": sorted(str(x)[:20] for x in (q.get("statuses") or []))[:5],
+    out = {"statuses": sorted({safe_name(x, "status") for x in (q.get("statuses") or [])})[:5],
            "overage_in_use": q.get("overage_in_use") is True, "windows": {}}
+    if isinstance(q.get("names"), dict):      # 観測用：状態名（判定には使わない）
+        out["names"] = {k: sorted({safe_name(x, k) for x in v})[:5] for k, v in q["names"].items()
+                        if k in NAME_KEYS and k != "status" and isinstance(v, (list, tuple))}
     for name in QUOTA_WINDOWS:
         w = (q.get("windows") or {}).get(name)
         if isinstance(w, dict):
@@ -236,35 +260,54 @@ class Ledger:
             return "unknown", f"{name} の値が範囲外です", None
         return "ok", u, w.get("resets_at")
 
+    def stale_value(self, policy, name, now):
+        """古くなった信号の最後の値（割合）。**止める方向にだけ使う**：古い値が天井以上なら、新しい値は分からなくても止める（枠がリセットされるまで）。
+        古い値が低くても「余裕あり」とは扱わない。単位が未確認・範囲外・リセット後・信号なしは None。"""
+        scale = self._scale(policy)
+        obs = self.observations()
+        if scale is None or not obs:
+            return None
+        w = (obs[-1][1].get("windows") or {}).get(name)
+        if not w or w.get("utilization") is None or w.get("resets_at") is None or w["resets_at"] <= now:
+            return None
+        u = w["utilization"] / scale
+        return (u, w["resets_at"]) if 0.0 <= u <= 1.0 else None
+
     def own_week(self, policy, now=None, since=None):
-        """AI夜勤自身の、今の週間枠での消費の推定（割合）。直前の観測との間隔が短い呼び出しの増分だけを足す。
-        増分には、その間の人間の利用が混ざりうるので上側の見積り。直前の観測がない呼び出しの回数は unattributed。"""
+        """AI夜勤自身の、今の週間枠での消費の【推定】（割合）。直前の観測との間隔が短い呼び出しの増分だけを足す。
+        戻り値：raw＝補正前の観測差分の合計、share＝raw に、連続した観測の区間ごとに quota_estimate_margin を足した安全側の推定、
+        chains＝区間の数、unattributed_calls＝直前の観測がなく増分を求められない呼び出し（消費は不明）。
+        増分が 0 でも区間があれば補正を足す（消費ゼロとは判断しない）。人間の利用が混ざれば過大、観測のない間は過小になりうる。保証された上限ではない。
+        枠のリセットで新しい週に変わったら数え直す。"""
         scale = self._scale(policy)
         if scale is None:
             return None
         now = now if now is not None else self._now().timestamp()
-        total, unattr, prev = 0.0, 0, None
-        cur = None
+        mg = policy.get("quota_estimate_margin", 0.01)
+        total, unattr, chains, in_chain, prev, cur = 0.0, 0, 0, False, None, None
         for t, q in self.observations():
             w = (q.get("windows") or {}).get("seven_day") or {}
             u, rs = w.get("utilization"), w.get("resets_at")
             if u is None or rs is None or rs <= now - 1:
-                prev = None
+                prev, in_chain = None, False
                 continue
             cur = cur if cur is not None else rs
             if rs != cur and abs(rs - cur) > 60:      # 別の週の窓
                 if rs > cur:
-                    cur, total, unattr = rs, 0.0, 0
+                    cur, total, unattr, chains, in_chain = rs, 0.0, 0, 0, False
                 else:
-                    prev = None
+                    prev, in_chain = None, False
                     continue
             if prev and prev[2] == rs and t - prev[0] <= policy.get("quota_attribution_seconds", 600):
                 if since is None or t >= since:
                     total += max(0.0, (u - prev[1]) / scale)
+                    if not in_chain:
+                        chains, in_chain = chains + 1, True
             else:
                 unattr += 1
+                in_chain = False
             prev = (t, u, rs)
-        return {"share": round(total, 6), "unattributed_calls": unattr}
+        return {"raw": round(total, 6), "share": round(total + mg * chains, 6), "chains": chains, "margin": mg, "unattributed_calls": unattr}
 
     def error_streak(self):
         """直近の結果が、続けて `error` だった回数（利用上限・認証・安全停止は含めない。成功で 0 に戻る）。"""
@@ -294,9 +337,13 @@ class Ledger:
             kind, a, reset = self.window_state(policy, name, now)
             if kind == "unknown":
                 unknown = unknown or a
+                sv = self.stale_value(policy, name, now) if limit is not None else None
+                if sv and sv[0] + policy.get("quota_signal_margin", 0.02) >= limit:
+                    raise QuotaPause(f"{label}の古い信号の値（{sv[0]:.3f}）が上限（{limit}）以上です。新しい値は分かりませんが、止めます（枠のリセットまで）", scope=name,
+                                     until=sv[1] + margin)
                 continue
-            if limit is not None and a >= limit:
-                raise QuotaPause(f"{label}の使用割合が上限（{limit}）に達しています（現在 {a:.3f}）", scope=name,
+            if limit is not None and a + policy.get("quota_signal_margin", 0.02) >= limit:
+                raise QuotaPause(f"{label}の使用割合が上限（{limit}）に達しています（信号 {a:.3f} ＋ 余裕 {policy.get('quota_signal_margin', 0.02):g}）", scope=name,
                                  until=(reset + margin) if reset else None)
             states.append(name)
         share = policy.get("quota_own_week_share")
@@ -312,6 +359,13 @@ class Ledger:
             if own and own["share"] >= ss:
                 raise QuotaPause(f"直近 {policy.get('quota_own_session_hours', 12)} 時間のAI夜勤自身の消費（推定 {own['share']:.3f}）が上限（{ss}）に達しています",
                                  scope="own_session")
+        if unattended and obs and "allowed_warning" in obs[-1][1].get("statuses", []):
+            # 警告状態（この名前だけを判定に使う。ほかの状態名は意味が未確認なので使わない）：無人では、新しい呼び出し（初回・連続）をしない。
+            # 古い信号でも、止める方向には使う（毎時の起動では、起動時の信号は常に古い）。警告の原因の枠は特定できないので、一方の枠がリセットされただけでは解消とみなさず、**すべての枠のリセット**の後に限る。
+            # リセット後の信号は「不明」になるので、そのあとは初回の呼び出しの規則に従う。リセットされていない枠がなければ、警告の根拠がないので止めない
+            resets = [w.get("resets_at") for w in (obs[-1][1].get("windows") or {}).values() if isinstance(w, dict) and (w.get("resets_at") or 0) > now]
+            if resets:
+                raise QuotaPause("利用枠が警告状態（allowed_warning）のため、無人では新しい呼び出しをしません", scope="warning", until=max(resets) + margin)
         if unknown:
             # 取れない・古い・単位が未確認の信号は「余裕あり」として扱わない。無人の運用では続けない
             if unattended:

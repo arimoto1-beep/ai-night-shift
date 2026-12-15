@@ -119,11 +119,21 @@ class Gate(LedgerBase):
 
     def test_percent_unit_is_normalized(self):
         self.pol.update(quota_unit="percent", quota_five_hour_stop_at=0.6)
-        self.observe(q(five=59.0, week=5.0))
+        self.observe(q(five=57.0, week=5.0))
         self.assertEqual(self.gate(), "ok")
         self.observe(q(five=61.0, week=5.0), advance=10)
         with self.assertRaises(QuotaPause):
             self.gate()
+
+    def test_margin_is_added_to_the_signal_before_comparing_with_a_ceiling(self):
+        self.pol.update(quota_five_hour_stop_at=0.6)
+        self.observe(q(five=0.57, week=0.1))
+        self.assertEqual(self.gate(), "ok")                   # 0.57 ＋ 0.02 ＜ 0.6
+        self.observe(q(five=0.59, week=0.1), advance=10)
+        with self.assertRaises(QuotaPause):                   # 0.59 ＋ 0.02 ≧ 0.6（信号だけなら通る値でも、余裕を足すと止まる）
+            self.gate()
+        self.pol["quota_signal_margin"] = 0.0
+        self.assertEqual(self.gate(), "ok")
 
     def test_out_of_range_is_unknown(self):
         self.pol["quota_five_hour_stop_at"] = 0.6
@@ -174,7 +184,9 @@ class OwnWeek(LedgerBase):
         self.observe(q(five=0.1, week=0.13), advance=60)     # +0.01
         self.observe(q(five=0.1, week=0.20), advance=3000)   # 間隔が長い：人間の利用が混ざりうるので数えない
         own = self.led.own_week(self.pol, self.clock().timestamp())
-        self.assertAlmostEqual(own["share"], 0.03, places=6)
+        self.assertAlmostEqual(own["raw"], 0.03, places=6)             # 補正前の観測差分
+        self.assertAlmostEqual(own["share"], 0.04, places=6)           # ＋ 区間 1 個 × 補正 0.01（安全側の推定）
+        self.assertEqual(own["chains"], 1)
         self.assertEqual(own["unattributed_calls"], 2)
 
     def test_gate_stops_at_own_share(self):
@@ -193,7 +205,25 @@ class OwnWeek(LedgerBase):
         self.observe(q(week=0.01, r7=NOW + 7 * 86400), advance=200)   # 週がリセットされた
         self.observe(q(week=0.02, r7=NOW + 7 * 86400), advance=30)
         own = self.led.own_week(self.pol, self.clock().timestamp())
-        self.assertAlmostEqual(own["share"], 0.01, places=6)
+        self.assertAlmostEqual(own["raw"], 0.01, places=6)            # 先週の分（0.4）は数えない
+        self.assertAlmostEqual(own["share"], 0.02, places=6)
+
+    def test_zero_increment_is_not_zero_consumption(self):
+        self.observe(q(week=0.50))
+        self.observe(q(week=0.50), advance=30)       # 画面の最小単位より小さい消費は、差が 0 に見えうる
+        own = self.led.own_week(self.pol, self.clock().timestamp())
+        self.assertEqual(own["raw"], 0.0)
+        self.assertAlmostEqual(own["share"], 0.01, places=6)          # 消費ゼロとは判断しない
+
+    def test_each_separate_chain_adds_one_correction(self):
+        self.observe(q(week=0.50))
+        self.observe(q(week=0.51), advance=30)
+        self.observe(q(week=0.52), advance=3000)     # 観測の欠落（長い間隔）：ここで区間が切れる
+        self.observe(q(week=0.53), advance=30)
+        own = self.led.own_week(self.pol, self.clock().timestamp())
+        self.assertEqual(own["chains"], 2)
+        self.assertAlmostEqual(own["raw"], 0.02, places=6)
+        self.assertAlmostEqual(own["share"], 0.04, places=6)
 
     def test_unit_unknown_gives_none(self):
         self.pol["quota_unit"] = None

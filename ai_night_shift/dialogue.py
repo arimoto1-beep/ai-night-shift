@@ -237,13 +237,18 @@ class Engine:
             except ValueError:
                 return Reply(note + "うまく解釈できませんでした。言い換えてください。何も実行していません。", "ask")
             try:
-                mode, ops, clarify, reply = self._validate(obj, text)
+                mode, ops, clarify, reply, proposed = self._validate(obj, text)
             except Reject as r:
                 return Reply(note + f"{r} 何も実行していません。", "error")
             ai_note = reply
             if mode != "command" or not ops:
-                msg = clarify or reply or "操作はしていません。"
-                return Reply(note + msg[:300] + ("\n（操作はしていません）" if mode != "command" else ""), "ask" if clarify else "info")
+                # 操作を行わなかったときは、Python 側でその事実を先に明示する。AI の文章は「AI のメッセージ」として分け、操作の結果としては扱わない
+                msg = clarify or reply
+                head = "【操作は行っていません】"
+                if proposed:
+                    head += "\n（AI が提案した操作: " + "、".join(proposed) + " ― 確認も実行もしていません。やるなら、操作を1件ずつ言ってください）"
+                body = ("\n（AI のメッセージ。操作の結果ではありません）" + msg[:300]) if msg else ""
+                return Reply(note + head + body, "ask" if clarify else "info")
             if any(o["op"] in CHANGE_OPS for o in ops) and CONSULT.search(norm(text)):
                 return Reply(note + "相談・質問として受け取りました。操作はしていません。実行するなら「〜して」と指示してください。", "info")
         else:
@@ -267,7 +272,7 @@ class Engine:
         if not isinstance(clarify, str) or not isinstance(reply, str):
             raise Reject("解釈の結果の形式が不正でした。")
         if mode != "command":
-            return mode, [], clarify, reply
+            return mode, [], clarify, reply, []
         clean = []
         for o in ops:
             if not isinstance(o, dict) or o.get("op") not in ARGS:
@@ -276,8 +281,15 @@ class Engine:
             if keys & set(FORBIDDEN_KEYS) or keys - set(ARGS[o["op"]]):
                 raise Reject("許可されていない項目（承認を意味する項目を含む）が含まれていました。")
             clean.append(o)
+        proposed = [self._ja(o) for o in clean]
         clean = [] if clarify else self._check_ops(clean, text)      # 質問があるときは、操作しない（検証前の操作を実行させない）
-        return mode, clean, clarify, reply
+        return mode, clean, clarify, reply, (proposed if not clean else [])
+
+    @staticmethod
+    def _ja(o):
+        ids = o.get("ids") or ([o["id"]] if isinstance(o.get("id"), str) else [])
+        ids = [x for x in ids if isinstance(x, str)][:5]
+        return f"{o['op']}" + (f"（{'・'.join(ids)}）" if ids else "")
 
     def _active(self):
         return {i["id"]: i for i in self.bl.items() if i["state"] not in ("cancelled", "merged")}

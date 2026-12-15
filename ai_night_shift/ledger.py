@@ -36,6 +36,7 @@ class Halt(BudgetStop):
 DEFAULT_POLICY = {
     "profiles": ["fake"],                 # 許可リスト（人間だけが変える：policy.json）
     "max_calls_per_run": 6,
+    "max_calls_per_day_unattended": 30,   # 無人運用の 1 日の上限（有人の max_calls_per_day とは別。従来の既定 30 のまま）
     "max_calls_per_day": 100,             # T009：自然な対話で気軽に使えるよう、暫定の初期値を 100 にした（方針ファイルの明示の値は変わらない）
     "max_interpret_per_session": 50,      # T009：1 回の対話（ans talk）での意図の解釈の上限。仕事の実行の上限（max_calls_per_run）とは別。累計・1日の上限・台帳は共有
     "max_input_chars": 20000,             # 1回の呼び出しに送る文字数の上限
@@ -398,7 +399,10 @@ class Ledger:
             raise BudgetStop(f"1回の入力が上限を超えます（{input_chars} > {policy['max_input_chars']} 文字）")
         if self.count_calls(run=run_id) >= policy["max_calls_per_run"]:
             raise BudgetStop("今回の実行の呼び出し回数の上限に達しました")
-        if self.count_calls(since=self._now() - timedelta(days=1)) >= policy["max_calls_per_day"]:
+        day = policy["max_calls_per_day"]
+        if unattended:      # 無人運用の 1 日の上限は有人とは別（従来どおり 30 回）。方針の明示の値が小さければそちらが優先
+            day = min(day, policy.get("max_calls_per_day_unattended", 30))
+        if self.count_calls(since=self._now() - timedelta(days=1)) >= day:
             raise BudgetStop("1日の呼び出し回数の上限に達しました")
         wk = policy.get("max_calls_per_week")
         if wk is not None and self.count_calls(since=self._now() - timedelta(days=7)) >= wk:

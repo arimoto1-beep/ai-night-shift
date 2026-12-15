@@ -105,7 +105,7 @@ class Intent(E):
                            J({"mode": "command", "ops": [{"op": "move", "id": "T002", "where": "top"}]}),
                            J({"mode": "command", "ops": [{"op": "move", "id": "T002", "where": "top"}]})])
         before = self.order()
-        self.assertIn("操作はしていません", eng.handle("T002を先にした方がいいかな？").text)
+        self.assertIn("操作は行っていません", eng.handle("T002を先にした方がいいかな？").text)
         self.assertEqual(self.order(), before)
         eng.handle("T002を先にした方がいいかな？")                            # AI が command と誤判定しても、Python の相談の判定で止める
         self.assertEqual(self.order(), before)
@@ -116,7 +116,9 @@ class Intent(E):
         self.items(2)
         eng = self.engine([J({"mode": "command", "ops": [], "clarify": "どの仕事のことですか？"})])
         r = eng.handle("あれを優先して")
-        self.assertEqual((r.kind, r.text), ("ask", "どの仕事のことですか？"))
+        self.assertEqual(r.kind, "ask")
+        self.assertIn("【操作は行っていません】", r.text)
+        self.assertIn("どの仕事のことですか？", r.text)
         self.assertEqual(self.spy.calls, [])
 
     def test_fast_move(self):
@@ -607,6 +609,85 @@ class NewLimits(E):
             led.intent("haiku", "run", 10, "job1")
         with self.assertRaisesRegex(Exception, "今回の実行の呼び出し回数の上限|1日の"):
             led.gate(dict(pol, max_calls_per_day=1000), "job1", 10, profile="haiku")
+
+
+class NoOperationNotice(E):
+    """第2回の実使用の再現：操作を行わなかったときは、Python 側がその事実を明示し、AI の文章を操作の結果として扱わない。"""
+    MSG = "状態を変える操作は一度に1件までのため、先に「お礼メールの仕事（T005）」の許可を行います。整理は次の発話でお申し付けください。"
+
+    def _check(self, r):
+        self.assertIn("【操作は行っていません】", r.text)
+        self.assertIn("操作の結果ではありません", r.text)
+        self.assertIsNone(r.confirm)
+        self.assertEqual(self.spy.calls, [])
+
+    def test_real_response_allow_plus_explanation_is_labelled_and_nothing_happens(self):
+        self.items(2)
+        eng = self.engine([J({"mode": "command", "ops": [{"op": "allow", "ids": ["T002"]}], "clarify": self.MSG, "reply": ""})])
+        before = self.permit("T002")
+        r = eng.handle("お礼メールの仕事を許可して、整理もして")
+        self._check(r)
+        self.assertIn("allow（T002）", r.text)                      # AI が提案した操作は、Python が整えて示す（実行はしていない）
+        self.assertIn("確認も実行もしていません", r.text)
+        self.assertEqual(self.permit("T002"), before)
+        self.assertIsNone(eng.pending)
+
+    def test_real_response_command_with_no_ops_and_only_reply(self):
+        self.items(1)
+        eng = self.engine([J({"mode": "command", "ops": [], "clarify": "", "reply": "T001は、許可も実行もしません。"})])
+        r = eng.handle("T001は許可も実行もしないで")
+        self._check(r)
+        self.assertIn("T001は、許可も実行もしません。", r.text)
+
+    def test_consult_hypothetical_question_and_empty_reply(self):
+        self.items(1)
+        for mode in ("consult", "hypothetical", "question"):
+            eng = self.engine([J({"mode": mode, "ops": [], "reply": "それは〜です"})])
+            self._check(eng.handle("これはどうですか"))
+        eng = self.engine([J({"mode": "command", "ops": [], "clarify": "", "reply": ""})])
+        r = eng.handle("何かして")
+        self.assertIn("【操作は行っていません】", r.text)
+        self.assertNotIn("操作の結果ではありません", r.text)          # 表示する AI の文章が無いときは、ラベルも付けない
+
+    def test_executed_reply_is_not_marked_as_no_operation(self):
+        self.items(2)
+        eng = self.engine([J({"mode": "command", "ops": [{"op": "move", "id": "T002", "where": "top"}]})])
+        r = eng.handle("二つ目の仕事を優先して")
+        self.assertNotIn("【操作は行っていません】", r.text)
+
+
+class DailyCaps(E):
+    def _fill(self, n):
+        led = Ledger(self.data)
+        for k in range(n):
+            led.intent("haiku", "run", 10, f"r{k}")
+        return led
+
+    def test_defaults_attended_100_unattended_30(self):
+        pol = load_policy(self.pkg, data=self.data)
+        self.assertEqual((pol["max_calls_per_day"], pol["max_calls_per_day_unattended"]), (100, 30))
+        led = self._fill(30)
+        self.assertEqual(led.gate(pol, "x", 10, profile="haiku") is not None or True, True)      # 有人は 30 回でも止まらない
+        with self.assertRaisesRegex(Exception, "1日の呼び出し回数の上限"):
+            led.gate(pol, "x", 10, profile="haiku", unattended=True)                             # 無人は 30 回で止まる
+        led = self._fill(70)
+        with self.assertRaisesRegex(Exception, "1日の呼び出し回数の上限"):
+            led.gate(pol, "x", 10, profile="haiku")                                              # 有人は 100 回で止まる
+
+    def test_explicit_stricter_attended_cap_applies_to_unattended_too(self):
+        self.policy_file({"max_calls_per_day": 5})
+        pol = load_policy(self.pkg, data=self.data)
+        led = self._fill(5)
+        with self.assertRaisesRegex(Exception, "1日の呼び出し回数の上限"):
+            led.gate(pol, "x", 10, profile="haiku", unattended=True)
+
+    def test_explicit_unattended_value_is_honored_and_not_enabled(self):
+        self.policy_file({"max_calls_per_day_unattended": 3})
+        pol = load_policy(self.pkg, data=self.data)
+        led = self._fill(3)
+        with self.assertRaisesRegex(Exception, "1日の呼び出し回数の上限"):
+            led.gate(pol, "x", 10, profile="haiku", unattended=True)
+        self.assertFalse((self.data / "unattended.json").exists())
 
 
 if __name__ == "__main__":

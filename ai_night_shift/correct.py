@@ -26,6 +26,7 @@ def fix_prompt(text, summary, hint):
 - move：{"op":"move","item":"<仕事の番号>","where":"top|bottom|before|after","other":"<基準にする仕事の番号>"}（これを先にやってほしい）
 出力：{"ops":[…],"clarify":""}
 意図がはっきりしない・どの仕事か決められない時は、推測で変えず、ops を空にして、clarify に、利用者がふだんの言葉で答えられる短い質問を1つ書く。
+rewrite・drop_criteria で指定する完了条件の id は、下の「今のバックログ」に今表示されているものだけです。merge で増える完了条件の id は、同じ出力の中では使えません。統合と、統合後の条件の書き換えを同時に求められたら、今回は統合だけを ops に入れ、書き換えは入れない（統合のあと、利用者にもう一度伝えてもらう）。
 書き換える文は、IT の知識がない人が読んで分かる言葉で書く。内部の用語を使わない。利用者が言った制約は消さない。
 """]
     lines.append("## 今のバックログ")
@@ -96,16 +97,25 @@ class Corrector(Organizer):
             if kind == "rewrite":
                 if not any(op.get(x) for x in ("title", "purpose", "criteria", "add")):
                     errs.append(f"{w}: 何も変えていません")
+                bad_ids, bad_text = [], False
                 for c in op.get("criteria") or []:
-                    if not isinstance(c, dict) or c.get("id") not in cids or not str(c.get("text", "")).strip():
-                        errs.append(f"{w}: 書き換える完了条件の id か文が不正です")
+                    if not isinstance(c, dict) or not str(c.get("text", "")).strip():
+                        bad_text = True
+                    elif c.get("id") not in cids:
+                        if str(c.get("id")) not in bad_ids:
+                            bad_ids.append(str(c.get("id")))
+                if bad_ids:
+                    errs.append(f"{w}: {ids[0]} には完了条件 {', '.join(bad_ids)} がありません（今使える id: {', '.join(sorted(cids)) or 'なし'}）。"
+                                "同じ修正の中で統合してできる条件の id は使えません。統合と、統合後の条件の書き換えは別々の修正にしてください")
+                if bad_text:
+                    errs.append(f"{w}: 書き換える完了条件の id か文が不正です")
                 for a in op.get("add") or []:
                     if not str(a).strip():
                         errs.append(f"{w}: 足す完了条件が空です")
             if kind == "drop_criteria":
                 dc = op.get("criteria") or []
                 if not dc or any(c not in cids for c in dc):
-                    errs.append(f"{w}: 取り下げる完了条件の id が不正です")
+                    errs.append(f"{w}: 取り下げる完了条件の id が不正です（{ids[0]} で今使える id: {', '.join(sorted(cids)) or 'なし'}）")
                 elif len(cids - set(dc)) == 0:
                     errs.append(f"{w}: すべての完了条件は取り下げられません（仕事を取り消してください）")
             if kind == "needs" and op.get("needs") not in NEEDS:

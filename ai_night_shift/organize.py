@@ -162,6 +162,13 @@ def from_alias(obj, to_alias):
     return obj
 
 
+LIMIT_REASON = {
+    "signal_rejected": "AI サービスが利用を拒否しました（利用枠の信号が「拒否」）。利用上限に達した可能性が高いですが、原因は確認できていません",
+    "text_match": "AI サービスがエラーを返しました（応答の文言に利用上限を示す語を含みます）。利用上限の可能性がありますが、原因は確認できていません",
+    "": "AI サービスが利用上限を示す結果を返しました（根拠の種類は記録されていません）。原因は確認できていません",
+}
+
+
 class Organizer:
     def __init__(self, box, backlog, ledger, policy, adapter, profile="fake", run_id=None):
         self.box, self.bl, self.ledger, self.policy = box, backlog, ledger, policy
@@ -218,8 +225,8 @@ class Organizer:
             raise Halt("追加利用（従量課金）の兆候を検出しました。アカウントの設定を確認してください", code="overage")
         if res.status == "auth":
             raise Halt("認証が切れている、または認証方式が想定と異なります。ログインの状態を確認してください", code="auth")
-        if res.status == "limit":
-            raise QuotaPause("AI サービスの利用上限に達しました", scope="limit")
+        if res.status == "limit":       # 止める判断は変えない。理由の表示は、根拠の強さに応じて断定しない
+            raise QuotaPause(LIMIT_REASON.get(getattr(res, "basis", ""), LIMIT_REASON[""]), scope="limit")
         return res
 
     # ---- 整理の実行 ----

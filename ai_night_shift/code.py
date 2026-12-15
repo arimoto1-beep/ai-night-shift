@@ -143,7 +143,7 @@ def report(summary, files, d, tests, proposed=None, executes=True, cstates=None)
 
 def execute(r, it, ctx, rec, feedback):
     """Runner._execute から。戻り値：(結果の JSON 文字列, 停止理由)。Guard が変更を退けたら BadResult。"""
-    from .ledger import BudgetStop
+    from .ledger import BudgetStop, ResponseFailure
     from .run import BadResult, validate_result
     env, iid = r.env, it["id"]
     can_run = getattr(env, "executes", True)
@@ -161,7 +161,7 @@ def execute(r, it, ctx, rec, feedback):
         res = r.call("code", code_prompt(ctx, files, tests, fb, can_run), {"item": iid, "ctx": ctx, "files": files, "tests": tests, "round": used + 1})
         used += 1
         if res.status != "ok":
-            raise BudgetStop(f"AI の応答が得られませんでした（{res.status}）" if res.status != "limit" else "AI サービスの利用上限に達しました")
+            raise ResponseFailure(res.status)
         try:
             cur = extract_json(res.text)
             if isinstance(cur, dict) and cur.get("status") == "done":

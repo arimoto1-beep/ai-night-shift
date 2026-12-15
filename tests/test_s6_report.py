@@ -85,7 +85,7 @@ class Report(N):
         self.allow("T002")
         self.tick([Result("limit")])
         r = self.rep()
-        self.assertIn("停止の理由：AI サービスの利用上限に達しました", r)
+        self.assertIn("停止の理由：AI サービスが利用上限を示す結果を返しました（根拠の種類は記録されていません）。原因は確認できていません", r)      # 根拠が不明なとき、利用上限に達したと断定しない
         self.assertIn("次に実行できる時刻：", r)
         self.assertIn("pause 1", r)
 

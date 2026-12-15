@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .fsutil import append_event, iso, read_events, read_json, utc_now, write_json_atomic
-from .ledger import BudgetStop, Halt, QuotaPause
+from .ledger import BudgetStop, Halt, QuotaPause, ResponseFailure
 
 
 class FirstCallGrant:
@@ -216,12 +216,19 @@ def _limit_resumes(runner, now_iso):
         if not cur or it["state"] in ("held", "cancelled", "merged", "accepted", "in_review", "adopted"):
             continue
         since = max(cut, cur[0]["ts"])
-        n = sum(1 for e in read_events(runner.box.data)
-                if e.get("event") == "run_interrupted" and e.get("item") == it["id"] and e.get("category") == "budget" and e["ts"] >= since)
+        evs = [e for e in read_events(runner.box.data)
+               if e.get("event") == "run_interrupted" and e.get("item") == it["id"] and e.get("category") in ("budget", "unknown") and e["ts"] >= since]
+        n = len(evs)
         if n >= cap:
+            nb = sum(1 for e in evs if e.get("category") == "budget")
+            nu = n - nb       # 原因不明（AI の応答が得られなかった）の中断は、上限とは言わない。保留にする保護は、原因を問わず維持する
             it["state"] = "held"
-            it["hold"] = {"kind": "direct_incomplete", "category": "budget", "confidence": "確定",
-                          "reason": f"上限での中断が許可後 24 時間で {n} 回に達したため、保留にしました（許可し直すと再実行できます）"}
+            if nu:
+                it["hold"] = {"kind": "direct_incomplete", "category": "unknown", "confidence": "原因不明の中断を含む",
+                              "reason": f"中断が許可後 24 時間で {n} 回に達したため、保留にしました（内部の上限 {nb} 回、AI の応答が得られなかった原因不明の中断 {nu} 回。許可し直すと再実行できます）"}
+            else:
+                it["hold"] = {"kind": "direct_incomplete", "category": "budget", "confidence": "確定",
+                              "reason": f"上限での中断が許可後 24 時間で {n} 回に達したため、保留にしました（許可し直すと再実行できます）"}
             runner.bl.save_item(it)
             held.append(it["id"])
     return held
@@ -312,6 +319,8 @@ def run_night(runner, unattended=False, until=None, preflight=None, now=None, en
         retry = st.until or (now().timestamp() + policy.get("night_retry_seconds", 3600))
         write_json_atomic(_state_path(data), {**load_state(data), "not_before": retry, "reason": st.reason})
         return end("pause", st.scope or "quota", st.reason, retry)
+    if isinstance(st, ResponseFailure):
+        return end("pause", "response_failure", st.reason)      # 原因不明。上限（budget）とは区別する。停止の扱い（一時停止・再開）は同じ
     if isinstance(st, BudgetStop):
         return end("pause", "budget", st.reason)
     if (data / "STOP").exists():

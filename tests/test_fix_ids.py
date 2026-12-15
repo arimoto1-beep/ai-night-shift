@@ -58,3 +58,26 @@ class FixIds(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MergeOnlyDisplay(Base):
+    def run_cli(self, resp):
+        import contextlib, io
+        from unittest import mock
+        from ai_night_shift import cli
+        c = self.cor([resp])
+        out = io.StringIO()
+        with mock.patch.object(cli, "_corrector", return_value=c), contextlib.redirect_stdout(out):
+            code = cli.cmd_fix(type("A", (), {"text": ["T001", "統合して直す"], "show_prompt": False})(), self.box)
+        return code, out.getvalue()
+
+    def test_merge_only_response_shows_applied_ops_and_what_was_not_done(self):
+        code, out = self.run_cli(J({"ops": [{"op": "merge", "from": "T002", "into": "T001"}], "clarify": "統合だけ行いました。統合後の内容の書き換えは、もう一度伝えてください"}))
+        self.assertEqual(code, 0)
+        self.assertIn("T002", out)
+        self.assertIn("※ 今回はここまでです：統合だけ行いました", out)
+        self.assertEqual(len(self.bl.get_item("T001")["criteria"]), 3)          # 書き換えは起きていない
+
+    def test_no_note_when_ai_gives_no_clarify(self):
+        code, out = self.run_cli(J({"ops": [{"op": "merge", "from": "T002", "into": "T001"}]}))
+        self.assertNotIn("※", out)

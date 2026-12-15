@@ -420,6 +420,8 @@ def cmd_fix(args, box):
     if rec["status"] == "applied":
         for l in rec["changes"]:
             _out("・" + l)
+        if rec.get("note"):
+            _out("※ 今回はここまでです：" + rec["note"])
         _out(f"あなたの言葉は修正 {rec['id']} として記録しました。違っていたら ans undo で元に戻せます")
         return 0
     if rec["status"] == "needs_info":

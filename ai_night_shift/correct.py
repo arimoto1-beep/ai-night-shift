@@ -26,7 +26,7 @@ def fix_prompt(text, summary, hint):
 - move：{"op":"move","item":"<仕事の番号>","where":"top|bottom|before|after","other":"<基準にする仕事の番号>"}（これを先にやってほしい）
 出力：{"ops":[…],"clarify":""}
 意図がはっきりしない・どの仕事か決められない時は、推測で変えず、ops を空にして、clarify に、利用者がふだんの言葉で答えられる短い質問を1つ書く。
-rewrite・drop_criteria で指定する完了条件の id は、下の「今のバックログ」に今表示されているものだけです。merge で増える完了条件の id は、同じ出力の中では使えません。統合と、統合後の条件の書き換えを同時に求められたら、今回は統合だけを ops に入れ、書き換えは入れない（統合のあと、利用者にもう一度伝えてもらう）。
+rewrite・drop_criteria で指定する完了条件の id は、下の「今のバックログ」に今表示されているものだけです。merge で増える完了条件の id は、同じ出力の中では使えません。統合と、統合後の条件の書き換えを同時に求められたら、今回は統合だけを ops に入れ、書き換えは入れない。その場合は clarify に、やらなかったことを利用者の言葉で短く書く（例：「統合だけ行いました。統合後の内容の書き換えは、もう一度伝えてください」）。
 書き換える文は、IT の知識がない人が読んで分かる言葉で書く。内部の用語を使わない。利用者が言った制約は消さない。
 """]
     lines.append("## 今のバックログ")
@@ -172,6 +172,8 @@ class Corrector(Organizer):
             rec.update(status="failed", why=f"影響する仕事が {len(touched)} 件と多いため、適用していません。対象の仕事（例：ans fix T002 \"…\"）をしぼってください")
             self._save(rec)
             return rec
+        if str(obj.get("clarify", "")).strip():
+            rec["note"] = str(obj["clarify"]).strip()           # 適用した操作と一緒に示す（やらなかったことの案内）
         self._apply(rec, ops, touched, active)
         return rec
 

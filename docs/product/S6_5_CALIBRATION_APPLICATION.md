@@ -142,3 +142,48 @@ Remove-Item "$env:TEMP\ans-stageA-policy.json"
 - 結果と画面の記録を開発 AI に渡すと、報告をまとめる（AI 呼び出しなし）。
 
 **方針ファイルの確認（2026-12-15）：** 現在、方針ファイル（`config/policy.json`、`ANS_POLICY`）は存在せず、有効な方針は既定値そのもの（`max_calls_per_item`=3、`max_calls_per_run`=6、`max_calls_per_week`=None＝週間の呼び出し回数の上限は元から設定なし）。`ANS_POLICY` のファイルは既定値の上に重ねる方式のため、書いた 2 項目（`max_calls_per_item`・`max_calls_per_run` を 1 に）以外は既存のまま残る。`max_calls_per_week` を null と書く必要はなく、**書かないことにした**（解除ではなかったが、触れない方が明確なため）。差分が 2 項目だけであることは、既定値との比較で確認した。
+
+### 段階 A の再実施手順（初回の停止を受けた修正。2026-12-15）
+
+**起きたこと：** 一時の方針ファイルが `max_calls_per_item`・`max_calls_per_run` の 2 項目だけで、実 AI の許可リスト（`profiles`）を持たなかった。既定の許可リストは `["fake"]` のため、`haiku` が許可リストにないとして呼び出し前に停止した（呼び出し 0 回。安全機構は正しく働いた）。**私の誤り：** 「方針ファイルは存在せず既定値」と確認したが、過去の実 AI の試験は `ANS_POLICY=D:\work\ans-trial-policy.json`（`profiles` に haiku を足した方針）で行っていた。リポジトリ内のファイルだけを調べ、その運用を見落とした。許可リストは人間だけが変える設定（安全の緩和ではなく、人間の操作）。`ans-trial-policy.json` は過去の試験の上限（haiku の合計 5 回など）のままで、今回は使えない（既に 10 回のため）。
+
+**今回の方針ファイル（人間が作る。既定値に重ねる。差分は次の 4 項目だけ）：**
+
+| 項目 | 既定 | 今回 | 意味 |
+| --- | --- | --- | --- |
+| `profiles` | `["fake"]` | `["fake","haiku"]` | Haiku を許可リストに入れる（人間の操作） |
+| `max_calls_total_by_profile` | なし | `{"haiku": 11}` | 台帳の 10 回 +1。**この 1 回で打ち止めの硬い上限** |
+| `max_calls_per_item` | 3 | 1 | 実行 1 回のあとの独立した確認を保留 |
+| `max_calls_per_run` | 6 | 1 | 同上（二重） |
+
+`max_input_chars`・`max_run_seconds`・`max_calls_per_day`（既定 30）などは書かない（既定のまま）。台帳の現在の記録に対して、上の方針で呼び出しが門を通ること、上限を 10 にすると止まることを、AI を呼ばずに確かめた。
+
+**R003 は「再開」が適切：** R003（T004、呼び出し 0 回、状態 started、許可 P003 は有効）は、AI を呼ぶ前に止まっただけで、成果も途中状態もない。`ans resume` は同じ記録（R003）を続けるので、新しい実行記録（R004）を増やさず、許可も変わらない。新しく `ans run` を行うと R003 が中断のまま残る。
+
+```powershell
+cd D:\work\ai-night-shift
+$env:PYTHONPATH = "D:\work\ai-night-shift"
+git pull                                   # この修正（BOM 対応・許可の順序）を取り込む
+python -m ai_night_shift ledger            # 10 回であること
+python -m ai_night_shift runs              # R003 が「途中」であること
+
+# 方針ファイル（BOM つきでも読める。人間の操作）
+'{"profiles": ["fake", "haiku"], "max_calls_total_by_profile": {"haiku": 11}, "max_calls_per_item": 1, "max_calls_per_run": 1}' | Set-Content -Encoding utf8 "$env:TEMP\ans-stageA-policy.json"
+$env:ANS_POLICY = "$env:TEMP\ans-stageA-policy.json"
+
+# 利用状況画面を記録（直前）
+
+python -m ai_night_shift resume --profile haiku    # Haiku を 1 回だけ。失敗しても再実行しない
+
+# 利用状況画面を記録（直後）
+
+python -m ai_night_shift ledger                    # 11 回であること
+python -m ai_night_shift result T004
+python -m ai_night_shift runs
+Get-Content ai_night_shift\data\ledger\ledger.jsonl -Tail 2
+
+Remove-Item Env:ANS_POLICY
+Remove-Item "$env:TEMP\ans-stageA-policy.json"
+```
+
+**製品側の修正：** (1) 方針ファイル・`profiles.json` を BOM つき UTF-8 でも読む。読めない場合は、何も変更せずに分かる文言で止める。(2) `ans allow` は、状態（許可）を保存する前に方針を読んで検証する（以前は許可を保存したあとで読み、異常終了しても許可 P003 が残った）。試験で確認。

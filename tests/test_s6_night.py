@@ -636,3 +636,33 @@ class SingleCall(N):
         r.run_all(["T004"])
         self.assertEqual(self.calls(), 1)
         self.assertNotEqual(self.bl.get_item("T004")["state"], "accepted")      # 独立した確認なしでは採用しない
+
+
+class PolicyBom(N):
+    """段階 A で見つかった問題：BOM つきの方針ファイル、設定が読めないときに許可だけが残ること。"""
+
+    def write(self, text, bom):
+        import os
+        import tempfile
+        f = tempfile.NamedTemporaryFile("wb", suffix=".json", delete=False)
+        f.write((b"\xef\xbb\xbf" if bom else b"") + text.encode("utf-8"))
+        f.close()
+        self.addCleanup(os.unlink, f.name)
+        return f.name
+
+    def test_bom_policy_is_read_and_layered_on_defaults(self):
+        from ai_night_shift.ledger import DEFAULT_POLICY, load_policy
+        for bom in (True, False):
+            with mock.patch.dict("os.environ", {"ANS_POLICY": self.write('{"profiles": ["fake", "haiku"], "max_calls_per_item": 1}', bom)}):
+                p = load_policy(self.data)
+            self.assertEqual(p["profiles"], ["fake", "haiku"])
+            self.assertEqual(p["max_calls_per_item"], 1)
+            self.assertEqual(p["max_calls_per_run"], DEFAULT_POLICY["max_calls_per_run"])
+
+    def test_broken_policy_stops_allow_without_leaving_a_permit(self):
+        before = self.pm.status(self.bl.get_item("T004"))
+        with mock.patch.dict("os.environ", {"ANS_POLICY": self.write("{not json", True)}):
+            with self.assertRaises(Exception):
+                cli.cmd_allow(mock.Mock(all=False, ids=["T004"], review=False, note="", night=False), self.box)
+        self.assertEqual(self.pm.status(self.bl.get_item("T004")), before)
+        self.assertNotEqual(before, "valid")

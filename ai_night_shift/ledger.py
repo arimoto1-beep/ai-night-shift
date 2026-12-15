@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .fsutil import iso, read_events
+from .fsutil import StoreError, iso, read_events
 
 
 class BudgetStop(Exception):
@@ -72,7 +72,13 @@ def load_policy(pkg):
     p = Path(os.environ["ANS_POLICY"]) if os.environ.get("ANS_POLICY") else Path(pkg) / "config" / "policy.json"
     pol = dict(DEFAULT_POLICY)
     if p.exists():
-        pol.update(json.loads(p.read_text(encoding="utf-8")))
+        try:
+            loaded = json.loads(p.read_text(encoding="utf-8-sig"))      # Windows PowerShell の BOM つき UTF-8 も読む
+        except ValueError as e:
+            raise StoreError(f"方針ファイルを読めません（{p.name}: {e}）。何も変更せずに止めます") from e
+        if not isinstance(loaded, dict):
+            raise StoreError(f"方針ファイルの形式が正しくありません（{p.name}）。何も変更せずに止めます")
+        pol.update(loaded)
     return pol
 
 

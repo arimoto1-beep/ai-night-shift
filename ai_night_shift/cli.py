@@ -188,7 +188,7 @@ def _real_adapter(profile):
     prof = {"haiku": {"service": "claude-code", "model": "haiku", "expect": "haiku"}}
     f = package_dir() / "config" / "profiles.json"
     if f.exists():
-        prof.update(_json.loads(f.read_text(encoding="utf-8")))
+        prof.update(_json.loads(f.read_text(encoding="utf-8-sig")))
     if profile not in prof or prof[profile].get("service") != "claude-code":
         raise StoreError(f"未知のプロファイルです: {profile}")
     return ClaudeCodeAdapter(model=prof[profile]["model"], expect=prof[profile].get("expect", profile))
@@ -420,6 +420,9 @@ def cmd_allow(args, box):
     if not ids:
         _out("許可できる仕事がありません")
         return 0
+    from .inbox import package_dir
+    from .ledger import load_policy
+    policy = load_policy(package_dir())      # 状態を変える前に、設定を読んで検証する（読めなければ何も変えずに止める）
     cand = [bl.get_item(i) for i in ids]
     if args.review:      # 人間のレビュー（R2）の指定。許可の指紋に含めて許可する（許可できなかった仕事の指定は変えない）
         cand = [dict(it, assurance="R2") for it in cand]
@@ -445,9 +448,7 @@ def cmd_allow(args, box):
         if args.night:
             _out("※夜勤（人間がいない間の実行）も許可しました。夜勤の実行には、別に無人運用の有効化の記録が要ります（ans enable-unattended）")
         _out("※許可は、仕事の内容が変わると外れます。許可された仕事の中の細かい作業ごとの確認は求めません")
-        from .inbox import package_dir
-        from .ledger import load_policy
-        if load_policy(package_dir()).get("exec_mode", "no_exec") == "no_exec" and any(bl.get_item(g["item"]).get("needs") in ("code_exec", "workspace_files") for g in rec["items"]):
+        if policy.get("exec_mode", "no_exec") == "no_exec" and any(bl.get_item(g["item"]).get("needs") in ("code_exec", "workspace_files") for g in rec["items"]):
             _out("※この環境では、AI が作ったコードを実行しません（テスト未実施）。コードと確認コマンドの提案が成果物になります。確認は、あなたが対象プロジェクトの既存の環境で行い、結果を ans confirm で記録してください（記録がないと採用できません）")
     return 0 if rec else 1
 

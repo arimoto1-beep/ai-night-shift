@@ -222,5 +222,67 @@ class C4C5C6(T):
         self.assertEqual(settings.read(self.data)["cap"], 10)
 
 
+class Quota(T):
+    """利用枠の観測の表示（表示のみ。判定には使わない）。"""
+    NOW = 1_800_000_000.0
+
+    def observe(self, util7=0.86, util5=0.0, age=3000, overage=False, resets=None):
+        from datetime import datetime, timezone
+        led = Ledger(self.data)
+        ts = datetime.fromtimestamp(self.NOW - age, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        r = resets if resets is not None else self.NOW + 86400
+        led._append({"ts": ts, "type": "result", "call_id": "x", "status": "ok", "usage": {}, "model": "m", "stop_reason": "success", "note": "",
+                     "quota": {"statuses": ["allowed_warning"], "overage_in_use": overage,
+                               "windows": {"five_hour": {"resets_at": r, "utilization": util5}, "seven_day": {"resets_at": r, "utilization": util7}}}})
+        return led
+
+    def lines(self, led, **policy):
+        pol = dict(load_policy(self.pkg, data=self.data), **policy)
+        return "\n".join(settings.quota_lines(settings.quota_observation(led, pol, now=self.NOW)))
+
+    def test_no_observation_is_stated(self):
+        out = self.lines(Ledger(self.data))
+        self.assertIn("観測がありません", out)
+
+    def test_unit_unconfirmed_shows_raw_value_and_marks_conversion_provisional(self):
+        out = self.lines(self.observe())
+        for s in ("生の値 0.86", "暫定換算", "未確認", "リセット予定", "allowed_warning", "超過利用: なし", "古い観測です"):
+            self.assertIn(s, out)
+        self.assertNotIn("現在の正確な値です", out)
+
+    def test_fresh_observation_is_still_not_presented_as_exact(self):
+        out = self.lines(self.observe(age=30))
+        self.assertIn("現在の正確な値ではありません", out)
+        self.assertNotIn("古い観測", out)
+
+    def test_overage_and_passed_reset_are_visible(self):
+        out = self.lines(self.observe(overage=True, resets=self.NOW - 10))
+        self.assertIn("超過利用: あり", out)
+        self.assertIn("過ぎています", out)
+
+    def test_out_of_range_raw_value_is_not_converted_when_unit_unknown(self):
+        out = self.lines(self.observe(util7=86))
+        self.assertIn("生の値 86", out)
+        self.assertIn("換算しません", out)
+
+    def test_display_does_not_change_the_gate_decision(self):
+        led = Ledger(self.data, now=lambda: __import__("datetime").datetime.fromtimestamp(self.NOW, __import__("datetime").timezone.utc))
+        pol = load_policy(self.pkg, data=self.data)
+        before = led.gate(pol, "r1", 10, profile="fake")
+        self.observe()
+        self.ans("start", "--yes")
+        self.ans("status")
+        pol2 = load_policy(self.pkg, data=self.data)
+        after = Ledger(self.data, now=led._now).gate(pol2, "r1", 10, profile="fake")
+        self.assertEqual((before, after), ("unknown:信号の単位が未確認です", "unknown:信号の単位が未確認です"))   # 単位未確認の「不明」のまま。止めも通しもしない
+
+    def test_status_separates_own_call_limits_from_account_quota(self):
+        self.observe()
+        self.ans("start", "--yes")
+        out = self.ans("status")[1]
+        self.assertLess(out.index("AI夜勤自身の呼び出し回数の上限"), out.index("契約全体の利用枠"))
+        self.assertIn("判定には、ここの値を使っていません", out)
+
+
 if __name__ == "__main__":
     unittest.main()

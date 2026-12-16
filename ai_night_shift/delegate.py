@@ -7,6 +7,7 @@
 委託の承認は、AI夜勤自身の実行の許可（permits）とは別のもの。取り込みはコードの実行・マージを行わない。
 """
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -145,6 +146,28 @@ class Delegations:
                     out.append(ROLE_JA.get(f["role"], f["role"]) + " " + bad)
         return out
 
+    # ---------------------------------------------------------------- 確認画面との一致（対話の確認で使う）
+    def fp_basis(self, rec):
+        """確認画面で見せた対象（委託の状態・依頼書・最新の取り込み・仕事の内容・証跡の整合）の指紋。条件ごとの確認の記録は含まない。"""
+        it = self.bl.get_item(rec["item"])
+        sub = rec["submissions"][-1] if rec["submissions"] else None
+        parts = [rec["id"], rec["status"], rec["request"]["sha256"], sub["digest"] if sub else "", content_hash(it), it["state"],
+                 self.pm.global_now(), self.integrity(rec)]
+        return sha(json.dumps(parts, ensure_ascii=False).encode("utf-8"))[:16]
+
+    def fp_full(self, rec):
+        """採用の確認画面の指紋：fp_basis に、条件ごとの確認の記録を加えたもの。"""
+        rows = [[k["criterion"], k["result"], k["submission"], k["evidence_digest"]] for k in rec["checks"]]
+        return sha((self.fp_basis(rec) + json.dumps(rows)).encode("utf-8"))[:16]
+
+    @staticmethod
+    def files_fp(refs):
+        return sha(json.dumps([[r["role"], r["path"], r["sha256"]] for r in refs], ensure_ascii=False).encode("utf-8"))[:16]
+
+    def _expect(self, got, expect):
+        if expect is not None and expect != got:
+            raise StoreError("確認画面で見せた内容と、いまの内容が違うため、記録していません（確認した後で、依頼・成果物・仕事の内容・確認の記録のどれかが変わりました）。もう一度、指示してください")
+
     # ---------------------------------------------------------------- 仕事が委託できるか
     def delegable(self, it):
         if it["state"] in ("cancelled", "merged"):
@@ -273,7 +296,7 @@ class Delegations:
         return rec
 
     # ---------------------------------------------------------------- 結果の取り込み（読み取りと記録だけ。実行・マージはしない）
-    def receive(self, did, report=None, tests=(), artifacts=(), repo="", commit="", note="", unmarked=False):
+    def receive(self, did, report=None, tests=(), artifacts=(), repo="", commit="", note="", unmarked=False, expect=None):
         rec = self.get(did)
         if rec["status"] not in ACTIVE:
             raise StoreError(f"{rec['id']} は {STATUS_JA[rec['status']]}のため、取り込めません")
@@ -286,6 +309,7 @@ class Delegations:
         refs = [self.read_ref(p, role) for role, p in files]       # 全体を検査。1 つでも不可なら、何も記録しない
         if len({r["path"] for r in refs}) != len(refs):
             raise StoreError("同じファイルが重複しています")
+        self._expect(self.files_fp(refs), expect)
         cm = None
         if commit or repo:
             if not (commit and repo):
@@ -336,13 +360,14 @@ class Delegations:
         return rec, sub, True
 
     # ---------------------------------------------------------------- 人間の確認（完了条件ごと）・採用・却下
-    def confirm(self, did, result, crit_ids=None, note=""):
+    def confirm(self, did, result, crit_ids=None, note="", expect=None):
         rec = self.get(did)
         if result not in ("pass", "fail"):
             raise StoreError("結果は pass か fail です")
         if rec["status"] != "received":
             raise StoreError("取り込み済みの委託だけ、確認を記録できます" if rec["status"] == "requested" else f"{rec['id']} は {STATUS_JA[rec['status']]}です")
         sub = rec["submissions"][-1]
+        self._expect(self.fp_basis(rec), expect)
         ids = [c["id"] for c in rec["criteria"]] if not crit_ids else [str(c).upper() for c in crit_ids]
         unknown = [c for c in ids if c not in {x["id"] for x in rec["criteria"]}]
         if unknown:
@@ -373,13 +398,14 @@ class Delegations:
                 out[c["id"]] = mine[-1]["result"]
         return out
 
-    def adopt(self, did):
+    def adopt(self, did, expect=None):
         rec = self.get(did)
         if rec["status"] == "adopted":
             raise StoreError("この委託は、すでに採用済みです")
         if rec["status"] != "received":
             raise StoreError("結果が取り込まれていない委託は、採用できません" if rec["status"] == "requested" else f"{rec['id']} は {STATUS_JA[rec['status']]}です")
         sub = rec["submissions"][-1]
+        self._expect(self.fp_full(rec), expect)
         problems = self.integrity(rec, sub)
         if problems:
             raise StoreError("証跡が変わっている・失われているため、採用できません: " + "、".join(problems))
@@ -531,3 +557,20 @@ def detail_lines(dl, rec):
         L.append("【不整合】" + b)
     L.append("履歴: " + " → ".join(h["event"] for h in rec["history"]))
     return L
+
+
+def next_step(dl, rec):
+    """いまの段階で、利用者が次にすること（普段の言葉）。"""
+    did, st = rec["id"], rec["status"]
+    if st == "requested":
+        return f"次は、依頼書を外部AIに渡すことです。結果が返ったら「{did}の結果を（報告書のファイルの場所）で取り込んで」と言ってください。"
+    if st == "received":
+        left = [k for k, v in dl.check_state(rec).items() if v != "pass"]
+        if dl.integrity(rec):
+            return "取り込んだファイルが変わっている・失われているため、先に進めません。外部AIから結果をもらい直して、取り込み直してください。"
+        if any(v == "fail" for v in dl.check_state(rec).values()):
+            return f"不合格の条件があります（{', '.join(k for k, v in dl.check_state(rec).items() if v == 'fail')}）。採用はできません。直してもらうなら、依頼をやり直す方法を相談してください。"
+        if left:
+            return f"次は、完了の条件ごとの確認です（まだ: {', '.join(left)}）。「{did}を確認したい」と言うと、条件の内容を見せます。"
+        return f"すべての条件が合格です。採用するなら「{did}を採用する」と言ってください。"
+    return {"adopted": "採用済みです。この仕事は、AI夜勤では再実行しません。", "rejected": "却下済みです。"}.get(st, "")

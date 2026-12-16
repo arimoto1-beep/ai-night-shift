@@ -89,6 +89,10 @@ class Reject(Exception):
     pass
 
 
+class Clarify(Reject):
+    """操作にせず、利用者に聞き返す（推測しない）。"""
+
+
 def norm(text):
     return unicodedata.normalize("NFKC", text).strip()
 
@@ -391,7 +395,7 @@ class Engine:
             try:
                 mode, ops, clarify, reply, proposed = self._validate(obj, text)
             except Reject as r:
-                return Reply(note + f"{r} 何も実行していません。", "error")
+                return Reply(note + f"{r} 何も実行していません。", "ask" if isinstance(r, Clarify) else "error")
             ai_note = reply
             if mode != "command" or not ops:
                 # 操作を行わなかったときは、Python 側でその事実を先に明示する。AI の文章は「AI のメッセージ」として分け、操作の結果としては扱わない
@@ -432,7 +436,7 @@ class Engine:
             keys = set(o) - {"op"}
             if keys & set(FORBIDDEN_KEYS) or keys - set(ARGS[o["op"]]):
                 raise Reject("許可されていない項目（承認を意味する項目を含む）が含まれていました。")
-            if o["op"] in ("delegate", "receive", "adopt", "check"):
+            if o["op"] in ("delegate", "receive", "adopt", "check", "delegations"):
                 o = dict(o, ai=True)             # AI の提案。Python が、利用者の言葉と照らして検証する
             clean.append(o)
         proposed = [self._ja(o) for o in clean]
@@ -527,6 +531,26 @@ class Engine:
         if not re.search(self.ACTION[name], u):
             raise Reject("あなたの言葉から、その操作の依頼を読み取れませんでした。")
 
+    def _match_named(self, text, item=None, dl=None):
+        """利用者が仕事番号・委託番号を書いたとき、AI が提案した最終的な対象（item・dl）と照合する。
+        食い違い・書かれていない対象の追加は拒否し、番号が複数で対象を決められないときは聞き返す。番号を書いていなければ何もしない（確認画面で実際の対象を示す）。"""
+        u = re.sub(r"[A-Za-z]:[\\/][^\s\"「」、,]*", " ", norm(QUOTED.sub("", text))).upper()      # ファイルの場所・リポジトリの中の文字列は、番号とは見なさない
+        ts = list(dict.fromkeys(re.findall(r"(?<![A-Z0-9])T\d{3}(?!\d)", u)))
+        ds = list(dict.fromkeys(re.findall(r"(?<![A-Z0-9])DL\d{3}(?!\d)", u)))
+        if len(ts) > 1 or len(ds) > 1:
+            raise Clarify("操作の対象になる番号が複数あります（" + "、".join(ts + ds) + "）。どれが対象か決められないため、操作にしません。対象の番号を 1 つだけ書いて、もう一度言ってください。")
+        if ts and item and item != ts[0]:
+            raise Reject(f"あなたが書いた番号（{ts[0]}）と、AI が提案した対象（{item}）が違うため、操作にしません。")
+        if ds and dl and dl != ds[0]:
+            raise Reject(f"あなたが書いた番号（{ds[0]}）と、AI が提案した対象（{dl}）が違うため、操作にしません。")
+        if ds and not dl and item:
+            try:
+                di = self.dls.get(ds[0])["item"]
+            except StoreError:
+                raise Reject(f"{ds[0]} という委託はありません。")
+            if di != item:
+                raise Reject(f"あなたが書いた番号（{ds[0]}）は仕事 {di} の委託ですが、AI が提案した対象は仕事 {item} です。操作にしません。")
+
     @staticmethod
     def _in_words(token, text):
         return norm(token).lower() in norm(text).lower()
@@ -538,6 +562,11 @@ class Engine:
             ref = o.get("ref")
             if ref is not None and (not isinstance(ref, str) or not re.fullmatch(rf"{DLID}|{ID}", ref)):
                 raise Reject("委託の番号か仕事の番号が不正です。")
+            if ai and ref:
+                if re.fullmatch(DLID, ref):
+                    self._match_named(text, item=None, dl=ref.upper())
+                else:
+                    self._match_named(text, item=ref.upper())
             return {"ref": ref.upper()} if ref else {}
         if ai:
             self._ai_guard(name, text)
@@ -549,6 +578,8 @@ class Engine:
                 raise Reject("委託先の名前は、英数字・ハイフン・ピリオドで 40 文字までにしてください。")
             if ai and to and not self._in_words(to, text):
                 to = ""                                  # 利用者が言っていない委託先は、使わない（聞き返す）
+            if ai:
+                self._match_named(text, item=o["item"].upper())
             return {"item": o["item"].upper(), "to": to}
         if name == "receive":
             files = [tuple(x) if isinstance(x, (list, tuple)) else (x.get("role"), x.get("path")) if isinstance(x, dict) else (None, None) for x in (o.get("files") or [])]
@@ -573,11 +604,15 @@ class Engine:
             if sum(1 for r, _ in files if r == "report") > 1:
                 raise Reject("報告書は 1 つだけ取り込めます。")
             rec = self._find_dl(o.get("dl") or None, DL_ACTIVE)
+            if ai:
+                self._match_named(text, item=rec["item"], dl=rec["id"])
             return {"dl": rec["id"], "files": [(r, p_.strip()) for r, p_ in files], "commit": commit.strip(), "repo": repo.strip()}
         if name == "check":
             if o.get("dl") and (not isinstance(o["dl"], str) or not re.fullmatch(DLID, o["dl"])):
                 raise Reject("委託の番号が不正です。")
             rec = self._find_dl((o.get("dl") or "").upper() or None, ("received",))
+            if ai:
+                self._match_named(text, item=rec["item"], dl=rec["id"])
             return {"dl": rec["id"]}
         ref = o.get("ref") or None
         if ref is not None and (not isinstance(ref, str) or not re.fullmatch(rf"{DLID}|{ID}", ref)):
@@ -585,7 +620,10 @@ class Engine:
         ref = ref.upper() if ref else None
         if ref and not re.fullmatch(DLID, ref) and not any(r["item"] == ref and r["status"] == "received" for r in self.dls.all()):
             raise Reject(GUIDE["adopt"])           # 外部AIへの委託ではない仕事の採用は、対話では扱わない
-        return {"dl": self._find_dl(ref, ("received",))["id"]}
+        rec = self._find_dl(ref, ("received",))
+        if ai:
+            self._match_named(text, item=rec["item"], dl=rec["id"])
+        return {"dl": rec["id"]}
 
     # ---- 条件ごとの確認（順に見せる。合格・不合格・保留は利用者が答える。AI は判断しない）----
     WALK_ANS = {"合格": "pass", "合格です": "pass", "不合格": "fail", "不合格です": "fail", "保留": "hold", "保留です": "hold", "保留で": "hold", "あとで": "hold"}

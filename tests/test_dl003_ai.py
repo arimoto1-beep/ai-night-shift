@@ -327,3 +327,91 @@ class PlainOutput(AI):
     def test_without_ai_the_message_says_nothing_was_executed(self):
         rep = self.eng.handle("T001をclaude-codeに委託しないで")
         self.assertIn("何も実行していません", rep.text)
+
+
+class Numbers(AI):
+    """利用者が仕事番号・委託番号を書いたときは、AI の提案した対象と照合する。食い違い・書いていない対象の追加は、確認画面の前に拒否。
+    複数の番号で対象を決められないときは聞き返す。番号を書かない自然な指定は、そのまま使え、確認画面に実際の対象が出る。"""
+
+    def setUp(self):
+        super().setUp()
+        self.ans("add", "別の仕事")
+        self.ans("plan", "--fake")                                   # T002
+
+    def d2(self):
+        self.ans("delegate", "T002", "--to", "x", "--yes")           # DL002（T002）
+
+    def test_t001_written_but_ai_proposes_t002_is_refused(self):
+        before = self.snap()
+        rep = self.ai(P({"op": "delegate", "item": "T002", "to": "claude-code"})).handle("T001をclaude-codeの人にお願いしたいです")
+        self.assertIsNone(rep.confirm)
+        self.assertEqual(rep.kind, "error")
+        for w in ("T001", "T002", "違うため", "何も実行していません"):
+            self.assertIn(w, rep.text)
+        self.assertEqual(self.snap(), before)
+
+    def test_matching_number_works_and_still_needs_the_human_yes(self):
+        eng = self.ai(P({"op": "delegate", "item": "T002", "to": "claude-code"}))
+        rep = eng.handle("T002をclaude-codeの人にお願いしたいです")
+        self.assertEqual(rep.kind, "confirm")
+        self.assertIn("T002", "\n".join(rep.confirm.lines))
+        self.assertEqual(Delegations(self.data).all(), [])
+        eng.answer_confirm(rep.confirm.token, True)
+        self.assertEqual(Delegations(self.data).get("DL001")["item"], "T002")
+
+    def test_no_number_natural_language_is_kept_and_the_screen_shows_the_actual_target(self):
+        rep = self.ai(P({"op": "delegate", "item": "T002", "to": "claude-code"})).handle("さっきの仕事をclaude-codeの人にお願いしたいです")
+        self.assertEqual(rep.kind, "confirm")
+        self.assertIn("T002", "\n".join(rep.confirm.lines))
+
+    def test_dl_number_mismatch_is_refused(self):
+        self.start_received()
+        self.pass_all()
+        self.d2()                                                    # DL002（T002）は結果待ち。採用できるのは DL001 だけ
+        before = self.snap()
+        for text, op in (("DL001の件、採用でお願いします", {"op": "adopt", "ref": "DL002"}),
+                         ("DL002の件、採用でお願いします", {"op": "adopt", "ref": "DL001"}),
+                         ("DL002の件、採用でお願いします", {"op": "adopt"}),                       # AI が番号を省いた（DL001 に決まってしまう場合）
+                         ("DL002の条件を順に確認したいです", {"op": "check", "dl": "DL001"}),
+                         ("T001の件、採用でお願いします", {"op": "adopt", "ref": "DL002"}),         # 仕事番号と委託番号の食い違い
+                         ("DL002の件、今どうですか", {"op": "delegations", "ref": "DL001"})):
+            rep = self.ai(P(op)).handle(text)
+            self.assertIsNone(rep.confirm, (text, op))
+            self.assertIn("何も実行していません", rep.text)
+            self.assertTrue("違う" in rep.text or "操作にしません" in rep.text, (text, op, rep.text))
+        self.assertEqual(self.snap(), before)
+
+    def test_matching_dl_and_item_numbers_work(self):
+        self.start_received()
+        self.pass_all()
+        for text, op in (("DL001の件、採用でお願いします", {"op": "adopt", "ref": "DL001"}), ("T001の件、採用でお願いします", {"op": "adopt", "ref": "DL001"}),
+                         ("T001の件、採用でお願いします", {"op": "adopt"})):
+            self.assertEqual(self.ai(P(op)).handle(text).kind, "confirm", (text, op))
+        self.assertEqual(self.status(), "received")
+
+    def test_adding_a_target_the_user_did_not_name_is_refused(self):
+        before = self.snap()
+        for ops in ([{"op": "delegate", "item": "T001", "to": "claude-code"}, {"op": "delegations", "ref": "T002"}],
+                    [{"op": "delegate", "item": "T001", "to": "claude-code"}, {"op": "delegate", "item": "T002", "to": "claude-code"}]):
+            rep = self.ai(P(*ops)).handle("T001をclaude-codeの人にお願いしたいです")
+            self.assertIsNone(rep.confirm, ops)
+        self.assertEqual(self.snap(), before)
+
+    def test_several_numbers_are_asked_back_not_guessed(self):
+        before = self.snap()
+        rep = self.ai(P({"op": "delegate", "item": "T001", "to": "claude-code"})).handle("T001とT002をclaude-codeの人にお願いしたいです")
+        self.assertEqual((rep.kind, rep.confirm), ("ask", None))
+        self.assertIn("複数", rep.text)
+        self.assertEqual(self.snap(), before)
+
+    def test_numbers_inside_file_paths_are_not_target_numbers(self):
+        self.say("T001をclaude-codeに委託して")
+        d = Path(self.files) / "T002"
+        d.mkdir()
+        rpt = d / "r.md"
+        rpt.write_text("依頼ID: DL001\n", encoding="utf-8")
+        rep = self.ai(P({"op": "receive", "dl": "DL001", "files": [{"role": "report", "path": str(rpt)}]})).handle(f"結果が返ってきたので {rpt} を渡します。取り込んでください")
+        self.assertEqual(rep.kind, "confirm")
+
+    def test_fast_path_is_unchanged(self):
+        self.assertEqual(self.eng.handle("T001をclaude-codeに委託して").kind, "confirm")

@@ -162,7 +162,7 @@ class Validate(E):
             self.assertEqual(r.kind, "guide")
             self.assertIn("ans ", r.text)
         self.assertEqual(self.spy.calls, [])
-        self.assertNotIn("adopt", dialogue.ARGS)
+        self.assertEqual(dialogue.ARGS["adopt"], ("ref",))     # DL003：委託の結果の採用だけ（AI の提案は検証され、確認画面で人間が答える）。ほかの採用は、案内だけ
         self.assertNotIn("start", dialogue.ARGS)
 
     def test_ai_text_is_never_an_approval(self):

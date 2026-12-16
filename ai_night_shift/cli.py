@@ -1065,13 +1065,15 @@ def _dl(box):
 
 
 def cmd_delegate(args, box):
-    from .permits import active_criteria
+    from .permits import active_criteria, content_hash
     dl = _dl(box)
     bl = _bl(box)
     iid = bl.resolve_item(args.id)
     for m in dl.reconcile():
         _out(m)
     it, target, note = dl.preview(iid, args.to, args.note or "")
+    if args.expect and args.expect != content_hash(it):
+        raise StoreError("確認画面で見せた仕事の内容と、いまの内容が違うため、委託していません。もう一度、指示してください")
     if args.past:
         if not args.request:
             raise StoreError("事後の取り込みには、当時の依頼書のファイルを --request で指定してください")
@@ -1109,7 +1111,7 @@ def cmd_receive(args, box):
     for m in dl.reconcile():
         _out(m)
     rec, sub, new = dl.receive(args.id, args.report, args.test_log or [], args.artifact or [], args.repo or "", args.commit or "",
-                               args.note or "", args.unmarked)
+                               args.note or "", args.unmarked, expect=args.expect)
     if not new:
         _out(f"同じ結果が、すでに取り込まれています（取り込み {sub['n']}）。何も変更していません")
         return 0
@@ -1133,7 +1135,7 @@ def _dl_confirm(args, box):
     dl = _dl(box)
     for m in dl.reconcile():
         _out(m)
-    rec, ids = dl.confirm(args.id, args.result, args.criterion, " ".join(args.note or []))
+    rec, ids = dl.confirm(args.id, args.result, args.criterion, " ".join(args.note or []), expect=args.expect)
     _out(f"記録しました（人間の確認。AI夜勤の機械的な検証ではありません）: {', '.join(ids)} = {'合格' if args.result == 'pass' else '不合格'}")
     left = [k for k, v in dl.check_state(rec).items() if v != "pass"]
     _out("すべての完了の条件が合格です。採用は ans adopt " + rec["id"] if not left else "合格していない条件: " + ", ".join(left))
@@ -1144,7 +1146,7 @@ def _dl_adopt(args, box):
     dl = _dl(box)
     for m in dl.reconcile():
         _out(m)
-    rec = dl.adopt(args.id)
+    rec = dl.adopt(args.id, expect=args.expect)
     _out(f"採用しました: {rec['id']}。仕事 {rec['item']} を採用済みにしました（外部AIの報告ではなく、あなたの完了条件ごとの確認に基づきます）")
     return 0
 
@@ -1515,6 +1517,7 @@ def build():
     p = sub.add_parser("adopt", help="成果物を正式に採用する（人間の判断）")
     p.add_argument("id")
     p.add_argument("--anyway", action="store_true", help="AI の内容評価が不合格でも、自分の判断で採用する（安全条件・必須検査・権限は迂回できません）")
+    p.add_argument("--expect", help="（委託 DL… ）確認画面で見せた内容の指紋。いまの内容と違えば採用しない（対話用）")
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")
     p = sub.add_parser("confirm", help="コードの成果物を、対象プロジェクトの既存の環境で確かめた結果を記録する（人間による確認）")
@@ -1526,6 +1529,7 @@ def build():
     p.add_argument("--evidence", help="実行結果のファイル（名前・指紋・冒頭を記録）")
     p.add_argument("--criterion", action="append", metavar="C1", help="（委託 DL… の確認）確認する完了の条件。複数可")
     p.add_argument("--all", action="store_true", help="（委託 DL… の確認）すべての完了の条件に同じ結果を記録する")
+    p.add_argument("--expect", help="（委託 DL… ）確認画面で見せた内容の指紋。いまの内容と違えば記録しない（対話用）")
     p = sub.add_parser("export", help="コードの成果物の版を、指定した場所へ取り出す（実行はしない。上書きしない）")
     p.add_argument("id")
     p.add_argument("dest", nargs="?")
@@ -1542,6 +1546,7 @@ def build():
     p.add_argument("--request", help="（--past）当時の依頼書のファイル")
     p.add_argument("--when", help="（--past）当時の時期（人間の申告。承認の日時としては記録しない）")
     p.add_argument("--yes", action="store_true", help="確認に答えずに実行する（非対話の明示）")
+    p.add_argument("--expect", help="確認画面で見せた仕事の内容指紋。いまの内容と違えば委託しない（対話用）")
     p = sub.add_parser("receive", help="外部AIの結果（報告書・試験記録・成果物の参照）を取り込む（読み取りと記録だけ。実行・マージはしない）")
     p.add_argument("id", help="委託の番号（DL001 など）")
     p.add_argument("--report", help="報告書のファイル")
@@ -1551,6 +1556,7 @@ def build():
     p.add_argument("--repo", help="リポジトリの場所（--commit と一緒に）")
     p.add_argument("--note")
     p.add_argument("--unmarked", action="store_true", help="報告書に依頼IDがなくても、人間が対応を確かめたうえで取り込む")
+    p.add_argument("--expect", help="確認画面で見せたファイルの指紋。いまの内容と違えば取り込まない（対話用）")
     p = sub.add_parser("reject", help="委託の結果を採用しない（却下。記録は残る）")
     p.add_argument("id")
     p.add_argument("--reason")

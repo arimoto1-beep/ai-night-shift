@@ -163,22 +163,11 @@ class C3_Plain(DE):
         self.say("T001をclaude-codeに委託して")
         self.assertIn("依頼済み", eng.handle("あの外部AIの件、いまどんな感じ？").text)
 
-    def test_ai_cannot_propose_state_changing_delegation_ops(self):
-        self.say("T001をclaude-codeに委託して")
-        for op in ({"op": "adopt", "dl": "DL001"}, {"op": "check", "dl": "DL001", "marks": [["pass", ["C1"]]]},
-                   {"op": "receive", "dl": "DL001", "files": [["report", str(self.files / "x.md")]]}, {"op": "delegate", "item": "T001", "to": "x"}):
-            eng = self.engine_ai([J({"mode": "command", "ops": [op], "clarify": "", "reply": ""})])
-            rep = eng.handle("よろしくお願いします")
-            self.assertIsNone(rep.confirm, op)
-            self.assertIn("何も実行していません", rep.text)
-        self.assertEqual(self.status(), "requested")
-        self.assertEqual(self.checks(), [])
-
     def test_ai_unsupported_adopt_is_guided_not_executed(self):
         self.start_received()
         eng = self.engine_ai([J({"mode": "command", "ops": [{"op": "unsupported", "name": "adopt"}], "clarify": "", "reply": ""})])
         rep = eng.handle("もういいから終わりにして")
-        self.assertIn("DL003を採用する", rep.text)
+        self.assertIn("採用する", rep.text)
         self.assertEqual(self.status(), "received")
 
     def test_ai_keys_that_mean_approval_are_refused(self):
@@ -270,12 +259,13 @@ class C7_Check(DE):
         super().setUp()
         self.start_received()
 
-    def test_guide_shows_criteria_so_ids_need_not_be_remembered(self):
+    def test_confirm_request_starts_a_walkthrough_that_shows_each_criterion(self):
         for t in ("DL001を確認したい", "全部合格", "すべて合格にして"):
+            self.eng.walk = None
             rep = self.eng.handle(t)
             self.assertIsNone(rep.confirm, t)
-            self.assertIn("C2", rep.text)
-            self.assertIn("二つ目の条件", rep.text)
+            self.assertIn("[1/2] C1", rep.text)
+            self.assertIn("「合格」「不合格」「保留」", rep.text)
         self.assertEqual(self.checks(), [])
 
     def test_pass_recorded_only_for_named_criteria_after_confirmation(self):

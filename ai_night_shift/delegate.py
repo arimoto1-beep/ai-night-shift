@@ -161,8 +161,8 @@ class Delegations:
         return sha((self.fp_basis(rec) + json.dumps(rows)).encode("utf-8"))[:16]
 
     @staticmethod
-    def files_fp(refs):
-        return sha(json.dumps([[r["role"], r["path"], r["sha256"]] for r in refs], ensure_ascii=False).encode("utf-8"))[:16]
+    def files_fp(refs, commit="", repo=""):
+        return sha(json.dumps([[[r["role"], r["path"], r["sha256"]] for r in refs], (commit or "").strip().lower(), repo or ""], ensure_ascii=False).encode("utf-8"))[:16]
 
     def _expect(self, got, expect):
         if expect is not None and expect != got:
@@ -309,7 +309,7 @@ class Delegations:
         refs = [self.read_ref(p, role) for role, p in files]       # 全体を検査。1 つでも不可なら、何も記録しない
         if len({r["path"] for r in refs}) != len(refs):
             raise StoreError("同じファイルが重複しています")
-        self._expect(self.files_fp(refs), expect)
+        self._expect(self.files_fp(refs, commit or "", repo or ""), expect)
         cm = None
         if commit or repo:
             if not (commit and repo):

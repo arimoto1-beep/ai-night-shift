@@ -1,4 +1,6 @@
 """DL003-R01〜R03（実利用試験の改善）：聞き返しへの答えで操作を続ける／対話の待ち時間で AI 解釈が止まらない／仕事の内容の語に不要な注記を出さない。Fake のみ・実 AI なし。"""
+from pathlib import Path
+
 from ai_night_shift import cli, dialogue
 from ai_night_shift.backlog import Backlog
 from ai_night_shift.delegate import Delegations
@@ -97,6 +99,125 @@ class R01_Context(AI):
         eng = self.ai(P(mode="question", reply="x"))
         eng.handle("今の委託は何件ありますか")
         self.assertIn("DL001 T001 requested", self.adapter.calls[0].prompt)
+
+
+class R01_PythonAsk(AI):
+    """R01（追加）：Python が対象・不足情報を聞き返したときも、AI の聞き返しと同じ文脈（1 ターン・メモリのみ）で、答えだけで元の操作に進める。
+    安全機構（別の話題での破棄・番号照合・指紋照合・人間の承認）は変わらない。"""
+
+    def setUp(self):
+        super().setUp()
+        self.say("T001をclaude-codeに委託して")                     # DL001（T001）
+        self.ans("add", "別の仕事")
+        self.ans("plan", "--fake")                                   # T002
+        self.rpt = self.report()
+        self.ask_text = f"結果が返ってきたので 報告書 {self.rpt} を、コミットは abc1234、リポジトリは D:\\repo で取り込んでほしいです"
+
+    def d2(self):
+        self.ans("delegate", "T002", "--to", "x", "--yes")           # DL002（T002）。委託が 2 件になり、番号なしでは決まらない
+
+    def recv(self, dl, commit="abc1234", repo="D:\\repo"):
+        return P({"op": "receive", "dl": dl, "files": [{"role": "report", "path": self.rpt}], "commit": commit, "repo": repo})
+
+    def test_python_target_question_answer_only_continues(self):
+        self.d2()
+        eng = self.ai(self.recv(""), self.recv("DL001"))                        # AI は番号を空で提案 → Python が聞き返す
+        rep = eng.handle(self.ask_text)
+        self.assertEqual((rep.kind, rep.confirm), ("ask", None))
+        self.assertIn("どの委託か決められません", rep.text)
+        self.assertIsNotNone(eng.ask)
+        before = self.snap()
+        rep = eng.handle("DL001です")
+        self.assertEqual(rep.kind, "confirm")                                    # 答えだけで、確認画面まで進む
+        txt = "\n".join(rep.confirm.lines)
+        for w in ("DL001", self.rpt, "abc1234", "D:\\repo"):                    # 元の発話の報告書・コミット・リポジトリが引き継がれる
+            self.assertIn(w, txt)
+        self.assertIn("直前の聞き返し", self.adapter.calls[1].prompt)
+        self.assertIn("どの委託か決められません", self.adapter.calls[1].prompt)
+        self.assertEqual(self.snap(), before)                                    # 人間の y の前は何も変わらない
+        eng.answer_confirm(rep.confirm.token, True)
+        self.assertEqual((self.status("DL001"), self.status("DL002")), ("received", "requested"))
+
+    def test_python_question_then_other_topic_discards_context(self):
+        self.d2()
+        eng = self.ai(self.recv(""), P(mode="question", reply="はい"), self.recv("DL001"))
+        eng.handle(self.ask_text)
+        eng.handle("今日はいい天気ですね")
+        self.assertIsNone(eng.ask)
+        before = self.snap()
+        rep = eng.handle("DL001です")
+        self.assertIsNone(rep.confirm)                                           # 前の操作は復活しない
+        self.assertNotIn("直前の聞き返し", self.adapter.calls[2].prompt)
+        self.assertEqual(self.snap(), before)
+
+    def test_python_question_number_mismatch_is_still_refused(self):
+        self.d2()
+        eng = self.ai(self.recv(""), self.recv("DL002"))
+        eng.handle(self.ask_text)
+        rep = eng.handle("DL001です")                                             # 書いた DL001 と、AI の提案 DL002 が違う
+        self.assertIsNone(rep.confirm)
+        self.assertIn("違う", rep.text)
+        self.assertIsNone(eng.ask)                                               # 拒否（聞き返しではない）は、文脈を残さない
+        self.assertEqual((self.status("DL001"), self.status("DL002")), ("requested", "requested"))
+
+    def test_python_question_fingerprint_is_still_checked(self):
+        self.d2()
+        eng = self.ai(self.recv(""), self.recv("DL001"))
+        eng.handle(self.ask_text)
+        rep = eng.handle("DL001です")
+        Path(self.rpt).write_text("依頼ID: DL001\n書き換えました\n", encoding="utf-8")      # 確認画面のあとでファイルが変わった
+        done = eng.answer_confirm(rep.confirm.token, True)
+        self.assertIn("変わった", done.text)
+        self.assertEqual(self.status("DL001"), "requested")
+
+    def test_fixed_phrase_question_keeps_the_same_context(self):
+        """定型の言い方（AI を使わない）への聞き返しも、同じ文脈を残す。"""
+        self.d2()
+        eng = self.ai(P({"op": "receive", "dl": "DL001", "files": [{"role": "report", "path": self.rpt}]}))
+        rep = eng.handle(f"{self.rpt} で取り込んで")
+        self.assertEqual((rep.kind, len(self.adapter.calls)), ("ask", 0))      # 定型：AI を呼ばずに聞き返す
+        rep = eng.handle("DL001です")
+        self.assertEqual(rep.kind, "confirm")
+        self.assertIn(self.rpt, "\n".join(rep.confirm.lines))
+        self.assertIn("直前の聞き返し", self.adapter.calls[0].prompt)
+        self.assertEqual(self.status("DL001"), "requested")
+
+    def test_delegate_target_name_question_keeps_context(self):
+        eng = self.ai(P({"op": "delegate", "item": "T002", "to": ""}), P({"op": "delegate", "item": "T002", "to": "claude-code"}))
+        rep = eng.handle("T002を外部のAIにお願いしたいです")
+        self.assertEqual((rep.kind, rep.confirm), ("ask", None))
+        self.assertIn("委託先の名前", rep.text)
+        rep = eng.handle("claude-codeです")
+        self.assertEqual(rep.kind, "confirm")
+        txt = "\n".join(rep.confirm.lines)
+        self.assertIn("T002", txt)
+        self.assertIn("claude-code", txt)
+        self.assertEqual([r["id"] for r in Delegations(self.data).all()], ["DL001"])     # y の前は委託されない
+        eng.answer_confirm(rep.confirm.token, True)
+        self.assertEqual(Delegations(self.data).get("DL002")["target"], "claude-code")
+
+    def test_missing_repo_question_keeps_context(self):
+        eng = self.ai(self.recv("DL001", repo=""), self.recv("DL001"))
+        rep = eng.handle(f"結果が返ってきたので 報告書 {self.rpt} を、コミットは abc1234 で取り込んでほしいです")
+        self.assertEqual(rep.kind, "ask")
+        self.assertIn("両方", rep.text)
+        rep = eng.handle("リポジトリは D:\\repo です")
+        self.assertEqual(rep.kind, "confirm")
+        txt = "\n".join(rep.confirm.lines)
+        for w in (self.rpt, "abc1234", "D:\\repo"):
+            self.assertIn(w, txt)
+        self.assertEqual(self.status("DL001"), "requested")
+
+    def test_missing_file_question_keeps_context(self):
+        eng = self.ai(P({"op": "receive", "dl": "DL001", "files": []}),
+                      P({"op": "receive", "dl": "DL001", "files": [{"role": "report", "path": self.rpt}]}))
+        rep = eng.handle("DL001の結果が返ってきたので、取り込んでほしいです")
+        self.assertEqual(rep.kind, "ask")
+        self.assertIn("ファイルを選びません", rep.text)
+        rep = eng.handle(f"報告書は {self.rpt} です")
+        self.assertEqual(rep.kind, "confirm")
+        self.assertIn(self.rpt, "\n".join(rep.confirm.lines))
+        self.assertEqual(self.status("DL001"), "requested")
 
 
 class R02_Time(AI):

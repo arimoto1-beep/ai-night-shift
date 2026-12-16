@@ -433,7 +433,9 @@ class Engine:
             try:
                 ops = self._check_ops(ops, text)
             except Reject as r:
-                return Reply(f"{r} 何も実行していません。", "error")
+                if isinstance(r, Clarify):                # 定型の言い方への聞き返しも、AI の解釈のときと同じ文脈（1 ターン・メモリのみ）を残す
+                    self.ask = {"text": text[:ASK_TEXT_MAX], "q": str(r)[:200]}
+                return Reply(f"{r} 何も実行していません。", "ask" if isinstance(r, Clarify) else "error")
         return self._execute(ops, text, note, ai_note)
 
     # ---- 検証（AI の JSON は信頼しない） ----
@@ -541,7 +543,7 @@ class Engine:
             return cand[0]
         if not cand:
             raise Reject("いま進めている外部AIへの委託がありません。")
-        raise Reject("どの委託か決められません。番号で言ってください（" + "、".join(r["id"] for r in cand[:5]) + "）。")
+        raise Clarify("どの委託か決められません。番号で言ってください（" + "、".join(r["id"] for r in cand[:5]) + "）。")      # 聞き返し（答えだけで元の操作を続けられる。R01）
 
     ACTION = {"delegate": r"委託|依頼|頼|お願い|任せ", "receive": r"取り込|取込|読み込|読ませ|渡", "adopt": r"採用|受け入れ", "check": r"確認|チェック|見せ|合否|合格|条件"}
 
@@ -602,6 +604,8 @@ class Engine:
                 to = ""                                  # 利用者が言っていない委託先は、使わない（聞き返す）
             if ai:
                 self._match_named(text, item=o["item"].upper())
+            if not to:                                   # 委託先の聞き返しも、ほかの聞き返しと同じく、答えだけで続けられる（R01）
+                raise Clarify("委託先の名前を教えてください（AI夜勤は外部AIの種類を区別しません。例:「" + o["item"].upper() + "をclaude-codeに委託して」）。")
             return {"item": o["item"].upper(), "to": to}
         if name == "receive":
             files = [tuple(x) if isinstance(x, (list, tuple)) else (x.get("role"), x.get("path")) if isinstance(x, dict) else (None, None) for x in (o.get("files") or [])]
@@ -616,13 +620,13 @@ class Engine:
                 if not all(self._in_words(p_, text) for _, p_ in files) or (commit and not self._in_words(commit, text)) or (repo and not self._in_words(repo, text)):
                     raise Reject("ファイルの場所・コミットID・リポジトリは、あなたが言ったものだけを使います。言葉にないものが含まれていたため、操作にしません。")
             if bool(commit) != bool(repo):
-                raise Reject("コミットIDとリポジトリは、両方を言ってください（片方だけでは取り込みません。推測もしません）。")
+                raise Clarify("コミットIDとリポジトリは、両方を言ってください（片方だけでは取り込みません。推測もしません）。")
             if commit and not re.fullmatch(r"[0-9a-fA-F]{7,64}", commit.strip()):
                 raise Reject("コミットIDの形式が正しくありません（16進数 7〜64 文字）。")
             if re.search(r"://[^/@\s]+@", repo):
                 raise Reject("リポジトリの指定に認証情報が含まれています。取り込みません。")
             if not files and not commit:
-                raise Reject("取り込むファイルの場所（報告書など）か、コミットIDとリポジトリを言ってください。AI夜勤は、ファイルを選びません。")
+                raise Clarify("取り込むファイルの場所（報告書など）か、コミットIDとリポジトリを言ってください。AI夜勤は、ファイルを選びません。")
             if sum(1 for r, _ in files if r == "report") > 1:
                 raise Reject("報告書は 1 つだけ取り込めます。")
             rec = self._find_dl(o.get("dl") or None, DL_ACTIVE)

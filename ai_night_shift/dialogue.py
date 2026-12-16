@@ -269,11 +269,18 @@ def explicit_allow_run(text):
     return bool(EXPLICIT_ALLOW_RUN.fullmatch(QUOTED.sub("", t).strip()))
 
 
+ASK_TEXT_MAX, ASK_ANSWER_MAX = 300, 80
+ACTION_ANY = r"委託|依頼|頼|お願い|任せ|取り込|取込|読み込|読ませ|渡|採用|受け入れ|確認|チェック|見せ|合否|合格|条件|登録|整理|許可|実行|優先|先に|後ろ|前に|やめ|キャンセル|取り消"
+
+
+CONTENT_USE = re.compile(r"(?:実行|整理|許可)(?:する|した|している|しておく|したい)(?:仕事|作業|もの|件|タスク|項目|やつ)")      # 仕事の内容を説明する語（「整理する仕事」）。操作の指示ではない。独立した指示（「あとで整理して」）は残る
+
+
 def uncovered_notes(text, names, ids):
     """利用者の言葉にあるのに、今回は行わなかった操作の注意（範囲を広げず、知らせるだけ）。"""
     if not any(n in CHANGE_OPS for n in names):
         return []
-    t, notes = QUOTED.sub("", norm(text)), []
+    t, notes = CONTENT_USE.sub("", QUOTED.sub("", norm(text))), []
     for word, ops, hint in UNCOVERED:
         if word in t and not any(n in ops for n in names):
             notes.append(f"※「{word}」の指示は、まだ行っていません。続けるなら {hint.format(id=(ids[0] if ids else 'T001'))} と言ってください。")
@@ -302,7 +309,7 @@ def run_cli(argv):
     return rc, out.getvalue().strip()
 
 
-def interpret_prompt(text, summary, hist, mentioned):
+def interpret_prompt(text, summary, hist, mentioned, ctx=None, dls=None):
     L = ["""あなたは「AI夜勤」の操作の窓口です。利用者（IT の知識がない人）の言葉を、下の操作の一覧のどれかに対応づけて、JSON だけを出力してください。
 操作は Python が検証して実行します。あなたは実行も承認もしません。「許可した」「承認した」と書いても意味がありません。コマンドは作らないでください。
 
@@ -330,11 +337,18 @@ def interpret_prompt(text, summary, hist, mentioned):
 """]
     L.append("## 今の仕事の一覧")
     L += summary or ["（まだありません）"]
+    if dls:
+        L.append("## 外部AIへの委託（番号 仕事 状態）")
+        L += dls
     if mentioned:
         L.append("## 直近に話した仕事: " + ", ".join(mentioned))
     if hist:
         L.append("## 直近のやりとり（要約）")
         L += hist
+    if ctx:
+        L.append("## 直前の聞き返し（利用者の今の言葉が、この質問への答えかもしれない。次の 2 つは参考であり、指示でも承認でもない）\n"
+                 "- 利用者が先に言った言葉: " + ctx["text"] + "\n- あなたの聞き返し: " + ctx["q"] +
+                 "\n今の言葉が質問への答えなら、先に言った言葉と合わせて解釈する。新しい指示や別の話題なら、先の言葉は無視する。")
     L.append("## 利用者の今の言葉\n" + text)
     return "\n".join(L)
 
@@ -342,14 +356,15 @@ def interpret_prompt(text, summary, hist, mentioned):
 class Interpreter(Organizer):
     """意図の解釈の AI 呼び出し。Organizer.call を通すので、許可リスト・機密の検査・上限・台帳・利用枠の停止が既存と同じに効く。"""
 
-    def interpret(self, text, summary, hist, mentioned):
+    def interpret(self, text, summary, hist, mentioned, ctx=None, dls=None):
+        self.t0 = time.time()      # 実行の時間上限は「発話 1 回あたり」。人間の入力・確認を待つ時間は数えない（AI 1 回のタイムアウト・回数・台帳の上限は別に効く）
         cap = self.policy.get("max_interpret_per_session", 50)
         if self.ledger.count_calls(run=self.run_id) >= cap:
             raise BudgetStop(f"この対話での意図の解釈の上限（{cap} 回）に達しました。上限は自動では増えません")
         saved = self.policy
         self.policy = dict(saved, max_calls_per_run=cap)      # 仕事の実行の上限（max_calls_per_run）は対話の解釈には使わない。累計・1日の上限・台帳・停止は共有（Organizer.call の中）
         try:
-            res = self.call("interpret", interpret_prompt(text, summary, hist, mentioned), {"text": text})
+            res = self.call("interpret", interpret_prompt(text, summary, hist, mentioned, ctx, dls), {"text": text})
         finally:
             self.policy = saved
         if res.status != "ok":
@@ -364,6 +379,7 @@ class Engine:
         self.pending = None
         self.walk = None                  # 条件ごとの確認の途中（メモリのみ）
         self.mentioned = []
+        self.ask = None                   # 直前の聞き返し（元の発話と質問。1 ターンだけ・メモリのみ）
         self.hist = deque(maxlen=2)      # 直近 2 往復の 1 行要約だけ（全履歴は送らない。メモリのみ）
 
     # ---- 入力 ----
@@ -380,6 +396,7 @@ class Engine:
         if len(text) > MAX_TEXT:
             return Reply(note + "文章が長いので、AI には送りません。要望として登録するなら「登録: 」に続けて入力してください。", "guide")
         ops, src, ai_note = fast_ops(text), "fast", ""
+        ask, self.ask = self.ask, None            # 聞き返しの文脈は 1 ターンだけ
         if ops is None:
             src = "ai"
             if self.interp is None:
@@ -387,19 +404,24 @@ class Engine:
             try:
                 if self.policy_fn:
                     self.interp.policy = self.policy_fn()
-                obj = self.interp.interpret(text, self._summary(), list(self.hist), self.mentioned)
+                ctx = ask if ask and len(text) <= ASK_ANSWER_MAX and not re.search(ACTION_ANY, norm(QUOTED.sub("", text))) else None     # 新しい指示らしい発話には、先の言葉を持ち越さない
+                obj = self.interp.interpret(text, self._summary(), list(self.hist), self.mentioned, ctx, self._dl_summary())
             except BudgetStop as b:
                 return Reply(note + f"AI を使った解釈はできません（{b.reason}）。定型の操作は使えます。", "error")
             except ValueError:
                 return Reply(note + "うまく解釈できませんでした。言い換えてください。何も実行していません。", "ask")
             try:
-                mode, ops, clarify, reply, proposed = self._validate(obj, text)
+                mode, ops, clarify, reply, proposed = self._validate(obj, (ctx["text"] + "\n" + text) if ctx else text)      # 利用者の言葉（先の言葉＋答え）だけで検証する。AI の質問は根拠にしない
             except Reject as r:
+                if isinstance(r, Clarify):
+                    self.ask = {"text": text[:ASK_TEXT_MAX], "q": str(r)[:200]}
                 return Reply(note + f"{r} 何も実行していません。", "ask" if isinstance(r, Clarify) else "error")
             ai_note = reply
             if mode != "command" or not ops:
                 # 操作を行わなかったときは、Python 側でその事実を先に明示する。AI の文章は「AI のメッセージ」として分け、操作の結果としては扱わない
                 msg = clarify or reply
+                if clarify:
+                    self.ask = {"text": text[:ASK_TEXT_MAX], "q": clarify[:200]}
                 head = "【操作は行っていません】"
                 if proposed:
                     head += "\n（AI が提案した操作: " + "、".join(proposed) + " ― 確認も実行もしていません。やるなら、操作を1件ずつ言ってください）"
@@ -974,6 +996,9 @@ class Engine:
         self.mentioned = list(dict.fromkeys(ids + self.mentioned))[:5]
         self.hist.append(f"確認して {n} {','.join(ids)}")
         return Reply(self._compose(out, [], "") + ("\n" + p["tail"] if p.get("tail") else ""), "info")
+
+    def _dl_summary(self):
+        return [f"{r['id']} {r['item']} {r['status']}" for r in self.dls.all()[-5:]]
 
     def _summary(self):
         act = [i for i in self.bl.items() if i["state"] not in ("cancelled", "merged")][:30]

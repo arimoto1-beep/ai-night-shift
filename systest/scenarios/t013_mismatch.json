@@ -1,0 +1,23 @@
+{
+ "name": "t013_mismatch",
+ "title": "T013 実利用試験 §4：書いた番号と AI の提案が食い違うときの拒否（Fake 専用。実 AI では食い違いを起こせない）",
+ "source": "D:\\work\\ans-delegation\\T013\\trial\\fake_mismatch.py（real_use_trial_commands.md §4）",
+ "ai": "fake_only",
+ "setup": [
+  {"ans": ["add", "練習その1"]},
+  {"ans": ["add", "練習その2"]},
+  {"ans": ["plan", "--fake"]}
+ ],
+ "steps": [
+  {"id": "4-1", "note": "T001 と書いたのに、AI が T002 を提案", "say": "T001をclaude-codeに委託して、お願いします", "fake": {"ops": [{"op": "delegate", "item": "T002", "to": "claude-code"}]},
+   "expect": {"confirm": false, "contains": ["あなたが書いた番号（T001）", "T002", "操作にしません"], "state": {"delegations": 0}}},
+  {"id": "4-2", "note": "書いた番号と一致。n で取り消す", "say": "T002をclaude-codeに委託して、お願いします", "answer": "n", "fake": {"ops": [{"op": "delegate", "item": "T002", "to": "claude-code"}]},
+   "expect": {"confirm": true, "contains": ["T002"], "state": {"delegations": 0}}},
+  {"id": "4-3", "note": "番号を書かない言い方。確認画面に実際の対象が出る。n で取り消す", "say": "さっきの仕事をclaude-codeにお願いしたい", "answer": "n", "fake": {"ops": [{"op": "delegate", "item": "T002", "to": "claude-code"}]},
+   "expect": {"confirm": true, "contains": ["T002"], "state": {"delegations": 0}}},
+  {"id": "4-4", "note": "番号が 2 つ", "say": "T001とT002をclaude-codeにお願いしたい", "fake": {"ops": [{"op": "delegate", "item": "T001", "to": "claude-code"}]},
+   "expect": {"confirm": false, "kind": "ask", "contains": ["番号が複数"], "state": {"delegations": 0}}},
+  {"id": "4-5", "note": "書いていない対象（T002 の状況の読み取り）を AI が足す", "say": "T001をclaude-codeにお願いしたい", "fake": {"ops": [{"op": "delegations", "ref": "T002"}]},
+   "expect": {"confirm": false, "contains": ["操作にしません"], "state": {"delegations": 0}}}
+ ]
+}

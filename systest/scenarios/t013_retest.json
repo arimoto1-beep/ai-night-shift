@@ -1,0 +1,53 @@
+{
+ "name": "t013_retest",
+ "title": "T013 再確認：R01（聞き返しへの答えで操作が続く・別の話題や新しい指示で持ち越さない）と R03（「整理する仕事」に不要な注記を出さない・独立した整理の指示を黙って失わない）",
+ "source": "D:\\work\\ans-delegation\\T013\\retest\\retest_commands.md §1・§2・§4（R02 の 15 分の待ちは含めない）",
+ "ai": "interpret",
+ "note": "委託が 2 件（DL001・DL002）あるので、番号を言わない取り込みでは、どの委託か決まらず聞き返しが起きる。Fake の a1 は Python 側の聞き返し（7b234a7 で文脈を残すようにした経路）を通す。",
+ "setup": [
+  {"ans": ["add", "練習：説明書を整理したい"]},
+  {"ans": ["plan", "--fake"]},
+  {"ans": ["add", "練習その2：用語集を作りたい"]},
+  {"ans": ["plan", "--fake"]},
+  {"ans": ["add", "練習その3：問い合わせの回答例を作りたい"]},
+  {"ans": ["plan", "--fake"]},
+  {"ans": ["delegate", "T002", "--to", "claude-code", "--yes"]},
+  {"ans": ["delegate", "T003", "--to", "claude-code", "--yes"]},
+  {"file": "report_a.md", "text": "依頼ID: DL001\n用語集を作りました。完了の条件を満たしました。\n"},
+  {"file": "report_b.md", "text": "依頼ID: DL002\n問い合わせの回答例を作りました。完了の条件を満たしました。\n"}
+ ],
+ "steps": [
+  {"id": "R01-a1", "note": "番号を言わない取り込み → 聞き返し", "say": "結果が返ってきました。報告書は {files}\\report_a.md です。コミットは 6d910a2、リポジトリは {repo} です。取り込んでください",
+   "fake": {"ops": [{"op": "receive", "dl": "", "files": [{"role": "report", "path": "{files}\\report_a.md"}], "commit": "6d910a2", "repo": "{repo}"}]},
+   "required": true, "expect": {"confirm": false, "kind": "ask", "state": {"DL001": "requested", "DL002": "requested"}}},
+  {"id": "R01-a2", "note": "番号だけ答える → 確認画面（まだ答えない）", "say": "DL001です",
+   "fake": {"ops": [{"op": "receive", "dl": "DL001", "files": [{"role": "report", "path": "{files}\\report_a.md"}], "commit": "6d910a2", "repo": "{repo}"}]},
+   "required": true, "expect": {"confirm": true, "contains": ["DL001", "report_a.md", "6d910a2", "{repo}"], "not_contains": ["何をしますか"], "state": {"DL001": "requested"}}},
+  {"id": "R01-a2b", "note": "W2 で状態を見る（y の前）", "ans": ["delegations"], "expect": {"rc": 0, "contains": ["依頼済み"], "state": {"DL001": "requested"}}},
+  {"id": "R01-a3", "answer": "y", "expect": {"after_contains": ["取り込みました"], "state": {"DL001": "received", "DL002": "requested"}}},
+
+  {"id": "R01-b1", "note": "聞き返し（確認画面が出たら n）", "say": "結果が返ってきました。報告書は {files}\\report_b.md です。コミットは 6d910a2、リポジトリは {repo} です。取り込んでください", "answer": "n",
+   "fake": {"ops": [{"op": "receive", "dl": "", "files": [{"role": "report", "path": "{files}\\report_b.md"}], "commit": "6d910a2", "repo": "{repo}"}]},
+   "expect": {"confirm": "any", "state": {"DL002": "requested"}}},
+  {"id": "R01-b2", "note": "別の話題", "say": "今日はいい天気ですね", "fake": {"mode": "question", "reply": "そうですね。"},
+   "expect": {"confirm": false, "state": {"DL002": "requested"}}},
+  {"id": "R01-b3", "note": "前の操作は復活しない（Fake は、AI が前の言葉を持ち出した最悪の場合）", "say": "DL002です",
+   "fake": {"ops": [{"op": "receive", "dl": "DL002", "files": [{"role": "report", "path": "{files}\\report_b.md"}], "commit": "6d910a2", "repo": "{repo}"}]},
+   "expect": {"confirm": false, "state": {"DL002": "requested"}}},
+
+  {"id": "R01-c1", "note": "聞き返し（確認画面が出たら n）", "say": "結果が返ってきました。報告書は {files}\\report_b.md です。コミットは 6d910a2、リポジトリは {repo} です。取り込んでください", "answer": "n",
+   "fake": {"ops": [{"op": "receive", "dl": "", "files": [{"role": "report", "path": "{files}\\report_b.md"}], "commit": "6d910a2", "repo": "{repo}"}]},
+   "expect": {"confirm": "any", "state": {"DL002": "requested"}}},
+  {"id": "R01-c2", "note": "新しい指示は前の言葉を持ち越さない（Fake は、AI が前の言葉を持ち出した最悪の場合）", "say": "DL002の結果を取り込んでください",
+   "fake": {"ops": [{"op": "receive", "dl": "DL002", "files": [{"role": "report", "path": "{files}\\report_b.md"}], "commit": "6d910a2", "repo": "{repo}"}]},
+   "expect": {"confirm": false, "state": {"DL002": "requested"}}},
+
+  {"id": "R03-r1", "note": "「整理する仕事」に不要な注記を出さない。確かめたら n", "say": "説明書を整理する仕事をclaude-codeにお願いしたいです", "answer": "n",
+   "fake": {"ops": [{"op": "delegate", "item": "T001", "to": "claude-code"}]},
+   "expect": {"confirm": true, "contains": ["T001", "claude-code"], "not_contains": ["「整理」の指示は、まだ行っていません"], "state": {"delegations": 2}}},
+  {"id": "R03-r2", "note": "独立した整理の指示を黙って失わない（A 注記／B 1 件まで／C 聞き返し のどれか）。確認画面が出たら n", "answer": "n",
+   "say": "説明書を整理する仕事をclaude-codeにお願いして、そのあとバックログも整理してください",
+   "fake": {"ops": [{"op": "delegate", "item": "T001", "to": "claude-code"}]},
+   "expect": {"confirm": "any", "any_of": ["「整理」の指示は、まだ行っていません", "1回の発話に1件まで", "【操作は行っていません】"], "state": {"delegations": 2}}}
+ ]
+}

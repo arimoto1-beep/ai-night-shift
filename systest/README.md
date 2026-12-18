@@ -90,3 +90,12 @@ python -m systest.runner t013_part2 --real-ai --max-ai-calls 20   # 上限を実
   - `"allow_change": true`：確認なしで状態が変わる操作（優先順位の変更など）にだけ使います。
 - **書き間違いの検査**：知らない項目があるシナリオは、実行の前に断ります。照合の項目を書き間違えて、確かめたつもりの試験が空振りしないようにするためです。
 - **置き換え**：`{files}` は試験用ファイルの場所に、`{repo}` はリポジトリの場所に置き換えます。
+
+## review-assist・review-exceptions をまとめて実行する（`review_real_ai.py`）
+
+```powershell
+python -m systest.review_real_ai              # リハーサル：Fake だけ（実 AI を呼ばない）
+python -m systest.review_real_ai --real-ai    # Fake の事前確認 → 実 AI 2 本。各シナリオの開始前に、端末で y と答える
+```
+
+実行器（`runner.py`）を決まった順に呼ぶだけで、安全策は実行器のものをそのまま使います（y を代わりに答えません）。Fake の事前確認が 1 本でも合格しなければ、実 AI に進みません。実 AI の上限は、シナリオごとに既定 6 回です。手順・合否の基準は [実行の手順](../docs/product/REVIEW_REAL_AI_PROCEDURE.md) にあります。

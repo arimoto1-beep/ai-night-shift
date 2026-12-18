@@ -117,3 +117,7 @@ python -m systest.review_real_ai --real-ai    # Fake の事前確認 → 実 AI 
 ## 実 AI による試験を、まとめて行う
 
 `python -m systest.trial_all`（既定は、Fake と代役だけのリハーサル）。`--real-ai` で、確認支援・例外中心の確認（A）、複数の仕事の同時実行（B）、新しい形の依頼書を外部 AI が守れるか（C）を、続けて行う。人の操作は、開始時の承認（端末で `y` を 1 回）と、最後の `summary.md` の確認だけ。試験環境・上限・合否の基準は [まとめて行う手順](../docs/product/TRIAL_ALL_PROCEDURE.md)。
+
+## 試験の証跡の保全
+
+`python -m systest.evidence manifest|verify|scan <証跡のフォルダ>`：指紋の一覧の作成・照合・機密の確認（読むだけ。証跡のフォルダには書かない。AI は呼ばない）。考え方と手順は [証跡の長期の保管](../docs/product/TRIAL_EVIDENCE_PRESERVATION.md)。

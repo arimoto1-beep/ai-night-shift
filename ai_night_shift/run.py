@@ -458,7 +458,7 @@ class Runner(Organizer):
             return self._accept(it, rec, new_ids)
         if res["status"] == "done":
             conf = "AI の判定" if ver.get("independent") == "fail" else "確定"
-            return self._incomplete(it, rec, "verification_failed", conf, ver.get("why") or self._unmet_text(ver, res), new_ids)
+            return self._incomplete(it, rec, "verification_failed", conf, ver.get("why") or self._unmet_text(ver, res, rec.get("independent")), new_ids)
         inc = res.get("incomplete") if isinstance(res.get("incomplete"), dict) else {}
         cat = AI_KIND_TO_CATEGORY.get(inc.get("kind"), "unknown")
         return self._incomplete(it, rec, cat, "AI の申告" if cat != "unknown" else "不明",
@@ -518,14 +518,32 @@ class Runner(Organizer):
         return (out if isinstance(out, str) else json.dumps(out, ensure_ascii=False)), "end_turn"
 
     @staticmethod
-    def _unmet_text(ver, res=None):
+    def _unmet_text(ver, res=None, ind=None):
+        """保留の理由の文面。だれの判断かを分けて書く：作り手の AI の自己申告で止まったのか、独立した AI の確認が不合格にしたのか。"""
         parts = []
+        if ver.get("independent") == "fail":       # 独立した確認を行い、確認 AI が不合格にした（作り手の AI は、満たしたと申告していた）
+            ind = ind or {}
+            why = {str(k): str(v).strip() for k, v in (ind.get("reasons") or {}).items()}
+            if ver["unmet"]:
+                parts.append("独立した AI の確認を行い、確認 AI が、満たしていると確かめられないと判定した完了条件: "
+                             + ", ".join(f"{u}（確認 AI の理由：{why[u]}）" if why.get(u) else f"{u}（確認 AI は、合格の判定と理由を示しませんでした）" for u in ver["unmet"]))
+            if ver["global_unmet"]:
+                g = {(str(x.get("item")), str(x.get("criterion"))): x for x in ind.get("global_review") or [] if isinstance(x, dict)}
+
+                def one(a, b):
+                    x = g.get((str(a), str(b))) or {}
+                    r = str(x.get("reason", "")).strip()
+                    return f"{a}/{b}（確認 AI の理由：{r}）" if x.get("verifier") and r else f"{a}/{b}（確認 AI は、判定と理由を示しませんでした）"
+                parts.append("確認 AI が、満たしていると判定しなかった製品全体の条件: " + ", ".join(one(a, b) for a, b in ver["global_unmet"]))
+            parts.append("作り手の AI は、満たした（実装した）と自己申告していました（その説明は、確認 AI には渡していません）")
+            return " ／ ".join(parts)
         if ver["unmet"]:
             ev = {str(c.get("id")): str(c.get("evidence", "")).strip() for c in (res or {}).get("criteria", []) if isinstance(c, dict)}
-            parts.append("AI が、満たしている（実装した）と言えない完了条件: " + ", ".join(f"{u}" + (f"（AI の説明：{ev[u][:60]}）" if ev.get(u) else "（説明なし）") for u in ver["unmet"])
+            parts.append("作り手の AI の自己申告で、満たしている（実装した）と言えない完了条件: "
+                         + ", ".join(f"{u}" + (f"（作り手の AI の説明：{ev[u][:60]}）" if ev.get(u) else "（説明なし）") for u in ver["unmet"])
                          + "。独立した AI の確認には進んでいません")
         if ver["global_unmet"]:
-            parts.append("製品全体の条件: " + ", ".join(f"{a}/{b}" for a, b in ver["global_unmet"]))
+            parts.append("製品全体の条件（作り手の AI の自己申告で、満たしていると言えない）: " + ", ".join(f"{a}/{b}" for a, b in ver["global_unmet"]))
         return " ／ ".join(parts)
 
     # ---- 結果の確定 ----

@@ -150,6 +150,73 @@ class CriteriaMeaning(N1Base):
         self.assertIn("独立した AI の確認には進んでいません", why)
         self.assertIn("コードを書いたが、実行していないため未確認", why)       # AI の説明が、利用者に見える
         self.assertEqual(self.rec()["result"]["code"]["criteria_state"], {"C1": "not_implemented"})
+        self.assertIn("作り手の AI の自己申告で", why)                          # だれの判断で止まったか
+        self.assertIn("作り手の AI の説明：", why)
+        self.assertNotIn("確認 AI", why)                                       # 行っていない独立した確認の話を、混ぜない
+
+
+class IndependentFailReason(N1Base):
+    """回帰：実 AI の試験（2026-12-18、T002）で、独立した AI の確認が不合格にしたのに、保留の理由が「独立した AI の確認には進んでいません」となり、
+    理由の欄に作り手の AI の申告が載っていた。独立した確認を行った事実と、確認 AI の理由を示し、作り手の自己申告と分ける。"""
+    WHY = "ファイルが実際に作成されたことは AI の申告にとどまり、確かめられない"
+    CLAIM = "numbers.txt を新規作成し、1、2、3 を 1 行ずつ書きました"
+
+    def fail(self, verifier, criteria=None):
+        self.allow("T003")
+        r = self.runner([code([APP, TEST], criteria=criteria or [{"id": "C1", "met": True, "evidence": self.CLAIM}]), verifier], env=self.env())
+        self.out = r.run_all(["T003"])
+        return self.rec(), self.item("T003")
+
+    def test_reason_states_that_the_independent_check_ran_and_gives_the_verifiers_reason(self):
+        rec, it = self.fail(verdict(("C1",), glob=[("T001", "C1")], ok=False, reason=self.WHY))
+        self.assertEqual((rec["outcome"], rec["category"], rec["confidence"]), ("incomplete", "verification_failed", "AI の判定"))
+        self.assertEqual(len(self.adapter.calls), 2)                           # 独立した確認は、行われた
+        why = rec["reason"]
+        self.assertEqual(it["hold"]["reason"], why)                            # 仕事の保留の理由も同じ
+        self.assertIn("独立した AI の確認を行い", why)
+        self.assertNotIn("進んでいません", why)                                # 事実と逆の文を出さない
+        self.assertIn(f"C1（確認 AI の理由：{self.WHY}）", why)                # 不合格にした理由は、確認 AI のもの
+        self.assertIn(f"T001/C1（確認 AI の理由：{self.WHY}）", why)           # 製品全体の条件も、確認 AI の理由つき
+        self.assertNotIn(self.CLAIM, why)                                      # 作り手の説明を、不合格の理由として載せない
+        self.assertIn("作り手の AI は、満たした（実装した）と自己申告していました", why)
+        self.assertEqual(rec["independent"]["reasons"]["C1"], self.WHY)        # 記録の中身は、これまでどおり
+        self.assertEqual(rec["result"]["criteria"][0]["evidence"], self.CLAIM)
+
+    def test_only_the_criteria_the_verifier_failed_are_listed(self):
+        rec, _ = self.fail(json.dumps({"results": [{"id": "C1", "pass": True, "reason": "読み取れる"}],
+                                       "global": [{"item": "T001", "criterion": "C1", "verdict": "not_met", "reason": "平易でない"}]}, ensure_ascii=False))
+        why = rec["reason"]
+        self.assertNotIn("満たしていると確かめられないと判定した完了条件", why)   # C1 は合格
+        self.assertIn("確認 AI が、満たしていると判定しなかった製品全体の条件: T001/C1（確認 AI の理由：平易でない）", why)
+        self.assertNotIn("進んでいません", why)
+
+    def test_verifier_without_usable_answer_is_reported_as_such(self):
+        rec, _ = self.fail("判定できません")                                   # JSON でない応答：判定も理由もない
+        why = rec["reason"]
+        self.assertIn("独立した AI の確認を行い", why)
+        self.assertIn("C1（確認 AI は、合格の判定と理由を示しませんでした）", why)
+        self.assertIn("T001/C1（確認 AI は、判定と理由を示しませんでした）", why)
+        self.assertNotIn("進んでいません", why)
+        self.assertNotIn(self.CLAIM, why)
+
+    def test_pass_without_reason_counts_as_failed_and_says_no_reason(self):
+        rec, _ = self.fail(json.dumps({"results": [{"id": "C1", "pass": True, "reason": ""}],
+                                       "global": [{"item": "T001", "criterion": "C1", "verdict": "met", "reason": "適用され、満たす"}]}, ensure_ascii=False))
+        self.assertEqual(rec["outcome"], "incomplete")                         # 理由のない合格は、合格にしない（これまでどおり）
+        self.assertIn("C1（確認 AI は、合格の判定と理由を示しませんでした）", rec["reason"])
+
+    def test_reason_is_shown_by_the_cli(self):
+        self.fail(verdict(("C1",), glob=[("T001", "C1")], ok=False, reason=self.WHY))
+        buf = io.StringIO()
+        old = os.environ.get("ANS_DATA")
+        os.environ["ANS_DATA"] = str(self.data)
+        try:
+            with contextlib.redirect_stdout(buf):
+                cli.main(["runs"])
+        finally:
+            os.environ.pop("ANS_DATA", None) if old is None else os.environ.__setitem__("ANS_DATA", old)
+        self.assertIn("確認 AI の理由：" + self.WHY, buf.getvalue())
+        self.assertNotIn("進んでいません", buf.getvalue())
 
     def test_states_helper(self):
         from ai_night_shift.code import criteria_states

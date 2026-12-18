@@ -106,7 +106,17 @@ class VerifierRules(unittest.TestCase):
         self.assertIn("「機械が確認した事実」の節がある場合", r)
         self.assertIn("作り手の AI の申告ではなく、AI夜勤のプログラムが実際のファイルを読み取って確認した事実", r)
         self.assertIn("内容が条件の意味を満たしているかは、機械は確かめていないので、あなたが内容を読んで判定してください", r)
-        self.assertIn("機械の事実があることを、条件を満たした根拠にしないでください", r)
+        self.assertIn("実行しないと分からない動作は、実行未確認です", r)
+
+    def test_machine_facts_are_usable_as_grounds_within_what_the_machine_checked(self):
+        """機械の事実を判定の根拠に使うことと、機械が確認した範囲を超えて保証しないことを、分けて書く（人間の確認、2026-12-19）。"""
+        r = R.VERIFY_RULES
+        self.assertIn("確かめられた事実として、判定の根拠に使ってください", r)
+        self.assertIn("条件が、機械の確認した事実だけで決まる場合（例：ファイルがあること、決まった行数であること、JSON として読めること）は、その事実で判定してください", r)
+        self.assertIn("事実が条件に合っていれば満たしており、合っていなければ満たしていません", r)
+        self.assertIn("ただし、機械が確認したのは、その範囲だけです", r)
+        self.assertIn("機械が確認していないこと（内容の意味の正しさ、動作、成果物全体の品質）の根拠にしないでください", r)
+        self.assertNotIn("機械の事実があることを、条件を満たした根拠にしないでください", r)      # 事実を根拠から一律に外す読み方ができる文は、使わない
         self.assertIn("「自己申告」と書かれた部分は、確かめられていないので、根拠にしないでください", r)
         self.assertIn("実行しないと分からない動作は、実行未確認です（機械の事実は、動作の確認の代わりになりません）", r)
 
@@ -147,6 +157,27 @@ class EndToEnd(N1Base):
         r.run_all(["T003"])
         self.assertEqual(self.rec()["outcome"], "incomplete")                      # 機械の事実があっても、確認 AI の不合格は不合格
         self.assertIn("確認 AI の理由：内容が条件と違う", self.rec()["reason"])
+
+    def test_generators_evidence_is_never_passed_to_the_verifier(self):
+        """安全の要件そのもの：作り手の AI が書いた根拠（完了条件・製品全体の条件）は、確認 AI への入力に入らない。決まりの文の言葉には頼らず、目印の文字列で確かめる。"""
+        mark, gmark = "根拠の目印-7731-QZ", "全体の根拠の目印-4402-XK"
+        self.allow("T003")
+        gen = json.loads(code([APP, TEST], criteria=[{"id": "C1", "met": True, "evidence": mark}]))
+        gen["global"] = [{"item": "T001", "criterion": "C1", "result": "met", "evidence": gmark}]
+        r = self.runner([json.dumps(gen, ensure_ascii=False), verdict(("C1",), glob=[("T001", "C1")])], env=self.env())
+        r.run_all(["T003"])
+        self.assertEqual([c.purpose for c in self.adapter.calls], ["code", "verify"])
+        rec = self.rec()
+        self.assertEqual(rec["result"]["criteria"][0]["evidence"], mark)           # 作り手は、確かに根拠を書いた
+        for m in (mark, gmark):
+            self.assertNotIn(m, self.adapter.calls[1].prompt)                      # 確認 AI には、渡っていない
+            self.assertNotIn(m, rec["result"]["deliverable"])
+        self.assertIn("作り手の説明や根拠は渡されていません", self.adapter.calls[1].prompt)
+
+    def test_verify_prompt_is_built_only_from_criteria_and_the_deliverable(self):
+        import inspect
+        self.assertEqual(list(inspect.signature(R.verify_prompt).parameters), ["ctx", "deliverable"])      # 作り手の申告を受け取る口がない
+        self.assertEqual(list(inspect.signature(C.report).parameters), ["summary", "files", "d", "tests", "proposed", "executes", "cstates"])
 
     def test_generator_does_not_see_the_verifier_rules_or_fact_wording(self):
         self.allow("T003")

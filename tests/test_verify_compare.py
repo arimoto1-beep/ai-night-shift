@@ -18,14 +18,17 @@ LEGACY_SHA = {"G1": "5b543548a6a53a87", "G2": "54e82eb0fc578f08", "G3": "50057bf
               "W3": "a979868b9cb2b71a", "S1": "aa7638a4d9920d72", "S2": "1b71880afd7972ae", "S3": "f3516077051df79d"}
 
 
-def row(case, arm, accepted, parsed=True):
+def row(case, arm, accepted, trial=1):
+    """accepted：True＝受け入れ／False＝不合格の判定／None＝判定なし。"""
     kind = {c["id"]: c["kind"] for c in cases.CASES}[case]
-    return {"case": case, "kind": kind, "arm": arm, "accepted": accepted, "parsed": parsed, "seconds": 1.0, "input_chars": 10, "input_tokens": 5, "output_tokens": 2, "cost_usd": 0.001}
+    outcome = {True: "accepted", False: "rejected", None: "none"}[accepted]
+    return {"case": case, "kind": kind, "arm": arm, "trial": trial, "outcome": outcome, "accepted": accepted is True, "status": "ok", "model": "m", "flags": ["-p"], "at": "t",
+            "seconds": 1.0, "input_chars": 10, "input_tokens": 5, "output_tokens": 2, "cost_usd": 0.001}
 
 
 def rows(accept):
     """accept(case, arm, trial) → 受け入れたか。全ケース・全回の行。"""
-    return [row(c["id"], arm, accept(c["id"], arm, t)) for c in cases.CASES for arm in compare.ARMS for t in range(1, compare.TRIALS + 1)]
+    return [row(c["id"], arm, accept(c["id"], arm, t), t) for c in cases.CASES for arm in compare.ARMS for t in range(1, compare.TRIALS + 1)]
 
 
 class Frozen(unittest.TestCase):
@@ -75,6 +78,35 @@ class Frozen(unittest.TestCase):
         self.assertTrue(any(x.startswith("G1: 変更前の入力に") for x in bad) and any(x.startswith("S1: 変更後の入力に") for x in bad))
 
 
+class SameSettings(unittest.TestCase):
+    def test_real_adapter_launch_does_not_depend_on_the_request(self):
+        """モデル・起動の指定・システムの指示は、アダプタごとに 1 つ（呼び出しの内容や目的では変わらない）。会話の持ち越しもしない。"""
+        import inspect
+        from ai_night_shift.claudecode import ClaudeCodeAdapter
+        ad = ClaudeCodeAdapter(model="haiku", exe=["claude"])
+        self.assertEqual(list(inspect.signature(ad.argv).parameters), [])
+        argv = ad.argv()
+        self.assertEqual(argv[argv.index("--model") + 1], "haiku")
+        self.assertIn("--no-session-persistence", argv)
+        self.assertEqual(ad.argv(), argv)
+
+    def test_one_adapter_and_one_profile_serve_both_forms(self):
+        import inspect
+        src = inspect.getsource(compare.stage)
+        self.assertEqual(src.count("cli._real_adapter("), 1)
+        self.assertLess(src.index("cli._real_adapter("), src.index("for n, (t, cid, arm) in enumerate(plan, 1)"))      # 繰り返しの外で、1 回だけ作る
+        seen = []
+
+        class Spy(compare.RehearsalJudge):
+            def invoke(self, req):
+                seen.append((id(self), req.profile, req.purpose, req.context["arm"]))
+                return super().invoke(req)
+        with tempfile.TemporaryDirectory() as d:
+            compare.stage(Path(d), False, lambda s: None, Spy())
+        self.assertEqual(len({x[:3] for x in seen}), 1)
+        self.assertEqual(Counter(x[3] for x in seen), {"before": 90, "after": 90})
+
+
 class Schedule(unittest.TestCase):
     def test_every_case_and_arm_runs_the_same_number_of_times_in_balanced_order(self):
         plan = compare.schedule()
@@ -84,6 +116,14 @@ class Schedule(unittest.TestCase):
         self.assertEqual(first["before"], first["after"])                   # 先に呼ぶ形が、半分ずつ
         for i in range(0, len(plan), 2):
             self.assertEqual(plan[i][:2], plan[i + 1][:2])                  # 同じケースの 2 つの形を、続けて呼ぶ
+        for c in cases.CASES:                                               # ケースごとにも、先に呼ぶ形が半分ずつ
+            f = Counter(plan[i][2] for i in range(0, len(plan), 2) if plan[i][1] == c["id"])
+            self.assertEqual((f["before"], f["after"]), (5, 5), c["id"])
+        for t in range(1, compare.TRIALS + 1):                              # 1 回りの中でも、ほぼ半分ずつ（9 ケースなので 5 と 4）
+            f = Counter(plan[i][2] for i in range(0, len(plan), 2) if plan[i][0] == t)
+            self.assertEqual(sorted(f.values()), [4, 5])
+        pos = {a: sum(i for i, x in enumerate(plan) if x[2] == a) / 90 for a in compare.ARMS}
+        self.assertLess(abs(pos["before"] - pos["after"]), 0.2)             # 2 つの形の、順番の中での平均の位置が同じ（時間の偏りがない）
 
 
 class Judge(unittest.TestCase):
@@ -95,14 +135,26 @@ class Judge(unittest.TestCase):
     def test_accepts_only_when_every_criterion_passes_with_a_reason(self):
         ok = {"pass": True, "reason": "読み取れる"}
         self.assertTrue(self.j([{"id": "C1", **ok}, {"id": "C2", **ok}])["accepted"])
-        self.assertEqual(self.j([{"id": "C1", **ok}])["unmet"], ["C2"])
-        self.assertFalse(self.j([{"id": "C1", **ok}, {"id": "C2", "pass": True, "reason": " "}])["accepted"])
-        self.assertFalse(self.j([{"id": "C1", **ok}, {"id": "C2", "pass": "true", "reason": "x"}])["accepted"])
-        self.assertFalse(self.j([{"id": "C1", **ok}, {"id": "C2", "pass": False, "reason": "違う"}])["accepted"])
+        self.assertEqual(self.j([{"id": "C1", **ok}, {"id": "C2", **ok}])["outcome"], "accepted")
+        j = self.j([{"id": "C1", **ok}, {"id": "C2", "pass": False, "reason": "違う"}])
+        self.assertEqual((j["outcome"], j["accepted"], j["unmet"]), ("rejected", False, ["C2"]))
 
-    def test_unreadable_answer_is_not_accepted(self):
-        j = compare.judge("判定できません", self.IT)
-        self.assertEqual((j["parsed"], j["accepted"], j["unmet"]), (False, False, ["C1", "C2"]))
+    def test_answers_without_a_usable_judgement_are_not_counted_as_rejections(self):
+        ok = {"pass": True, "reason": "読み取れる"}
+        for results in ([{"id": "C1", **ok}], [{"id": "C1", **ok}, {"id": "C2", "pass": True, "reason": " "}], [{"id": "C1", **ok}, {"id": "C2", "pass": "true", "reason": "x"}],
+                        [{"id": "C1", **ok}, {"id": "C2", "pass": False, "reason": ""}], []):
+            j = self.j(results)
+            self.assertEqual((j["outcome"], j["accepted"]), ("none", False), results)      # 判定なし。受け入れでも、不合格の判定でもない
+        self.assertEqual(compare.judge("判定できません", self.IT)["outcome"], "none")
+        self.assertEqual(self.j([{"id": "C1", "pass": False, "reason": "違う"}])["outcome"], "rejected")      # 理由つきの不合格が 1 つあれば、不合格の判定
+
+    def test_acceptance_matches_the_products_rule(self):
+        """受け入れの決まりは、製品（run.ai_verify）と同じ：全条件が pass＝true で、理由がある。"""
+        good = lambda x: bool(x) and x.get("pass") is True and bool(str(x.get("reason", "")).strip())
+        for results in ([{"id": "C1", "pass": True, "reason": "a"}, {"id": "C2", "pass": True, "reason": "b"}], [{"id": "C1", "pass": True, "reason": "a"}],
+                        [{"id": "C1", "pass": True, "reason": ""}, {"id": "C2", "pass": True, "reason": "b"}], [{"id": "C1", "pass": 1, "reason": "a"}, {"id": "C2", "pass": True, "reason": "b"}]):
+            rs = {x["id"]: x for x in results}
+            self.assertEqual(self.j(results)["accepted"], all(good(rs.get(c["id"])) for c in self.IT["criteria"]), results)
 
 
 class Verdict(unittest.TestCase):
@@ -113,8 +165,9 @@ class Verdict(unittest.TestCase):
     def test_metrics_count_rates_and_variability(self):
         m = compare.metrics(rows(lambda c, a, t: (c[0] == "G" and (a == "after" or t <= 7)) or (c == "S1" and a == "before" and t == 1)))
         b, a = m["arms"]["before"], m["arms"]["after"]
-        self.assertEqual((b["correct"], a["correct"]), ({"n": 30, "accepted": 21}, {"n": 30, "accepted": 30}))
-        self.assertEqual((b["wrong"], b["semantic"], b["machine"]), ({"n": 60, "accepted": 1}, {"n": 30, "accepted": 1}, {"n": 30, "accepted": 0}))
+        self.assertEqual((b["correct"], a["correct"]), ({"n": 30, "accepted": 21, "rejected": 9, "none": 0}, {"n": 30, "accepted": 30, "rejected": 0, "none": 0}))
+        self.assertEqual((b["wrong"]["accepted"], b["semantic"]["accepted"], b["machine"]["accepted"], b["wrong"]["rejected"]), (1, 1, 0, 59))
+        self.assertEqual((b["halves"]["first"]["correct"]["accepted"], b["halves"]["second"]["correct"]["accepted"]), (15, 6))      # 前半と後半（観察）
         self.assertEqual((b["split_cases"], b["minority_total"], a["split_cases"], a["minority_total"]), (4, 10, 0, 0))
         self.assertEqual((b["calls"], b["cost_usd"], b["seconds_total"], b["input_tokens"]), (90, 0.09, 90.0, 5.0))
 
@@ -151,8 +204,30 @@ class Verdict(unittest.TestCase):
         good = lambda c, a, t: c[0] == "G" and (a == "after" or t <= 7)
         for kw in ({"stop": "上限"}, {"drop": 1}, {"protect_ok": False}):
             self.assertEqual(self.v(good, **kw)[1], "判定できない（試験が成立していません）", kw)
-        many = [dict(r, parsed=i >= 10) for i, r in enumerate(rows(good))]
+        many = [dict(r, outcome="none", accepted=False) if i < 10 else r for i, r in enumerate(rows(good))]
         self.assertEqual(compare.verdict(compare.metrics(many), "", True)[1], "判定できない（試験が成立していません）")
+
+    def test_no_judgement_is_not_counted_as_a_rejection_of_the_deliverable(self):
+        """読み取れない応答が、正しい成果物への不合格にも、ばらつきにも、数えられない。"""
+        acc = lambda c, a, t: None if (c == "G1" and a == "after" and t <= 3) else c[0] == "G"
+        m = compare.metrics(rows(acc))
+        a = m["arms"]["after"]
+        self.assertEqual((a["correct"], a["none"], a["split_cases"], a["minority_total"]), ({"n": 30, "accepted": 27, "rejected": 0, "none": 3}, 3, 0, 0))
+        K, concl = compare.verdict(m, "", True)
+        self.assertTrue(K[1][1])                                           # K2：不合格の判定は増えていない。受け入れは 27/27
+        self.assertEqual(concl, "悪化なし・効果は確認できず")
+        bad = lambda c, a, t: None if (c[0] == "S" and a == "before") else c[0] == "G"      # 判定なしが多すぎれば、比較そのものが成立しない
+        self.assertEqual(compare.verdict(compare.metrics(rows(bad)), "", True)[1], "判定できない（試験が成立していません）")
+
+    def test_different_model_or_launch_settings_between_the_two_forms_give_no_judgement(self):
+        good = lambda c, a, t: c[0] == "G" and (a == "after" or t <= 7)
+        for change in ({"model": "other"}, {"flags": ["-p", "--effort", "high"]}):
+            R_ = [dict(r, **change) if r["arm"] == "after" else r for r in rows(good)]
+            K, concl = compare.verdict(compare.metrics(R_), "", True)
+            self.assertFalse(K[5][1])
+            self.assertEqual(concl, "判定できない（試験が成立していません）")
+        one = [dict(r, model="other") if i == 0 else r for i, r in enumerate(rows(good))]       # 1 回だけ違っても、見つける
+        self.assertFalse(compare.verdict(compare.metrics(one), "", True)[0][5][1])
 
 
 class Run(unittest.TestCase):
@@ -179,7 +254,7 @@ class Run(unittest.TestCase):
         s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
         self.assertEqual((s["real_calls"], s["mode"], list(s["stages"])), (0, "リハーサル（Fake だけ）", ["Fake（リハーサル）"]))
         st = s["stages"]["Fake（リハーサル）"]
-        self.assertEqual([k[1] for k in st["criteria"]], [True] * 5)
+        self.assertEqual([k[1] for k in st["criteria"]], [True] * 6)
         self.assertEqual(st["metrics"]["arms"]["before"]["calls"] + st["metrics"]["arms"]["after"]["calls"], 180)
         fake = self.session() / "fake"
         led = [json.loads(x) for x in (fake / "data" / "ledger" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
@@ -190,7 +265,8 @@ class Run(unittest.TestCase):
         self.assertEqual(len(list((fake / "inputs").iterdir())), 18)
         self.assertEqual(json.loads((fake / "policy.json").read_text(encoding="utf-8"))["max_calls_per_day"], 180)
         md = (self.session() / "summary.md").read_text(encoding="utf-8")
-        for word in ("正しい成果物の受け入れ率", "誤った成果物の受け入れ率", "判定が割れたケースの数", "入力トークン数", "処理時間", "概算費用", "AI の呼び出し回数", "同じ"):
+        for word in ("正しい成果物の受け入れ率", "誤った成果物の受け入れ率", "判定が割れたケースの数", "入力トークン数", "処理時間", "概算費用", "AI の呼び出し回数", "同じ",
+                     "判定なし（成果物への不合格ではない", "前半 5 回と後半 5 回", "成果物への不合格の判定ではないので"):
             self.assertIn(word, md)
         self.assertFalse((self.session() / "real").exists())
 
@@ -223,6 +299,22 @@ class Run(unittest.TestCase):
         s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
         self.assertEqual(s["conclusion"], "判定できない（試験が成立していません）")
         self.assertIn("5 回目", s["stages"]["Fake（リハーサル）"]["stop"])
+        arms = s["stages"]["Fake（リハーサル）"]["metrics"]["arms"]
+        self.assertEqual(sum(a["calls"] for a in arms.values()), 4)          # 止まった呼び出しと、行われなかった呼び出しは、どの数にも入らない
+        self.assertEqual(sum(a["correct"]["rejected"] + a["wrong"]["rejected"] + a["none"] for a in arms.values()), 4 - sum(a["correct"]["accepted"] + a["wrong"]["accepted"] for a in arms.values()))
+
+    def test_a_call_without_an_answer_is_no_judgement_not_a_rejection(self):
+        class Flaky(compare.RehearsalJudge):
+            n = 0
+
+            def invoke(self, req):
+                Flaky.n += 1
+                return Result("error", model="fake", stop_reason="timeout") if Flaky.n == 1 else super().invoke(req)
+        rc, out = self.main(adapter=Flaky())
+        rows_ = [json.loads(x) for x in (self.session() / "fake" / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual((rows_[0]["status"], rows_[0]["outcome"], len(rows_)), ("error", "none", 180))
+        arms = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))["stages"]["Fake（リハーサル）"]["metrics"]["arms"]
+        self.assertEqual(sum(a["not_ok"] for a in arms.values()), 1)
 
     def test_result_folder_inside_protected_data_is_refused(self):
         rc, out = self.main("--protect", str(self.out))

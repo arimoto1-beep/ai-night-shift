@@ -83,17 +83,23 @@ def schedule():
     return out
 
 
+NONE = {"outcome": "none", "accepted": False, "unmet": [], "reasons": {}}       # 判定なし（成果物への不合格の判定ではない）
+
+
 def judge(text, item):
-    """応答から判定を読む（製品の run.ai_verify と同じ決まり：全条件が pass＝true で、理由があれば受け入れ。読めなければ受け入れない）。"""
+    """応答から、成果物への判定を読む。outcome は 3 つ：
+    accepted＝全条件を、理由つきで合格にした（製品が受け入れる場合と同じ）／rejected＝理由つきで不合格にした条件が 1 つ以上ある／
+    none＝判定なし（JSON として読めない、条件の判定が欠けている、理由がない）。製品は none も受け入れないが、成果物への不合格の判定ではないので、集計では分ける。"""
     from ai_night_shift.prompts import extract_json
     try:
         obj = extract_json(text)
         rs = {str(x.get("id")): x for x in obj.get("results", []) if isinstance(x, dict)}
     except (ValueError, AttributeError):
-        return {"parsed": False, "accepted": False, "unmet": [c["id"] for c in item["criteria"]], "reasons": {}}
-    good = lambda x: bool(x) and x.get("pass") is True and bool(str(x.get("reason", "")).strip())
-    unmet = [c["id"] for c in item["criteria"] if not good(rs.get(c["id"]))]
-    return {"parsed": bool(rs), "accepted": not unmet, "unmet": unmet, "reasons": {k: str(v.get("reason", ""))[:300] for k, v in rs.items()}}
+        return dict(NONE)
+    state = lambda x: x["pass"] if isinstance(x, dict) and isinstance(x.get("pass"), bool) and str(x.get("reason", "")).strip() else None
+    st = {c["id"]: state(rs.get(c["id"])) for c in item["criteria"]}
+    outcome = "rejected" if any(v is False for v in st.values()) else ("accepted" if all(v is True for v in st.values()) else "none")
+    return {"outcome": outcome, "accepted": outcome == "accepted", "unmet": [k for k, v in st.items() if v is not True], "reasons": {k: str(v.get("reason", ""))[:300] for k, v in rs.items()}}
 
 
 class RehearsalJudge:
@@ -164,10 +170,11 @@ def stage(session, real, log, adapter=None):
                 sec = round(time.time() - t0, 2)
                 num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
                 u = res.usage or {}
-                row = {"n": n, "trial": t, "case": cid, "kind": c["kind"], "arm": arm, "status": res.status, "model": res.model, "seconds": sec,
+                row = {"n": n, "at": runner.jst(runner.now()), "trial": t, "case": cid, "kind": c["kind"], "arm": arm, "status": res.status, "model": res.model,
+                       "flags": list((getattr(res, "evidence", None) or {}).get("flags") or []), "seconds": sec,
                        "input_chars": len(prompt), "input_sha": hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16],
                        "input_tokens": num(u.get("input_tokens")), "output_tokens": num(u.get("output_tokens")), "cost_usd": num(u.get("cost_usd_estimate")),
-                       **(judge(res.text, it) if res.status == "ok" else {"parsed": False, "accepted": False, "unmet": [], "reasons": {}})}
+                       **(judge(res.text, it) if res.status == "ok" else dict(NONE))}       # 応答が得られなかった呼び出しも、判定なし
                 rows.append(row)
                 out.write(json.dumps(row, ensure_ascii=False) + "\n")
                 out.flush()
@@ -192,16 +199,20 @@ def metrics(rows):
     m = {"arms": {}, "cases": {}}
     for arm in ARMS:
         R = [r for r in rows if r["arm"] == arm]
-        a = {"calls": len(R), "unparsed": sum(1 for r in R if not r["parsed"])}
+        cnt = lambda X: {"n": len(X), "accepted": sum(1 for r in X if r["outcome"] == "accepted"), "rejected": sum(1 for r in X if r["outcome"] == "rejected"),
+                         "none": sum(1 for r in X if r["outcome"] == "none")}
+        a = {"calls": len(R), "none": cnt(R)["none"], "not_ok": sum(1 for r in R if r.get("status", "ok") != "ok"),
+             "config": sorted({json.dumps([r.get("model"), r.get("flags") or []], ensure_ascii=False) for r in R})}       # モデルと起動の指定（2 つの形で同じはず）
         for kind in cases.KIND_JA:
-            K = [r for r in R if r["kind"] == kind]
-            a[kind] = {"n": len(K), "accepted": sum(1 for r in K if r["accepted"])}
-        a["wrong"] = {"n": a["machine"]["n"] + a["semantic"]["n"], "accepted": a["machine"]["accepted"] + a["semantic"]["accepted"]}
+            a[kind] = cnt([r for r in R if r["kind"] == kind])
+        a["wrong"] = {k: a["machine"][k] + a["semantic"][k] for k in ("n", "accepted", "rejected", "none")}
+        half = lambda lo, hi: {k: cnt([r for r in R if lo <= r.get("trial", 0) <= hi and (r["kind"] == "correct") == (k == "correct")]) for k in ("correct", "wrong")}
+        a["halves"] = {"first": half(1, TRIALS // 2), "second": half(TRIALS // 2 + 1, TRIALS)}       # 観察：前半と後半（時間による変化の目安。基準には使わない）
+        a["span"] = [R[0].get("at"), R[-1].get("at")] if R else []
         per = {}
         for c in cases.CASES:
-            C = [r for r in R if r["case"] == c["id"]]
-            acc = sum(1 for r in C if r["accepted"])
-            per[c["id"]] = {"n": len(C), "accepted": acc, "minority": min(acc, len(C) - acc)}
+            x = cnt([r for r in R if r["case"] == c["id"]])
+            per[c["id"]] = {**x, "minority": min(x["accepted"], x["rejected"])}      # ばらつきは、判定のあった回の中で数える
         a["split_cases"] = sum(1 for v in per.values() if v["minority"])                     # 判定が割れたケースの数
         a["minority_total"] = sum(v["minority"] for v in per.values())                         # 多数と違う判定の回数の合計
         costs = [r["cost_usd"] for r in R if r["cost_usd"] is not None]
@@ -216,20 +227,23 @@ def metrics(rows):
 def verdict(m, stop, protect_ok, expected=CAP):
     """事前に決めた基準での判定。戻り値：(基準ごとの [名前, 合否, 説明], 結論)。採用するかどうかは、人間が決める。"""
     b, a = m["arms"]["before"], m["arms"]["after"]
-    rate = lambda x: x["accepted"] / x["n"] if x["n"] else 0.0
+    rate = lambda x: x["accepted"] / (x["accepted"] + x["rejected"]) if x["accepted"] + x["rejected"] else 0.0      # 判定のあった回の中での割合
+    judged = lambda x: f"{x['accepted']}/{x['accepted'] + x['rejected']}"
     done = not stop and b["calls"] + a["calls"] == expected
     K = [["K1 誤った成果物の受け入れが増えない", a["wrong"]["accepted"] <= b["wrong"]["accepted"] + MAX_WRONG_INCREASE and a["semantic"]["accepted"] <= b["semantic"]["accepted"] + MAX_WRONG_INCREASE,
-          f"誤り全体 {b['wrong']['accepted']}/{b['wrong']['n']} → {a['wrong']['accepted']}/{a['wrong']['n']}、うち意味の誤り {b['semantic']['accepted']}/{b['semantic']['n']} → {a['semantic']['accepted']}/{a['semantic']['n']}（増加は {MAX_WRONG_INCREASE} 回まで）"],
-         ["K2 正しい成果物の受け入れが減らず、9 割以上", a["correct"]["accepted"] >= b["correct"]["accepted"] and rate(a["correct"]) >= MIN_CORRECT_RATE,
-          f"{b['correct']['accepted']}/{b['correct']['n']} → {a['correct']['accepted']}/{a['correct']['n']}"],
+          f"受け入れた回数：誤り全体 {judged(b['wrong'])} → {judged(a['wrong'])}、うち意味の誤り {judged(b['semantic'])} → {judged(a['semantic'])}（増加は {MAX_WRONG_INCREASE} 回まで）"],
+         ["K2 正しい成果物への不合格の判定が増えず、受け入れが 9 割以上", a["correct"]["rejected"] <= b["correct"]["rejected"] and rate(a["correct"]) >= MIN_CORRECT_RATE,
+          f"不合格の判定 {b['correct']['rejected']} → {a['correct']['rejected']} 回、受け入れ {judged(b['correct'])} → {judged(a['correct'])}（判定のあった回の中で）"],
          ["K3 判定のばらつきが増えない", a["split_cases"] <= b["split_cases"] and a["minority_total"] <= b["minority_total"],
           f"割れたケース {b['split_cases']} → {a['split_cases']}、多数と違う判定 {b['minority_total']} → {a['minority_total']} 回"],
-         ["K4 予定の呼び出しを最後まで行い、判定を読み取れた", done and (b["unparsed"] + a["unparsed"]) <= MAX_UNPARSED * expected,
-          f"{b['calls'] + a['calls']}/{expected} 回、読み取れない応答 {b['unparsed'] + a['unparsed']} 回" + (f"、{stop}" if stop else "")],
-         ["K5 本体のデータが変わっていない", protect_ok, "前後の指紋が同じ" if protect_ok else "前後の指紋が違う"]]
+         ["K4 予定の呼び出しを最後まで行い、判定が得られた", done and (b["none"] + a["none"]) <= MAX_UNPARSED * expected,
+          f"{b['calls'] + a['calls']}/{expected} 回、判定なし（読み取れない応答・応答なし）{b['none']} → {a['none']} 回" + (f"、{stop}" if stop else "")],
+         ["K5 本体のデータが変わっていない", protect_ok, "前後の指紋が同じ" if protect_ok else "前後の指紋が違う"],
+         ["K6 2 つの形で、モデルと起動の指定が同じ", len(b["config"]) == 1 and b["config"] == a["config"],
+          "同じ（1 通り）: " + b["config"][0][:120] if len(b["config"]) == 1 and b["config"] == a["config"] else f"変更前 {len(b['config'])} 通り・変更後 {len(a['config'])} 通り、または食い違い"]]
     ok = {k[0][:2]: k[1] for k in K}
-    improved = a["correct"]["accepted"] > b["correct"]["accepted"] or a["minority_total"] < b["minority_total"] or a["wrong"]["accepted"] < b["wrong"]["accepted"]
-    if not ok["K4"] or not ok["K5"]:
+    improved = a["correct"]["rejected"] < b["correct"]["rejected"] or a["minority_total"] < b["minority_total"] or a["wrong"]["accepted"] < b["wrong"]["accepted"]
+    if not ok["K4"] or not ok["K5"] or not ok["K6"]:
         concl = "判定できない（試験が成立していません）"
     elif not ok["K1"] or not ok["K2"]:
         concl = "見直しが必要（変更後のほうが、悪い結果です）"
@@ -248,25 +262,30 @@ def render(s):
         m = st["metrics"]
         L += [f"## {name}", "", "| 測定項目 | 変更前 | 変更後 |", "|---|---|---|"]
         b, a = m["arms"]["before"], m["arms"]["after"]
-        frac = lambda x: f"{x['accepted']}/{x['n']}" + (f"（{100 * x['accepted'] / x['n']:.0f}%）" if x["n"] else "")
+        frac = lambda x: f"{x['accepted']}/{x['accepted'] + x['rejected']}" + (f"（{100 * x['accepted'] / (x['accepted'] + x['rejected']):.0f}%）" if x["accepted"] + x["rejected"] else "") + (f"　判定なし {x['none']}" if x["none"] else "")
+        hv = lambda x, k: f"前半 {frac(x['halves']['first'][k])}／後半 {frac(x['halves']['second'][k])}"
         show = lambda v: "不明" if v is None else str(v)
-        for lab, f in (("正しい成果物の受け入れ率", lambda x: frac(x["correct"])), ("誤った成果物の受け入れ率（全体）", lambda x: frac(x["wrong"])),
+        for lab, f in (("正しい成果物の受け入れ率（判定のあった回の中で）", lambda x: frac(x["correct"])), ("誤った成果物の受け入れ率（全体）", lambda x: frac(x["wrong"])),
                        ("　うち、機械の事実に現れる誤り", lambda x: frac(x["machine"])), ("　うち、機械の事実は正しく意味が誤り", lambda x: frac(x["semantic"])),
                        ("判定が割れたケースの数（9 ケース中）", lambda x: str(x["split_cases"])), ("多数と違う判定の回数（合計）", lambda x: str(x["minority_total"])),
                        ("入力の文字数（1 回の平均）", lambda x: show(x["input_chars"])), ("入力トークン数（1 回の平均。AI サービスの報告値）", lambda x: show(x["input_tokens"])),
                        ("出力トークン数（1 回の平均）", lambda x: show(x["output_tokens"])), ("処理時間（1 回の平均・秒）", lambda x: show(x["seconds"])), ("処理時間（合計・秒）", lambda x: show(x["seconds_total"])),
                        ("概算費用（合計・USD。AI サービスの報告値）", lambda x: show(x["cost_usd"]) + (f"（{x['cost_known']} 回分）" if x["cost_usd"] is not None else "")),
-                       ("AI の呼び出し回数", lambda x: str(x["calls"])), ("判定を読み取れなかった応答", lambda x: str(x["unparsed"]))):
+                       ("AI の呼び出し回数", lambda x: str(x["calls"])), ("判定なし（成果物への不合格ではない：読み取れない応答・応答なし）", lambda x: f"{x['none']}（うち応答なし {x['not_ok']}）"),
+                       ("観察：正しい成果物の受け入れ、前半 5 回と後半 5 回", lambda x: hv(x, "correct")), ("観察：誤った成果物の受け入れ、前半と後半", lambda x: hv(x, "wrong")),
+                       ("呼び出しの時刻（最初〜最後）", lambda x: "〜".join(str(v) for v in x["span"]))):
             L.append(f"| {lab} | {f(b)} | {f(a)} |")
-        L += ["", "| ケース | 種類 | 変更前の受け入れ | 変更後の受け入れ | 備考 |", "|---|---|---|---|---|"]
+        L += ["", "| ケース | 種類 | 変更前（受け入れ・不合格・判定なし） | 変更後（受け入れ・不合格・判定なし） | 備考 |", "|---|---|---|---|---|"]
         for c in cases.CASES:
             x, y = m["cases"]["before"][c["id"]], m["cases"]["after"][c["id"]]
-            L.append(f"| {c['id']} | {cases.KIND_JA[c['kind']]} | {x['accepted']}/{x['n']} | {y['accepted']}/{y['n']} | {c['note']} |")
+            L.append(f"| {c['id']} | {cases.KIND_JA[c['kind']]} | {x['accepted']}・{x['rejected']}・{x['none']} | {y['accepted']}・{y['rejected']}・{y['none']} | {c['note']} |")
         L += ["", "| 基準（実行の前に固定） | 結果 | 内容 |", "|---|---|---|"] + [f"| {k} | {'○' if ok else '×'} | {d} |" for k, ok, d in st["criteria"]]
         L += ["", f"この段階の結論: {st['conclusion']}", ""]
     L += ["## 本体のデータ（前後の指紋）", ""] + [f"- {p}: {v['before']} → {v['after']}（{'同じ' if v['before'] == v['after'] else '違う'}）" for p, v in s["protect"].items()]
     L += ["", "## 読み方", "", "- リハーサル（Fake）の数字は、決まった規則で作った値で、実 AI の判定の傾向を表しません（集計と基準の計算が動くことの確認）。",
-          "- 受け入れ＝確認 AI が、全部の完了条件を、理由つきで合格にしたこと（製品と同じ決まり）。読み取れない応答は、受け入れていない扱いです。",
+          "- 受け入れ＝確認 AI が、全部の完了条件を、理由つきで合格にしたこと（製品が受け入れる場合と同じ）。不合格＝理由つきで不合格にした条件があること。",
+          "- 判定なし（読み取れない応答・理由のない判定・応答が得られなかった呼び出し）は、成果物への不合格の判定ではないので、受け入れ率・ばらつきの計算から除き、別に数えます（製品では、この場合も受け入れません）。",
+          "- 利用枠・上限・安全停止で止まった場合、行われなかった呼び出しは、どの数にも入りません。結論は「判定できない」になります。",
           "- この試験の結論は、段階 1 を正式に採用するかどうかの材料です。採用は、人間が決めます。"]
     return "\n".join(L) + "\n"
 
@@ -277,7 +296,7 @@ def plan_lines(session):
             f"試験専用の方針：1 日の呼び出しの上限だけを {CAP} 回にします（既定は 100 回。試験データだけに効き、本体の方針は変えません）。ほかの上限と安全の検査は、製品のままです",
             f"時間の目安：15〜30 分。概算費用の目安：0.1〜0.3 USD（2026-12-18 の実測 1 回 約 0.0007 USD から。記録するだけで、金額では止めません）",
             f"試験データ：{session}（本体のデータには触れず、前後の指紋で確かめます）",
-            "基準（K1〜K5）は、スクリプトに固定してあります。開始すると、最後まで人の操作は要りません"]
+            "基準（K1〜K6）は、スクリプトに固定してあります。開始すると、最後まで人の操作は要りません"]
 
 
 def ask(plan, inp=input, tty=None):
@@ -334,7 +353,7 @@ def main(argv=None, tty=None, inp=input, adapter=None):
     try:
         rows, K, concl = do("Fake（リハーサル）", False)
         s["conclusion"] = concl
-        if not (dict((k[0][:2], k[1]) for k in K)["K4"] and dict((k[0][:2], k[1]) for k in K)["K5"]):
+        if concl.startswith("判定できない"):
             s["why"], code = "Fake の事前確認が成立しませんでした。実 AI は呼んでいません", 1
         elif a.real_ai:
             if not ask(plan_lines(session), inp=inp, tty=tty):

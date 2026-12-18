@@ -578,8 +578,13 @@ def cmd_run_worker(args, box):
     """内部用：まとめた実行の中の、仕事 1 つ分の実行（調整役の ans run・ans resume が起動する）。"""
     from . import lease, parallel
     from .ledger import BudgetStop
+    b = lease.batch_live(box.data)
+    if not b or b.get("id") != args.batch or not isinstance(b.get("t0"), (int, float)):
+        raise StoreError("まとめた実行の調整役が見つかりません。実行していません")
+    # 実行方法・開始時刻・参考ファイルは、調整役の記録から読む（起動コマンドでは指定できない：直接起動しても、時間の上限や実行方法を変えられない）
+    args.fake, args.profile, args.reference = bool(b.get("fake")), b.get("profile"), b.get("reference")
     r = _runner(args, box, run_id=args.batch)
-    r.t0 = args.t0                              # 実行の時間の上限は、まとめた実行の開始から数える
+    r.t0 = float(b["t0"])                       # 実行の時間の上限は、まとめた実行の開始から数える
     r.batch = True
     for line in r.run_all([args.id], keep_stop=True):
         _out(line)
@@ -791,7 +796,7 @@ def cmd_disable_unattended(args, box):
 def cmd_stop(args, box):
     box.data.mkdir(parents=True, exist_ok=True)
     with fsutil.hold(box.data, fsutil.APPEND_LOCK, timeout=fsutil.APPEND_TIMEOUT):      # 呼び出しの枠の確保と同じ短いロックの中で書く：この後に確保される呼び出しは、必ず停止の依頼を見る
-        (box.data / "STOP").write_text("stop", encoding="utf-8")
+        (box.data / "STOP").write_text("stop " + fsutil.iso(fsutil.utc_now()), encoding="utf-8")       # 依頼の時刻（ロックの中で取る：台帳の意図の時刻と、前後を比べられる）
     _out("停止を依頼しました。実行中なら、次の区切りで状態を保存して止まります（続きは ans resume）")
     return 0
 
@@ -1569,10 +1574,6 @@ def build():
     p = sub.add_parser("run-worker", help=argparse.SUPPRESS)      # 内部用（ans run・ans resume が起動する）
     p.add_argument("id")
     p.add_argument("--batch", required=True)
-    p.add_argument("--t0", type=float, required=True)
-    p.add_argument("--profile")
-    p.add_argument("--fake", action="store_true")
-    p.add_argument("--reference")
     sub.add_parser("runs", help="実行の記録と、完了できなかった理由の内訳")
     p = sub.add_parser("classify", help="仕事に必要な能力を AI に判断させる（利用者は指定しない）")
     p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
@@ -1696,6 +1697,11 @@ def _busy_check(args, box):
     if cmd == "run-worker":      # 実行のプロセス：自分の調整役が生きているときだけ（同じ調整役のほかの実行とは、同時に進む）
         if not batch or batch.get("id") != args.batch:
             raise StoreError("まとめた実行の調整役が見つかりません。実行していません")
+        if len(lease.all_leases(box.data)) >= int(batch.get("max") or 1):      # 全体のロックの中で数える（この後の実行権の取得まで、ロックを持ったまま）
+            raise StoreError("同時に実行する仕事の数が、設定の最大に達しています。実行していません")
+        from . import parallel
+        if parallel.conflicts({i["id"]: i for i in _bl(box).items()}, args.id, set(busy)):      # 調整役と同じ規則を、実行のプロセスの側でも確かめる
+            raise StoreError(f"{args.id} は、実行中の仕事と関係があるため、同時には実行しません。実行していません")
         return
     if batch and cmd in RUNNERS and not busy:
         raise StoreError("ほかの実行が進行中です。同時に行える実行は 1 つです。終わるのを待つか、止めるなら ans stop")

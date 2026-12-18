@@ -9,6 +9,7 @@
 - 止まるとき：停止の依頼・上限・利用枠・安全停止のどれでも、新しい仕事を始めず、実行中の呼び出しの完了を待つ。
   ほかの実行は、次の呼び出しの確保の直前（確保と同じロックの中）に、止まる印を見て、新しい呼び出しをしない。"""
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -90,12 +91,16 @@ def conflicts(items, a, running):
     return False
 
 
-def worker_cmd(iid, batch, t0, fake, profile, reference):
-    cmd = [sys.executable, "-m", "ai_night_shift", "run-worker", iid, "--batch", batch, "--t0", repr(float(t0))]
-    cmd += ["--fake"] if fake else ["--profile", profile]
-    if reference:
-        cmd += ["--reference", str(reference)]
-    return cmd
+_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_]{0,31}")       # 起動コマンドに入れてよい語（仕事の番号・まとめた実行の番号）
+
+
+def worker_cmd(iid, batch):
+    """実行のプロセスを起動するコマンド。このプログラム自身の run-worker だけ。入るのは、仕事の番号と、まとめた実行の番号だけ
+    （どちらも、英数字の短い語であることを確かめる）。実行方法・開始時刻・参考ファイルは、コマンドに入れず、調整役の記録（runs/batch.json）から読む。"""
+    for w in (iid, batch):
+        if not isinstance(w, str) or not _WORD.fullmatch(w):
+            raise StoreError("実行のプロセスを起動できません（番号の形が正しくありません）。実行していません")
+    return [sys.executable, "-m", "ai_night_shift", "run-worker", iid, "--batch", batch]
 
 
 def run_batch(runner, ids, n, fake, reference=None, keep_stop=False):
@@ -103,7 +108,8 @@ def run_batch(runner, ids, n, fake, reference=None, keep_stop=False):
     from .inbox import package_dir
     data, log = Path(runner.box.data), []
     batch, t0 = runner.run_id, runner.t0
-    lease.batch_begin(data, batch, n)
+    lease.batch_begin(data, batch, n, t0=float(t0), fake=bool(fake), profile=None if fake else runner.profile,
+                      reference=str(Path(reference).resolve()) if reference else None)
     if runner.stop_file.exists() and not keep_stop and not lease.others(data):
         runner.stop_file.unlink()                # 前の停止の依頼は引き継がない（1 つずつのときと同じ）
     env = dict(os.environ, PYTHONUTF8="1")
@@ -127,7 +133,7 @@ def run_batch(runner, ids, n, fake, reference=None, keep_stop=False):
                     if iid in tried or iid in running or conflicts(items, iid, running):
                         continue
                     out = tempfile.TemporaryFile()
-                    p = subprocess.Popen(worker_cmd(iid, batch, t0, fake, runner.profile, reference), env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+                    p = subprocess.Popen(worker_cmd(iid, batch), env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
                     running[iid] = (p, out)
                     tried.add(iid)
             if not running:

@@ -273,9 +273,9 @@ class DoubleRun(PBase):
 
     def test_two_workers_for_the_same_item_execute_it_once(self):
         ids = self.prepare(1, 1)
-        lease.batch_begin(self.data, "b1", 2)                         # この試験のプロセスが、調整役の役をする
+        lease.batch_begin(self.data, "b1", 4, t0=time.time(), fake=True)                         # この試験のプロセスが、調整役の役をする
         try:
-            ps = [self.bg("run-worker", "T001", "--batch", "b1", "--t0", repr(time.time()), "--fake", ANS_PAR_DELAY="1.0") for _ in range(4)]
+            ps = [self.bg("run-worker", "T001", "--batch", "b1", ANS_PAR_DELAY="1.0") for _ in range(4)]
             res = [(p.communicate(timeout=180)[0], p.returncode) for p in ps]
         finally:
             lease.batch_end(self.data, "b1")
@@ -375,6 +375,44 @@ class StopRace(PBase):
             self.assertEqual(sum(got), total)                         # 各プロセスが確保できた数と、台帳が一致
 
 
+class StopRaceReal(PBase):
+    """停止の依頼と、実際の呼び出しの開始の競合（調整役と実行のプロセスを実際に動かす）。依頼の時刻は、枠の確保と同じロックの中で取るので、
+    台帳の意図の時刻と前後を比べられる。停止の依頼より後に確保された呼び出しがなく、始まった呼び出しはすべて、確保済みで、結果まで記録されること。"""
+
+    def test_no_call_is_reserved_or_started_unreserved_after_ans_stop(self):
+        mid = 0
+        for rnd, wait in enumerate((0.0, 0.12, 0.3, 0.55)):
+            with self.subTest(wait=wait):
+                self.data = self.root / f"sr{rnd}"
+                self.data.mkdir()
+                self.env["ANS_DATA"] = str(self.data)
+                self.marks = self.root / f"sr_m{rnd}"
+                self.env["ANS_PAR_MARKS"] = str(self.marks)
+                ids = self.prepare(8, 4)
+                p = self.bg("run", "--fake", ANS_PAR_DELAY="0.15")
+                self.wait_marks("T00*_code_*.start")
+                time.sleep(wait)
+                rc, o = self.ans("stop")
+                self.assertEqual(rc, 0, o)
+                stop_ts = (self.data / "STOP").read_text(encoding="utf-8").split()[1]
+                out = p.communicate(timeout=180)[0]
+                self.assertEqual(p.returncode, 0, out)
+                new = self.intents()[self.base:]
+                late = [r for r in new if r["ts"] > stop_ts]
+                self.assertEqual(late, [], f"停止の依頼（{stop_ts}）の後に確保された呼び出し: {[r['ts'] for r in late]}")
+                starts = list(self.marks.glob("T0*.start"))
+                self.assertEqual(len(starts), len(new))               # 始まった呼び出しは、すべて確保済み（確保のない呼び出しはない）
+                self.assertEqual(len(list(self.marks.glob("T0*.end"))), len(new))       # 実行中だった呼び出しは、完了を待った
+                self.assertEqual(self.unfinished(), 0)
+                self.assertEqual(lease.all_leases(self.data), [])
+                self.assertIsNone(lease.batch_live(self.data))
+                self.assertTrue(all(s in ("accepted", "ready") for s in self.states(ids)), self.states(ids))
+                if len(new) < 16:
+                    mid += 1
+                    self.assertIn("停止", out)
+        self.assertGreaterEqual(mid, 3)                               # 実行の途中に当たった回が、十分ある
+
+
 # ---------------------------------------------------------------- 異常終了と再起動
 class Crash(PBase):
     def finish(self, ids, lost):
@@ -444,30 +482,273 @@ class Crash(PBase):
         self.assertEqual(self.new_intents(), 8)
 
 
+class TimeCap(PBase):
+    """1 回の実行の時間の上限は、まとめた実行の開始から数える（実行のプロセスごとに数え直さない）。"""
+
+    def test_time_cap_is_counted_from_the_start_of_the_batch(self):
+        cap = 4
+        ids = self.prepare(6, 2)
+        self.policy(max_run_seconds=cap)
+        t = time.time()
+        rc, o = self.run_ans("run", "--fake", ANS_PAR_DELAY="1.5")
+        self.assertEqual(rc, 0, o)
+        self.assertIn("今回の実行の全体の時間の上限に達しました", o)
+        new = self.intents()[self.base:]
+        ep = lambda s: time.mktime(time.strptime(s[:19], "%Y-%m-%dT%H:%M:%S")) + float(s[19:23])       # noqa: E731
+        self.assertLess(ep(new[-1]["ts"]) - ep(new[0]["ts"]), cap)    # 最初の呼び出しから上限の秒数を過ぎた後に、確保された呼び出しはない
+        self.assertEqual(self.states(ids[:2]), ["accepted", "accepted"])
+        self.assertTrue(all(s == "ready" for s in self.states(ids[2:])), self.states(ids))      # 後から始まった実行のプロセスも、同じ開始時刻で止まる
+        # 実行のプロセスごとに数え直していたら、2 巡目・3 巡目の仕事（それぞれ 3 秒）も上限の中で終わり、12 回になる
+        self.assertLessEqual(len(new), 6)
+        self.assertGreaterEqual(len(new), 4)
+        self.assertEqual(self.unfinished(), 0)
+        self.assertEqual(lease.all_leases(self.data), [])
+        self.policy(max_run_seconds=900)
+        for _ in range(3):
+            rc, o = self.run_ans("resume", "--fake")
+            self.assertEqual(rc, 0, o)
+            rc, o = self.run_ans("run", "--fake")
+        self.assertEqual(self.states(ids), ["accepted"] * 6, o)
+
+
+class CrashConsistency(PBase):
+    """異常終了の後の、利用回数と状態の整合性。"""
+
+    def consistent(self, ids):
+        recs = Ledger(self.data).records()
+        intents = [r["call_id"] for r in recs if r["type"] == "intent"]
+        results = [r["call_id"] for r in recs if r["type"] == "result"]
+        self.assertEqual(len(set(intents)), len(intents))
+        self.assertEqual(len(set(results)), len(results))             # 結果は、呼び出しごとに 1 つまで
+        self.assertTrue(set(results) <= set(intents))                 # 意図のない結果はない
+        self.assertEqual(Ledger(self.data).count_calls(), len(intents))        # 結果のない呼び出しも、回数に数える
+        self.assertEqual(self.unfinished(), len(intents) - len(results))
+        self.assertEqual(lease.all_leases(self.data), [])
+        self.assertIsNone(lease.batch_live(self.data))
+        for i in ids:
+            it, rs = self.item(i), self.runs(i)
+            self.assertNotEqual(it["state"], "running", i)
+            self.assertLessEqual(sum(1 for r in rs if r.get("outcome") == "accepted"), 1, i)       # 完了は 1 回まで
+            self.assertEqual(it["state"] == "accepted", any(r.get("outcome") == "accepted" for r in rs), i)
+            for r in rs[:-1]:
+                self.assertTrue(r.get("outcome") or r.get("interrupted"), r["id"])       # 開いたままの古い記録はない
+        return len(intents) - len(results)
+
+    def test_everything_killed_at_once_then_counts_and_states_agree(self):
+        """調整役と、実行のプロセスのすべてを、呼び出しの最中に強制終了する（電源断に近い）。"""
+        ids = self.prepare(4, 2)
+        p = self.bg("run", "--fake", ANS_PAR_DELAY="60", ANS_PAR_KILL="code@T002")       # T002 は呼び出しの最中に落ちる → 調整役が回収して T003 を始める
+        self.wait_marks("T001_*.start", "T002_*.start", "T003_*.start")
+        pids = [info["pid"] for _, info, live, _ in lease.all_leases(self.data) if live]
+        self.assertEqual(len(pids), 2)
+        p.kill()
+        p.wait()
+        for pid in pids:
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True) if os.name == "nt" else os.kill(pid, 9)
+        end = time.time() + 30
+        while time.time() < end and any(live for _, _, live, _ in lease.all_leases(self.data)):
+            time.sleep(0.05)
+        self.assertEqual(self.new_intents(), 3)
+        rc, o = self.ans("list")                                      # 再起動後の最初の操作で、片づく
+        self.assertEqual(rc, 0, o)
+        self.assertEqual(self.consistent(ids), 3)                     # 結果の分からない 3 回は、数えたまま
+        self.assertEqual(self.states(ids), ["ready"] * 4)
+        self.assertEqual([self.runs(i)[-1]["interrupted"]["category"] for i in ids[:3]], ["crash"] * 3)
+        # 分からない 3 回は、1 日の上限から引かれている：残りの 8 回に 1 回足りない上限では、終わらない
+        self.policy(max_calls_per_day=len(self.intents()) + 7)
+        for _ in range(2):
+            rc, o = self.run_ans("resume", "--fake")
+            self.assertEqual(rc, 0, o)
+            rc, o = self.run_ans("run", "--fake")
+            self.assertEqual(rc, 0, o)
+        self.assertEqual(self.new_intents(), 3 + 7)
+        self.assertLess(self.states(ids).count("accepted"), 4)
+        self.assertEqual(self.consistent(ids), 3)
+        self.policy(max_calls_per_day=1000)
+        for _ in range(3):
+            rc, o = self.run_ans("resume", "--fake")
+            self.assertEqual(rc, 0, o)
+            rc, o = self.run_ans("run", "--fake")
+            self.assertEqual(rc, 0, o)
+        self.assertEqual(self.states(ids), ["accepted"] * 4, o)
+        self.assertEqual(self.new_intents(), 3 + 8)                   # 分からない 3 回＋やり直しを含む 8 回。済んだ呼び出しは、やり直さない
+        self.assertEqual(self.consistent(ids), 3)
+
+    def test_each_fault_point_leaves_counts_and_states_consistent(self):
+        for k, (point, lost) in enumerate((("lease:after_acquire", 0), ("call:after_intent", 1), ("call:before_result", 1), ("run:after_exec", 0),
+                                           ("run:after_verify", 0), ("lease:before_release", 0))):
+            with self.subTest(point=point):
+                self.data = self.root / f"cc{k}"
+                self.data.mkdir()
+                self.env["ANS_DATA"] = str(self.data)
+                self.marks = self.root / f"cc_m{k}"
+                self.env["ANS_PAR_MARKS"] = str(self.marks)
+                ids = self.prepare(3, 3)
+                rc, o = self.run_ans("run", "--fake", ANS_PAR_DELAY="0.3", ANS_PAR_FAULT=f"{point}@T002")
+                self.assertEqual(rc, 0, o)
+                self.assertEqual(self.consistent(ids), lost)
+                for _ in range(2):
+                    self.run_ans("resume", "--fake")
+                    self.run_ans("run", "--fake")
+                self.assertEqual(self.states(ids), ["accepted"] * 3)
+                self.assertEqual(self.consistent(ids), lost)
+
+
 class LaunchStructure(unittest.TestCase):
-    """同時実行が起動するのは、このプログラム自身の決まったコマンドだけ（生成コード・提案コマンドを実行する経路にならない）。"""
+    """同時実行が起動するのは、このプログラム自身の決まったコマンドだけ。構造の検査の本体は tests/test_hd4.py（NoExecStructure）。
+    ここでは、実際の起動を記録して、コマンドに入った語を確かめる。"""
 
-    def test_only_one_fixed_launch_without_shell(self):
-        import ast
-        from ai_night_shift import parallel
-        src = Path(parallel.__file__).read_text(encoding="utf-8")
-        calls = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                 and isinstance(n.func.value, ast.Name) and n.func.value.id == "subprocess"]
-        self.assertEqual([c.func.attr for c in calls], ["Popen"])                       # 起動は 1 か所だけ
-        c = calls[0]
-        self.assertTrue(isinstance(c.args[0], ast.Call) and c.args[0].func.id == "worker_cmd")       # コマンドは worker_cmd が作るものだけ
-        self.assertNotIn("shell", [k.arg for k in c.keywords])                          # シェルを通さない
-        for word in ("os.system", "os.popen", "exec(", "eval(", "multiprocessing"):
-            self.assertNotIn(word, src)
+    def test_launched_commands_contain_only_ids_even_with_hostile_text_in_the_data(self):
+        """仕事の記録（題・目的・完了条件）や AI の応答に、コマンドに見える文字列があっても、起動コマンドには入らない。"""
+        import io
+        import shutil
+        import tempfile
+        from unittest import mock
+        from ai_night_shift import cli
+        root = Path(tempfile.mkdtemp(prefix="ans-launch-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        data = root / "data"
+        old = {k: os.environ.get(k) for k in ("ANS_DATA", "ANS_POLICY")}
+        os.environ["ANS_DATA"] = str(data)
+        os.environ.pop("ANS_POLICY", None)
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in old.items()])
+        evil = '"; calc & rm -rf / #  --profile opus --fake $(whoami) `id` -c "import os"'
 
-    def test_command_is_this_program_with_fixed_words(self):
-        import sys
-        from ai_night_shift import parallel
-        cmd = parallel.worker_cmd("T001", "R0001", 1.5, True, "haiku", None)
-        self.assertEqual(cmd[:4], [sys.executable, "-m", "ai_night_shift", "run-worker"])
-        self.assertEqual(cmd[4:], ["T001", "--batch", "R0001", "--t0", "1.5", "--fake"])
-        cmd = parallel.worker_cmd("T001", "R0001", 1.5, False, "haiku", "ref.txt")
-        self.assertEqual(cmd[4:], ["T001", "--batch", "R0001", "--t0", "1.5", "--profile", "haiku", "--reference", "ref.txt"])
+        def ans(*a):
+            out = io.StringIO()
+            with mock.patch("sys.stdout", out), mock.patch("sys.stderr", out):
+                rc = cli.main(list(a))
+            return rc, out.getvalue()
+        for k in range(3):
+            self.assertEqual(ans("add", f"仕事{k} {evil}")[0], 0)
+        self.assertEqual(ans("plan", "--fake")[0], 0)
+        for k in range(1, 4):
+            p = data / "items" / f"T{k:03d}.json"
+            it = json.loads(p.read_text(encoding="utf-8"))
+            it["title"] = it["purpose"] = evil
+            p.write_text(json.dumps(it, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(ans("allow", "T001", "T002", "T003", "--yes")[0], 0)
+        self.assertEqual(ans("parallel", "2", "--yes")[0], 0)
+        seen = []
+        real = subprocess.Popen
+
+        def spy(cmd, **kw):
+            seen.append((list(cmd), dict(kw)))
+            return real(cmd, **kw)
+        with mock.patch.object(parallel.subprocess, "Popen", spy):
+            rc, o = ans("run", "--fake")
+        self.assertEqual(rc, 0, o)
+        self.assertEqual(len(seen), 3, o)
+        batch = seen[0][0][6]
+        self.assertRegex(batch, r"^[0-9a-f]{8}$")
+        self.assertEqual(sorted(c for c, _ in seen), [[sys.executable, "-m", "ai_night_shift", "run-worker", f"T{k:03d}", "--batch", batch] for k in (1, 2, 3)])
+        for _, kw in seen:
+            self.assertEqual(set(kw), {"env", "stdin", "stdout", "stderr"})
+            self.assertFalse(kw.get("shell"))
+        self.assertEqual([json.loads((data / "items" / f"T{k:03d}.json").read_text(encoding="utf-8"))["state"] for k in (1, 2, 3)], ["accepted"] * 3)
+
+
+# ---------------------------------------------------------------- 実行のプロセスの直接起動
+class DirectWorker(PBase):
+    """run-worker を、調整役を通さずに直接起動しても、承認・実行権・上限・同時実行の規則を迂回できない。"""
+
+    def batch(self):
+        return lease.batch_live(self.data)["id"]
+
+    def test_refused_without_a_live_coordinator(self):
+        ids = self.prepare(2, 2)
+        for a in (("run-worker", "T001", "--batch", "deadbeef"), ("run-worker", "T001", "--batch", "R001")):
+            rc, o = self.run_ans(*a)
+            self.assertEqual(rc, 2, o)
+            self.assertIn("調整役が見つかりません", o)
+        (self.data / "runs").mkdir(exist_ok=True)                     # 調整役の記録を偽造しても、そのプロセスが生きていなければ動かない
+        (self.data / "runs" / "batch.json").write_text(json.dumps({"id": "deadbeef", "pid": 999999, "start": 1.0, "max": 4, "t0": time.time(), "fake": True}), encoding="utf-8")
+        rc, o = self.run_ans("run-worker", "T001", "--batch", "deadbeef")
+        self.assertEqual(rc, 2, o)
+        self.assertEqual(self.new_intents(), 0)
+        self.assertEqual(self.states(ids), ["ready", "ready"])
+        self.assertFalse(self.marks.exists() and list(self.marks.glob("T0*.start")))
+
+    def test_execution_method_and_start_time_cannot_be_given_on_the_command_line(self):
+        ids = self.prepare(3, 3)
+        p = self.bg("run", "T001", "--fake", ANS_PAR_DELAY="60")
+        self.wait_marks("T001_*.start")
+        b = self.batch()
+        for extra in (["--t0", str(time.time() + 10 ** 6)], ["--profile", "haiku"], ["--profile", "opus"], ["--fake"], ["--reference", "x.txt"], ["--max", "9"]):
+            rc, o = self.run_ans("run-worker", "T002", "--batch", b, *extra)
+            self.assertEqual(rc, 2, o)                                # 引数として受け付けない
+        self.assertEqual(self.new_intents(), 1)
+        self.assertEqual(self.item("T002")["state"], "ready")
+        self.go()
+        self.assertEqual(p.wait(timeout=120), 0)
+        self.assertEqual(self.intents()[-1]["profile"], "fake")
+
+    def test_approval_lease_and_wrong_batch_are_still_enforced(self):
+        ids = self.prepare(3, 3)
+        rc, o = self.ans("revoke", "T003")
+        self.assertEqual(rc, 0, o)
+        p = self.bg("run", "--fake", ANS_PAR_DELAY="60")
+        self.wait_marks("T001_*.start", "T002_*.start")
+        b = self.batch()
+        rc, o = self.run_ans("run-worker", "T003", "--batch", b)      # 許可のない仕事
+        self.assertNotIn("Traceback", o)
+        self.assertEqual(self.item("T003")["state"], "ready", o)
+        self.assertEqual(self.runs("T003"), [])
+        rc, o = self.run_ans("run-worker", "T001", "--batch", b)      # 実行中の仕事（実行権は 1 つ）
+        self.assertNotIn("Traceback", o)
+        rc, o = self.run_ans("run-worker", "T002", "--batch", "0000beef")       # 別の番号
+        self.assertEqual(rc, 2, o)
+        self.assertEqual(self.new_intents(), 2)                       # 直接起動で増えた呼び出しはない
+        self.go()
+        self.assertEqual(p.wait(timeout=120), 0)
+        self.assertEqual(self.states(ids), ["accepted", "accepted", "ready"])
+        self.assertEqual([len(self.runs(i)) for i in ids], [1, 1, 0])
+        self.assertEqual(self.new_intents(), 4)
+        self.assertEqual(len(list(self.marks.glob("T003_*"))), 0)
+
+    def test_max_parallel_cannot_be_exceeded_by_extra_workers(self):
+        ids = self.prepare(3, 2)
+        p = self.bg("run", "--fake", ANS_PAR_DELAY="60")
+        self.wait_marks("T001_*.start", "T002_*.start")
+        rc, o = self.run_ans("run-worker", "T003", "--batch", self.batch())
+        self.assertEqual(rc, 2, o)
+        self.assertIn("設定の最大に達しています", o)
+        self.assertEqual(len(list(self.marks.glob("T003_*"))), 0)
+        self.go()
+        self.assertEqual(p.wait(timeout=120), 0)
+        self.assertEqual(self.max_concurrency(), 2)
+        self.assertEqual(self.states(ids), ["accepted"] * 3)          # T003 は、調整役が後で実行した
+        self.assertEqual([len(self.runs(i)) for i in ids], [1, 1, 1])
+
+    def test_related_item_cannot_be_started_alongside(self):
+        def rel(it):
+            if it["id"] == "T002":
+                it["relates_to"] = ["T001"]
+        ids = self.prepare(2, 3, edit=rel)
+        p = self.bg("run", "--fake", ANS_PAR_DELAY="60")
+        self.wait_marks("T001_*.start")
+        rc, o = self.run_ans("run-worker", "T002", "--batch", self.batch())
+        self.assertEqual(rc, 2, o)
+        self.assertIn("関係があるため", o)
+        self.assertEqual(len(list(self.marks.glob("T002_*"))), 0)
+        self.go()
+        self.assertEqual(p.wait(timeout=120), 0)
+        self.assertEqual(self.states(ids), ["accepted"] * 2)
+
+    def test_directly_started_worker_shares_the_caps_of_the_batch(self):
+        ids = self.prepare(3, 3)
+        self.policy(max_calls_per_run=3)
+        p = self.bg("run", "T001", "T002", "--fake", ANS_PAR_DELAY="60")
+        self.wait_marks("T001_*.start", "T002_*.start")
+        q = self.bg("run-worker", "T003", "--batch", self.batch(), ANS_PAR_DELAY="60")      # 許可のある仕事を、直接起動（3 つ目として動く）
+        self.wait_marks("T003_*.start")
+        self.go()
+        self.assertEqual(p.wait(timeout=120), 0)
+        q.wait(timeout=120)
+        self.assertEqual(self.new_intents(), 3)                       # 直接起動の分も、同じ「1 回の実行の上限」で数える
+        self.assertEqual(self.unfinished(), 0)
+        self.assertEqual(lease.all_leases(self.data), [])
+        self.assertTrue(all(s != "running" for s in self.states(ids)))
 
 if __name__ == "__main__":
     unittest.main()

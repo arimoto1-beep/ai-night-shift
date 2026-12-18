@@ -154,14 +154,14 @@ def batch_live(data):
     return info if info and owner_alive(info) else None
 
 
-def batch_begin(data, batch, n):
+def batch_begin(data, batch, n, **how):
     """まとめた実行を始める。ほかのプロセスのものが進んでいれば StoreError。"""
     p = _batch_path(data)
     p.parent.mkdir(parents=True, exist_ok=True)
     cur = batch_live(data)
     if cur and not (cur.get("pid") == os.getpid() and cur.get("start") == proc_start(os.getpid())):
         raise StoreError("ほかの実行が進行中です。終わるのを待つか、止めるなら ans stop")
-    write_json_atomic(p, {"id": batch, "pid": os.getpid(), "start": proc_start(os.getpid()), "ts": iso(utc_now()), "max": n})
+    write_json_atomic(p, {"id": batch, "pid": os.getpid(), "start": proc_start(os.getpid()), "ts": iso(utc_now()), "max": n, **how})
     try:
         (Path(data) / "runs" / "stopping.json").unlink()        # 前の実行の、止まる印
     except FileNotFoundError:

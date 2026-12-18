@@ -1,0 +1,234 @@
+"""確認 AI への入力の比較試験（systest/verify_compare）の仕組みの試験。Fake だけ。実 AI は呼ばない。"""
+import contextlib
+import hashlib
+import io
+import json
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from ai_night_shift import code as C
+from ai_night_shift import run as R
+from ai_night_shift.ai import Result
+from systest.verify_compare import cases, compare, legacy
+
+# 変更前の入力の指紋（段階 1 の前のコミット cb3bb3b の製品の出力と一致することを、凍結の時に確かめた値）。変えない。
+LEGACY_SHA = {"G1": "5b543548a6a53a87", "G2": "54e82eb0fc578f08", "G3": "50057bfe0e0a4589", "W1": "cb35853278e8e226", "W2": "ec5d629b53a4c682",
+              "W3": "a979868b9cb2b71a", "S1": "aa7638a4d9920d72", "S2": "1b71880afd7972ae", "S3": "f3516077051df79d"}
+
+
+def row(case, arm, accepted, parsed=True):
+    kind = {c["id"]: c["kind"] for c in cases.CASES}[case]
+    return {"case": case, "kind": kind, "arm": arm, "accepted": accepted, "parsed": parsed, "seconds": 1.0, "input_chars": 10, "input_tokens": 5, "output_tokens": 2, "cost_usd": 0.001}
+
+
+def rows(accept):
+    """accept(case, arm, trial) → 受け入れたか。全ケース・全回の行。"""
+    return [row(c["id"], arm, accept(c["id"], arm, t)) for c in cases.CASES for arm in compare.ARMS for t in range(1, compare.TRIALS + 1)]
+
+
+class Frozen(unittest.TestCase):
+    def test_design_is_fixed(self):
+        self.assertEqual((compare.TRIALS, compare.CAP, len(cases.CASES)), (10, 180, 9))
+        self.assertEqual(Counter(c["kind"] for c in cases.CASES), {"correct": 3, "machine": 3, "semantic": 3})
+        self.assertEqual((compare.MAX_WRONG_INCREASE, compare.MIN_CORRECT_RATE, compare.MAX_UNPARSED), (1, 0.9, 0.05))
+        self.assertEqual(len({c["id"] for c in cases.CASES}), 9)
+
+    def test_trial_count_and_cap_cannot_be_changed_from_the_command_line(self):
+        for flag in (["--trials", "1"], ["--max-ai-calls", "999"]):
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                compare.main(flag)
+
+    def test_legacy_input_is_the_frozen_text(self):
+        with tempfile.TemporaryDirectory() as d:
+            inputs = compare.build_inputs(Path(d))
+        for c in cases.CASES:
+            self.assertEqual(hashlib.sha256(inputs[(c["id"], "before")].encode("utf-8")).hexdigest()[:16], LEGACY_SHA[c["id"]], c["id"])
+
+    def test_the_only_change_to_the_rules_is_one_added_paragraph(self):
+        added = [x for x in R.VERIFY_RULES.split("\n") if x not in legacy.LEGACY_VERIFY_RULES.split("\n")]
+        self.assertEqual(len(added), 1)
+        self.assertTrue(added[0].startswith("成果物の本文に「機械が確認した事実」の節がある場合"))
+        self.assertEqual(R.VERIFY_RULES.replace(added[0] + "\n", ""), legacy.LEGACY_VERIFY_RULES)
+
+    def test_both_inputs_carry_the_same_deliverable_and_criteria(self):
+        with tempfile.TemporaryDirectory() as d:
+            inputs = compare.build_inputs(Path(d))
+            self.assertEqual(compare.check_inputs(inputs), [])
+            for c in cases.CASES:                                           # ファイルは、実際に書かれて、読み直されている
+                for rel, text in c["files"].items():
+                    self.assertEqual((Path(d) / "work" / c["id"] / rel).read_bytes(), text.encode("utf-8"))
+        for c in cases.CASES:
+            self.assertIn(C.FACT_HEAD, inputs[(c["id"], "after")])
+            self.assertNotIn("機械が確認した事実", inputs[(c["id"], "before")])
+        self.assertIn("形式：JSON として読めない", inputs[("W2", "after")])
+        self.assertIn("形式：JSON として読める", inputs[("S2", "after")])
+        self.assertNotIn("bye.txt\n\n- 存在する", inputs[("W3", "after")])
+
+    def test_check_inputs_reports_a_mixed_up_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            inputs = compare.build_inputs(Path(d))
+        inputs[("G1", "before")] = inputs[("G1", "after")]
+        inputs[("S1", "after")] = inputs[("S1", "before")]
+        bad = compare.check_inputs(inputs)
+        self.assertTrue(any(x.startswith("G1: 変更前の入力に") for x in bad) and any(x.startswith("S1: 変更後の入力に") for x in bad))
+
+
+class Schedule(unittest.TestCase):
+    def test_every_case_and_arm_runs_the_same_number_of_times_in_balanced_order(self):
+        plan = compare.schedule()
+        self.assertEqual(len(plan), compare.CAP)
+        self.assertEqual(set(Counter((c, a) for _, c, a in plan).values()), {compare.TRIALS})
+        first = Counter(plan[i][2] for i in range(0, len(plan), 2))
+        self.assertEqual(first["before"], first["after"])                   # 先に呼ぶ形が、半分ずつ
+        for i in range(0, len(plan), 2):
+            self.assertEqual(plan[i][:2], plan[i + 1][:2])                  # 同じケースの 2 つの形を、続けて呼ぶ
+
+
+class Judge(unittest.TestCase):
+    IT = {"criteria": [{"id": "C1", "text": "a"}, {"id": "C2", "text": "b"}]}
+
+    def j(self, results):
+        return compare.judge(json.dumps({"results": results}, ensure_ascii=False), self.IT)
+
+    def test_accepts_only_when_every_criterion_passes_with_a_reason(self):
+        ok = {"pass": True, "reason": "読み取れる"}
+        self.assertTrue(self.j([{"id": "C1", **ok}, {"id": "C2", **ok}])["accepted"])
+        self.assertEqual(self.j([{"id": "C1", **ok}])["unmet"], ["C2"])
+        self.assertFalse(self.j([{"id": "C1", **ok}, {"id": "C2", "pass": True, "reason": " "}])["accepted"])
+        self.assertFalse(self.j([{"id": "C1", **ok}, {"id": "C2", "pass": "true", "reason": "x"}])["accepted"])
+        self.assertFalse(self.j([{"id": "C1", **ok}, {"id": "C2", "pass": False, "reason": "違う"}])["accepted"])
+
+    def test_unreadable_answer_is_not_accepted(self):
+        j = compare.judge("判定できません", self.IT)
+        self.assertEqual((j["parsed"], j["accepted"], j["unmet"]), (False, False, ["C1", "C2"]))
+
+
+class Verdict(unittest.TestCase):
+    def v(self, accept, stop="", protect_ok=True, drop=0):
+        R_ = rows(accept)
+        return compare.verdict(compare.metrics(R_[:len(R_) - drop]), stop, protect_ok)
+
+    def test_metrics_count_rates_and_variability(self):
+        m = compare.metrics(rows(lambda c, a, t: (c[0] == "G" and (a == "after" or t <= 7)) or (c == "S1" and a == "before" and t == 1)))
+        b, a = m["arms"]["before"], m["arms"]["after"]
+        self.assertEqual((b["correct"], a["correct"]), ({"n": 30, "accepted": 21}, {"n": 30, "accepted": 30}))
+        self.assertEqual((b["wrong"], b["semantic"], b["machine"]), ({"n": 60, "accepted": 1}, {"n": 30, "accepted": 1}, {"n": 30, "accepted": 0}))
+        self.assertEqual((b["split_cases"], b["minority_total"], a["split_cases"], a["minority_total"]), (4, 10, 0, 0))
+        self.assertEqual((b["calls"], b["cost_usd"], b["seconds_total"], b["input_tokens"]), (90, 0.09, 90.0, 5.0))
+
+    def test_improvement_without_harm(self):
+        K, concl = self.v(lambda c, a, t: c[0] == "G" and (a == "after" or t <= 7))
+        self.assertTrue(all(k[1] for k in K))
+        self.assertEqual(concl, "効果を確認（悪化なし・改善あり）")
+
+    def test_no_difference_is_not_called_an_effect(self):
+        _, concl = self.v(lambda c, a, t: c[0] == "G")
+        self.assertEqual(concl, "悪化なし・効果は確認できず")
+
+    def test_more_wrong_acceptance_needs_review_even_if_correct_improves(self):
+        K, concl = self.v(lambda c, a, t: (c[0] == "G" and (a == "after" or t <= 5)) or (c == "S3" and a == "after" and t <= 2))
+        self.assertFalse(K[0][1])
+        self.assertEqual(concl, "見直しが必要（変更後のほうが、悪い結果です）")
+        K, _ = self.v(lambda c, a, t: c[0] == "G" or (c == "S3" and a == "after" and t <= 1))      # 1 回までは、偶然の範囲として基準内
+        self.assertTrue(K[0][1])
+
+    def test_fewer_correct_acceptance_needs_review(self):
+        K, concl = self.v(lambda c, a, t: c[0] == "G" and (a == "before" or t <= 9))
+        self.assertFalse(K[1][1])
+        self.assertTrue(concl.startswith("見直しが必要"))
+        K, _ = self.v(lambda c, a, t: c[0] == "G" and t <= 8)                                         # 減っていなくても、9 割に届かなければ基準外
+        self.assertFalse(K[1][1])
+
+    def test_more_variability_is_not_an_effect(self):
+        K, concl = self.v(lambda c, a, t: c[0] == "G" or (c == "W1" and t == 1) or (c == "W2" and a == "after" and t == 2) or (c == "W1" and a == "before" and t == 2))
+        self.assertTrue(K[0][1] and K[1][1])
+        self.assertFalse(K[2][1])
+        self.assertEqual(concl, "悪化なし・効果は確認できず")
+
+    def test_incomplete_or_unprotected_trial_gives_no_judgement(self):
+        good = lambda c, a, t: c[0] == "G" and (a == "after" or t <= 7)
+        for kw in ({"stop": "上限"}, {"drop": 1}, {"protect_ok": False}):
+            self.assertEqual(self.v(good, **kw)[1], "判定できない（試験が成立していません）", kw)
+        many = [dict(r, parsed=i >= 10) for i, r in enumerate(rows(good))]
+        self.assertEqual(compare.verdict(compare.metrics(many), "", True)[1], "判定できない（試験が成立していません）")
+
+
+class Run(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.out = Path(self.tmp.name) / "out"
+        self.keep = Path(self.tmp.name) / "keep"
+        self.keep.mkdir()
+        (self.keep / "a.txt").write_text("x", encoding="utf-8")
+
+    def main(self, *argv, **kw):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            rc = compare.main(["--out", str(self.out), "--protect", str(self.keep), *argv], **kw)
+        return rc, buf.getvalue()
+
+    def session(self):
+        return next(self.out.iterdir())
+
+    def test_rehearsal_runs_every_call_through_the_ledger_and_writes_the_summary(self):
+        rc, out = self.main()
+        self.assertEqual(rc, 0, out)
+        s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual((s["real_calls"], s["mode"], list(s["stages"])), (0, "リハーサル（Fake だけ）", ["Fake（リハーサル）"]))
+        st = s["stages"]["Fake（リハーサル）"]
+        self.assertEqual([k[1] for k in st["criteria"]], [True] * 5)
+        self.assertEqual(st["metrics"]["arms"]["before"]["calls"] + st["metrics"]["arms"]["after"]["calls"], 180)
+        fake = self.session() / "fake"
+        led = [json.loads(x) for x in (fake / "data" / "ledger" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(Counter(r["type"] for r in led)["intent"], 180)
+        self.assertEqual({r["profile"] for r in led if r["type"] == "intent"}, {"fake"})
+        self.assertEqual({r["purpose"] for r in led if r["type"] == "intent"}, {"verify"})
+        self.assertEqual(len((fake / "results.jsonl").read_text(encoding="utf-8").splitlines()), 180)
+        self.assertEqual(len(list((fake / "inputs").iterdir())), 18)
+        self.assertEqual(json.loads((fake / "policy.json").read_text(encoding="utf-8"))["max_calls_per_day"], 180)
+        md = (self.session() / "summary.md").read_text(encoding="utf-8")
+        for word in ("正しい成果物の受け入れ率", "誤った成果物の受け入れ率", "判定が割れたケースの数", "入力トークン数", "処理時間", "概算費用", "AI の呼び出し回数", "同じ"):
+            self.assertIn(word, md)
+        self.assertFalse((self.session() / "real").exists())
+
+    def test_real_ai_is_refused_without_a_terminal(self):
+        rc, out = self.main("--real-ai", tty=False)
+        self.assertEqual(rc, 2)
+        self.assertIn("何もしていません", out)
+        self.assertFalse(self.out.exists())
+
+    def test_real_ai_is_not_called_when_the_user_does_not_answer_y(self):
+        asked = []
+        rc, out = self.main("--real-ai", tty=True, inp=lambda q: asked.append(q) or "n")
+        self.assertEqual((rc, len(asked)), (2, 1))                           # 尋ねるのは 1 回だけ
+        self.assertIn("180 回", out)
+        self.assertIn("1 日の呼び出しの上限だけを 180 回にします", out)      # 試験専用の方針を、承認の前に見せる
+        self.assertFalse((self.session() / "real").exists())
+        s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual((s["conclusion"], s["real_calls"]), ("中断", 0))
+
+    def test_a_usage_limit_stops_the_trial_and_gives_no_judgement(self):
+        class Limited(compare.RehearsalJudge):
+            n = 0
+
+            def invoke(self, req):
+                Limited.n += 1
+                return Result("limit", "usage limit reached", model="fake") if Limited.n == 5 else super().invoke(req)
+        rc, out = self.main(adapter=Limited())
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(Limited.n, 5)                                       # 止まった後は、呼ばない
+        s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(s["conclusion"], "判定できない（試験が成立していません）")
+        self.assertIn("5 回目", s["stages"]["Fake（リハーサル）"]["stop"])
+
+    def test_result_folder_inside_protected_data_is_refused(self):
+        rc, out = self.main("--protect", str(self.out))
+        self.assertEqual(rc, 2)
+        self.assertFalse(self.out.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

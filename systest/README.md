@@ -120,4 +120,8 @@ python -m systest.review_real_ai --real-ai    # Fake の事前確認 → 実 AI 
 
 ## 試験の証跡の保全
 
-`python -m systest.evidence manifest|verify|scan <証跡のフォルダ>`：指紋の一覧の作成・照合・機密の確認（読むだけ。証跡のフォルダには書かない。AI は呼ばない）。考え方と手順は [証跡の長期の保管](../docs/product/TRIAL_EVIDENCE_PRESERVATION.md)。
+`python -m systest.evidence manifest|verify|scan <証跡のフォルダ>`：指紋の一覧の作成・照合・機密の確認（読むだけ。証跡のフォルダには書かない。AI は呼ばない）。`python -m systest.evidence copy <証跡のフォルダ> <保管先> <一覧>`：原本を照合し、保管先に写しを作り、写しと原本を照合する（原本は消さない・上書きしない）。考え方と手順は [証跡の長期の保管](../docs/product/TRIAL_EVIDENCE_PRESERVATION.md)。
+
+## 確認 AI への入力の比較試験（機械による事実確認の段階 1）
+
+`python -m systest.verify_compare.compare`（既定は Fake だけのリハーサル）。`--real-ai` で、同じ成果物・同じ完了条件を、変更前の入力と変更後の入力で、確認 AI（haiku）に 10 回ずつ判定させる（9 ケース・計 180 回。試行の数と基準は固定）。人の操作は、開始時の `y` の 1 回。設計・基準・手順は [比較試験の設計と手順](../docs/product/VERIFY_COMPARE_PROCEDURE.md)。

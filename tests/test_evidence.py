@@ -101,3 +101,39 @@ class Scan(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Copy(Base):
+    def setUp(self):
+        super().setUp()
+        self.m = self.root / "m.json"
+        self.run_main("manifest", str(self.src), "--out", str(self.m))
+        self.keep = self.root / "keep"
+
+    def test_copy_verifies_source_and_copy_and_leaves_the_original(self):
+        before = self.state()
+        rc, out = self.run_main("copy", str(self.src), str(self.keep), str(self.m))
+        self.assertEqual(rc, 0, out)
+        for line in ("① 原本の照合: 一致（3 ファイル）", "③ 写しの照合: 一致（3 ファイル）", "④ 原本の照合（写しの後）: 一致（原本は変わっていません）"):
+            self.assertIn(line, out)
+        self.assertEqual(self.state(), before)                                    # 原本は、内容も時刻も、そのまま
+        self.assertEqual(self.run_main("verify", str(self.keep / "trial"), str(self.m))[0], 0)
+
+    def test_copy_never_overwrites_or_writes_inside_the_original(self):
+        self.run_main("copy", str(self.src), str(self.keep), str(self.m))
+        (self.keep / "trial" / "summary.md").write_text("別の内容\n", encoding="utf-8")
+        rc, out = self.run_main("copy", str(self.src), str(self.keep), str(self.m))
+        self.assertEqual(rc, 2)
+        self.assertIn("上書きしません", out)
+        self.assertEqual((self.keep / "trial" / "summary.md").read_text(encoding="utf-8"), "別の内容\n")
+        before = self.state()
+        for dest in (self.src, self.src / "a"):
+            self.assertEqual(self.run_main("copy", str(self.src), str(dest), str(self.m))[0], 2)
+        self.assertEqual(self.state(), before)
+
+    def test_copy_is_not_made_when_the_original_differs_from_the_manifest(self):
+        (self.src / "summary.md").write_text("# まとめ（変わった）\n", encoding="utf-8")
+        rc, out = self.run_main("copy", str(self.src), str(self.keep), str(self.m))
+        self.assertEqual(rc, 1)
+        self.assertIn("写しは作っていません", out)
+        self.assertFalse(self.keep.exists())

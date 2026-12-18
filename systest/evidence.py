@@ -1,11 +1,13 @@
-"""試験の証跡（結果のフォルダ）の保全を助ける。読むだけ：証跡のフォルダには、何も書かない・変えない・消さない。AI は呼ばない。
+"""試験の証跡（結果のフォルダ）の保全を助ける。証跡のフォルダ（原本）は読むだけ：何も書かない・変えない・消さない。AI は呼ばない。
 
   python -m systest.evidence manifest <証跡のフォルダ> --out <一覧.json>     # ファイルごとの大きさと SHA-256 の一覧を、フォルダの外に作る
   python -m systest.evidence verify   <証跡のフォルダ> <一覧.json>           # 一覧と照合する（変わった・なくなった・増えたファイル）
   python -m systest.evidence scan     <証跡のフォルダ>                       # 機密・個人の情報の混入を調べる（製品の機密検査＋場所や認証に関わる語）
+  python -m systest.evidence copy     <証跡のフォルダ> <保管先> <一覧.json>   # 原本を照合 → 保管先に写しを作る → 写しを照合 → 原本をもう一度照合（原本は消さない）
 
 - 一覧（manifest）は、相対の場所・大きさ・SHA-256 だけを持つ（ファイルの中身は持たない）。Git で管理してよい。
 - verify は、保管した写し（別の場所・展開した書庫）にも使える：同じ一覧で、原本と写しが同じ内容かを確かめられる。
+- copy は、保管先の下に、証跡のフォルダと同じ名前のフォルダを新しく作る。同じ名前がすでにあれば、何もしない（上書き・削除をしない）。
 - scan は、見つけた箇所の種類と数だけを表示する（見つけた文字列そのものは、機密の検出については表示しない）。
 終了コード: 0＝問題なし、1＝照合が合わない・機密の疑いがある、2＝使い方の誤り・読めない。
 """
@@ -14,6 +16,7 @@ import getpass
 import hashlib
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -48,6 +51,27 @@ def verify(root, man):
     cur = {f["path"]: f for f in manifest(root)["entries"]}
     old = {f["path"]: f for f in man["entries"]}
     return {"changed": sorted(p for p in old if p in cur and cur[p]["sha256"] != old[p]["sha256"]), "missing": sorted(p for p in old if p not in cur), "extra": sorted(p for p in cur if p not in old)}
+
+
+def copy(root, dest_parent, man):
+    """原本を照合し、保管先に写しを作り、写しと原本を照合する。戻り値：(終了コード, 説明の行)。原本は変えない。失敗しても、何も消さない。"""
+    root, dest_parent = Path(root).resolve(), Path(dest_parent).resolve()
+    dest = dest_parent / root.name
+    if dest_parent == root or root in dest_parent.parents:
+        return 2, ["エラー: 保管先は、証跡のフォルダの外にします（証跡のフォルダを変えないため）。何もしていません"]
+    if dest.exists():
+        return 2, [f"エラー: 保管先に、同じ名前がすでにあります（上書きしません）: {dest}。何もしていません"]
+    if any(verify(root, man).values()):
+        return 1, ["原本が、一覧と一致しません（python -m systest.evidence verify で確かめてください）。写しは作っていません"]
+    L = [f"① 原本の照合: 一致（{man['files']} ファイル）"]
+    dest_parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(root, dest)
+    L.append(f"② 写しを作りました: {dest}")
+    bad = verify(dest, man)
+    L.append("③ 写しの照合: " + (f"一致（{man['files']} ファイル）" if not any(bad.values()) else "一致しません（写しは、そのまま残しています。保管に使わないでください）"))
+    src_bad = verify(root, man)
+    L.append("④ 原本の照合（写しの後）: " + ("一致（原本は変わっていません）" if not any(src_bad.values()) else "一致しません"))
+    return (0 if not any(bad.values()) and not any(src_bad.values()) else 1), L
 
 
 def scan(root):
@@ -88,6 +112,10 @@ def main(argv=None):
     p.add_argument("manifest")
     p = sub.add_parser("scan", help="機密・個人の情報の混入を調べる")
     p.add_argument("folder")
+    p = sub.add_parser("copy", help="保管先に写しを作り、指紋で照合する（原本は消さない）")
+    p.add_argument("folder")
+    p.add_argument("dest", help="保管先のフォルダ（この下に、証跡のフォルダと同じ名前で写す）")
+    p.add_argument("manifest")
     a = ap.parse_args(argv)
     root = Path(a.folder).resolve()
     if not root.is_dir():
@@ -119,6 +147,15 @@ def main(argv=None):
         ok = not any(r.values())
         print(f"照合: {'一致（' + str(man['files']) + ' ファイル）' if ok else '一致しません'}")
         return 0 if ok else 1
+    if a.cmd == "copy":
+        try:
+            man = json.loads(Path(a.manifest).read_text(encoding="utf-8"))
+            rc, lines = copy(root, a.dest, man)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print(f"エラー: 写しを作れませんでした（原本は変えていません）: {e}", file=sys.stderr)
+            return 2
+        print("\n".join(lines))
+        return rc
     secrets, found, binary = scan(root)
     print(f"機密の疑い（製品の機密検査）: {len(secrets)} ファイル" + ("" if not secrets else "\n  " + "\n  ".join(secrets)))
     for k, v in found.items():

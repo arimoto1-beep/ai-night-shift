@@ -20,7 +20,7 @@ from ai_night_shift.ledger import Ledger
 from systest import runner
 from tests.test_t009 import J
 
-ALL = ("t013_part1", "t013_part2", "t013_mismatch", "t013_retest")
+ALL = ("t013_part1", "t013_part2", "t013_mismatch", "t013_retest", "review_assist")
 
 
 class Base(unittest.TestCase):
@@ -81,10 +81,10 @@ class Scenarios(Base):
         scen, _ = runner.load_scenario("t013_part1")
         r = self.run_scen(scen)
         steps = {s["id"]: s for s in r.result["steps"]}
-        for sid in ("2-1#2", "2-1#3", "2-1#4", "2-1#8", "2-2#11", "2-2#12", "2-3#15a", "2-3#19", "2-3#21a", "2-4#23", "2-4#24", "2-4#25", "2-4#28"):
+        for sid in ("2-1#2", "2-1#3", "2-1#4", "2-1#8", "2-2#11", "2-2#12", "2-3#15a", "2-3#19", "2-4#23", "2-4#24", "2-4#25", "2-4#28"):
             self.assertEqual(steps[sid]["verdict"], "pass", sid)                     # C7
             self.assertIsNone(steps[sid]["actual"]["confirm"], sid)
-        for sid in ("2-1#5", "2-3#16c-17", "2-4#30"):                                  # C8：n と答えた
+        for sid in ("2-1#5", "2-3#16c-17", "2-3#21a", "2-4#30"):                       # C8：n と答えた（2-3#21a はまとめての合格。確認の補助で、確認画面に進むよう変更）
             self.assertEqual(steps[sid]["actual"]["answer"], "n", sid)
             self.assertEqual(steps[sid]["verdict"], "pass", sid)
             self.assertTrue(any(c["check"] == "y と答える前は、状態が変わらない" and c["ok"] for c in steps[sid]["checks"]), sid)

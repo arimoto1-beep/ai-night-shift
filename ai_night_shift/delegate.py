@@ -23,6 +23,7 @@ ACTIVE = ("requested", "received")
 DL_RE = re.compile(r"(?i)DL\d+")
 MARK_RE = re.compile(r"依頼ID\s*[:：]\s*(DL\d+)")
 ROLE_JA = {"report": "報告書", "test": "試験記録", "artifact": "成果物"}
+EVAL_RX = re.compile(r"満たしていない|満たさない|満たせていない|未達|確認できていない|未確認|未実施|一部|満たした|満たす|満たしている|達成")
 NOT_VERIFIED = ["報告書の主張の正しさ", "試験が実際に実行されたこと・その結果", "コミットの実在と内容（人間が確認する）", "完了条件の達成"]
 
 
@@ -123,6 +124,50 @@ class Delegations:
 
     def request_ref(self, rec):
         return dict(rec["request"], role="request", name=Path(rec["request"]["path"]).name)
+
+    def report_text(self, rec):
+        """最新の取り込みの報告書の本文（指紋が記録と一致するときだけ）。なければ None。"""
+        sub = rec["submissions"][-1] if rec["submissions"] else None
+        ref = next((f for f in (sub or {}).get("files", []) if f["role"] == "report"), None)
+        if not ref or self._recheck(ref):
+            return None
+        with open(ref["path"], "rb") as fh:
+            return fh.read(CAP + 1).decode("utf-8", errors="replace")
+
+    def findings(self, rec):
+        """報告書の、完了条件ごとの評価と根拠の記載を抜き出す（外部AIの自己申告をそのまま示すだけ。AI は使わない・検証しない）。
+        {条件ID: {"eval": 評価, "basis": 根拠}}。記載が見つからない条件は含めない。"""
+        text = self.report_text(rec)
+        if not text:
+            return {}
+        ids = {c["id"] for c in rec["criteria"]}
+        out, lines = {}, text.splitlines()
+        for ln in lines:                                   # 1. 表の行（先頭の欄が条件ID：「| C1 … | 満たした | 根拠 |」）
+            if not ln.lstrip().startswith("|"):
+                continue
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            m = re.match(r"[*_\s]*(C\d{1,2})(?!\d)", cells[0], re.I)
+            cid = m.group(1).upper() if m else None
+            if cid in ids and cid not in out and len(cells) >= 2:
+                ev = cells[1] if len(cells) > 2 else ((EVAL_RX.search(cells[1]) or [""])[0] or "（評価の語なし）")
+                out[cid] = {"eval": ev, "basis": " | ".join(cells[2:]) if len(cells) > 2 else cells[1]}
+        head = re.compile(r"^\s*(?:[-*+]\s+|#{1,6}\s+|\d+[.)]\s+)?[*_]*\s*(C\d{1,2})(?!\d)[*_]*\s*(?:[.:：、)）]|\s)", re.I)
+        for k, ln in enumerate(lines):                     # 2. 条件IDで始まる行と、続く行（空行・見出し・次の条件まで）
+            m = head.match(ln)
+            cid = m.group(1).upper() if m else None
+            if cid not in ids or cid in out:
+                continue
+            block = [ln[m.end():].strip()]
+            for nx in lines[k + 1:k + 12]:
+                if not nx.strip() or nx.lstrip().startswith(("#", "|")) or head.match(nx):
+                    break
+                block.append(nx.strip())
+            body = " ".join(b for b in block if b)
+            out[cid] = {"eval": (EVAL_RX.search(body) or [""])[0] or "（評価の語なし）", "basis": body}
+        for v in out.values():
+            for k in v:
+                v[k] = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f]", " ", v[k])).strip()[:1200]
+        return out
 
     @staticmethod
     def digest(rec, sub):

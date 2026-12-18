@@ -260,7 +260,7 @@ class C7_Check(DE):
         self.start_received()
 
     def test_confirm_request_starts_a_walkthrough_that_shows_each_criterion(self):
-        for t in ("DL001を確認したい", "全部合格", "すべて合格にして"):
+        for t in ("DL001を確認したい", "全部合格だと思う"):          # 「すべて合格」は、まとめての答えとして確認画面に進む（test_review_assist）
             self.eng.walk = None
             rep = self.eng.handle(t)
             self.assertIsNone(rep.confirm, t)

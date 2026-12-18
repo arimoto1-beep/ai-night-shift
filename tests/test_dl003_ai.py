@@ -253,7 +253,7 @@ class Walkthrough(AI):
 
     def test_answers_that_are_not_exactly_the_three_words_do_not_advance(self):
         self.eng.handle("DL001を確認したい")
-        for t in ("はい", "OK", "合格じゃない", "合格かな？", "たぶん合格", "承認します", "yes", "全部合格", "C2は合格"):
+        for t in ("はい", "OK", "合格じゃない", "合格かな？", "たぶん合格", "承認します", "yes"):     # 「全部合格」「C2は合格」は、まとめての答え（test_review_assist）
             rep = self.eng.handle(t)
             self.assertEqual(rep.kind, "ask", t)
             self.assertIsNone(rep.confirm, t)

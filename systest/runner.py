@@ -316,8 +316,8 @@ class Runner:
         text = self._fill(st["say"])
         if "fake" in st and not self.real:
             fk = st["fake"] if isinstance(st["fake"], list) else [st["fake"]]
-            self.adapter.responses.extend(json.dumps(self._fill({"mode": "command", "ops": [], "clarify": "", "reply": "", **f}), ensure_ascii=False)
-                                          for f in fk)
+            self.adapter.responses.extend(json.dumps(self._fill(f if "answer" in f else {"mode": "command", "ops": [], "clarify": "", "reply": "", **f}), ensure_ascii=False)
+                                          for f in fk)          # {"answer": …}：条件の確認の途中の質問への回答（そのまま返す）
         in_walk = bool(self.eng.walk)
         self.log(f"> {text}")
         rep = self.eng.handle(text)

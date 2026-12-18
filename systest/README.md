@@ -108,3 +108,8 @@ python -m systest.review_real_ai --real-ai    # Fake の事前確認 → 実 AI 
 ```
 
 `"running": "T001"` は、別のプロセスに T001 の実行権を持たせます（AI の応答を待っている実行と同じ状態。AI は呼びません）。`"running": "kill"` は、そのプロセスを強制終了します（異常終了。実行権のファイルは残ります）。試験の終わりに、模擬のプロセスは必ず終了させます。使用例は `scenarios/parallel_busy.json` です。
+
+## 複数の仕事の同時実行（段階 3）
+
+- シナリオ `systest/scenarios/parallel_runs.json`（Fake。設定 → 同時実行 → 依存のある仕事 → 上限 → 停止 → 再開）。
+- 実 AI による最小限の試験：`python -m systest.parallel_real_ai`（既定は Fake だけのリハーサル。`--real-ai` は、利用者が端末で `y` と答えたときだけ）。手順と合否の基準は [実行の手順](../docs/product/PARALLEL_REAL_AI_PROCEDURE.md)。

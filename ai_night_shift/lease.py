@@ -141,3 +141,55 @@ def _reclaim(data, item, p):
 def recover(data):
     """持ち主のいない実行権を、すべて回収する。戻り値：利用者に示す文の一覧。"""
     return [_reclaim(data, i, _path(data, i)) for i, info, live, mine in all_leases(data) if not live and not mine]
+
+
+# ---------------------------------------------------------------- まとめた実行（複数の仕事の同時実行）
+def _batch_path(data):
+    return Path(data) / "runs" / "batch.json"
+
+
+def batch_live(data):
+    """いま進んでいる、まとめた実行の記録（調整役のプロセスが生きているもの）。なければ None。"""
+    info = _read(_batch_path(data))
+    return info if info and owner_alive(info) else None
+
+
+def batch_begin(data, batch, n):
+    """まとめた実行を始める。ほかのプロセスのものが進んでいれば StoreError。"""
+    p = _batch_path(data)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    cur = batch_live(data)
+    if cur and not (cur.get("pid") == os.getpid() and cur.get("start") == proc_start(os.getpid())):
+        raise StoreError("ほかの実行が進行中です。終わるのを待つか、止めるなら ans stop")
+    write_json_atomic(p, {"id": batch, "pid": os.getpid(), "start": proc_start(os.getpid()), "ts": iso(utc_now()), "max": n})
+    try:
+        (Path(data) / "runs" / "stopping.json").unlink()        # 前の実行の、止まる印
+    except FileNotFoundError:
+        pass
+
+
+def batch_end(data, batch):
+    info = _read(_batch_path(data))
+    if info and info.get("id") == batch:
+        try:
+            _batch_path(data).unlink()
+        except FileNotFoundError:
+            pass
+
+
+def set_stopping(data, batch, reason):
+    """全体を止める条件に当たった印を残す（最初の原因を残す）。枠の確保と同じロックの中で書くので、印の後に新しい意図は書かれない。"""
+    from .fsutil import APPEND_LOCK, APPEND_TIMEOUT, hold
+    p = Path(data) / "runs" / "stopping.json"
+    with hold(data, APPEND_LOCK, timeout=APPEND_TIMEOUT):
+        cur = _read(p)
+        if cur and cur.get("batch") == batch:
+            return
+        p.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(p, {"batch": batch, "reason": str(reason)[:300], "ts": iso(utc_now())})
+
+
+def stopping(data, batch):
+    """この実行（batch）に、止まる印があれば、その理由。なければ ""。"""
+    info = _read(Path(data) / "runs" / "stopping.json")
+    return (info.get("reason") or "止まる条件") if info and info.get("batch") == batch else ""

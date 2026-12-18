@@ -1,0 +1,21 @@
+{"name": "parallel_runs", "title": "複数の仕事の同時実行：最大同時実行数の設定（既定 1）／同時に実行／上限は全体で共有／人間の確認・採用は変わらない／実行中はほかの実行を始めない",
+ "source": "docs/product/PARALLEL_RUNS.md（段階 3）", "ai": "none",
+ "note": "ans run が、仕事ごとの実行のプロセスを起動する（Fake。実 AI は呼ばない）。1 回の実行の上限は既定の 6 回で、3 つの仕事（各 2 回）がちょうど収まる。",
+ "setup": [{"ans": ["add", "一つ目の仕事"]}, {"ans": ["add", "二つ目の仕事"]}, {"ans": ["add", "三つ目の仕事"]}, {"ans": ["add", "四つ目の仕事"]}, {"ans": ["plan", "--fake"]}],
+ "steps": [
+  {"id": "#1", "ans": ["parallel"], "note": "既定は 1", "expect": {"rc": 0, "contains": ["設定 1", "いま使われる数 1"]}},
+  {"id": "#2", "ans": ["parallel", "2"], "note": "確認なしでは変えない（端末でない入力）", "expect": {"rc": 2, "contains": ["何も変更していません"]}},
+  {"id": "#3", "ans": ["parallel", "9", "--yes"], "expect": {"rc": 2}},
+  {"id": "#4", "ans": ["parallel", "2", "--yes"], "expect": {"rc": 0, "contains": ["上限は増えません", "あと 1 回が完了しえます", "最大同時実行数を 2 にしました"]}, "required": true},
+  {"id": "#5", "ans": ["run", "--fake"], "note": "許可のない仕事は、同時実行でも実行しない", "expect": {"rc": 0, "state": {"T001": "ready", "T002": "ready"}, "ai_calls": 0}},
+  {"id": "#6", "ans": ["allow", "T001", "T002", "T003", "--yes"], "expect": {"rc": 0}, "required": true},
+  {"id": "#7", "running": "T004", "note": "別のプロセスが T004 を実行中"},
+  {"id": "#8", "ans": ["run", "--fake"], "note": "ほかの実行が進んでいる間は、始めない", "expect": {"rc": 2, "contains": ["ほかの仕事を実行中です"], "state": {"T001": "ready"}, "ai_calls": 0}},
+  {"id": "#9", "running": "kill"},
+  {"id": "#10", "ans": ["run", "--fake"], "note": "3 つを、最大 2 つずつ同時に", "expect": {"rc": 0, "contains": ["同時に実行する仕事の数: 最大 2", "T001: 実行しました", "T002: 実行しました", "T003: 実行しました"],
+    "state": {"T001": "accepted", "T002": "accepted", "T003": "accepted", "T004": "ready"}, "ai_calls": 6}},
+  {"id": "#11", "ans": ["adopt", "T001", "--yes"], "note": "人間の確認の記録がなければ、採用できない（従来どおり）", "expect": {"rc": 2, "state": {"T001": "accepted"}}},
+  {"id": "#12", "ans": ["parallel", "1", "--yes"], "expect": {"rc": 0, "contains": ["最大同時実行数を 1 にしました"]}},
+  {"id": "#13", "ans": ["allow", "T004", "--yes"], "expect": {"rc": 0}},
+  {"id": "#14", "ans": ["run", "--fake"], "note": "1 に戻すと、従来どおり 1 つずつ", "expect": {"rc": 0, "not_contains": ["同時に実行する仕事の数"], "state": {"T004": "accepted"}, "ai_calls": 2}}
+ ]}

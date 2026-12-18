@@ -14,7 +14,7 @@ from .inbox import Inbox, data_dir
 COMMANDS = ["add", "list", "show", "import", "amend", "redact", "delete", "doctor", "init", "version",
             "plan", "backlog", "item", "move", "cancel", "questions", "answer", "release", "ledger", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "stop", "runs", "classify", "start", "status", "talk",
             "result", "review", "morning", "revise", "revert", "adopt", "confirm", "env-survey", "export", "night", "enable-unattended", "disable-unattended",
-            "delegate", "receive", "reject", "delegations", "delegation"]
+            "delegate", "receive", "reject", "delegations", "delegation", "parallel", "run-worker"]
 
 
 def _out(s=""):
@@ -546,7 +546,7 @@ def _env(policy):
     return NoExecEnv(work_dir())
 
 
-def _runner(args, box):
+def _runner(args, box, run_id=None):
     from .ai import RuleFake
     from .inbox import package_dir
     from .ledger import Ledger, load_policy
@@ -558,8 +558,59 @@ def _runner(args, box):
     if profile:
         ad = _real_adapter(profile)
         _preflight_or_stop(ad)
-        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=profile, env=_env(policy), reference=_reference(args), reference_name=_refname(args))
-    return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", env=_env(policy), reference=_reference(args), reference_name=_refname(args))
+        return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=profile, env=_env(policy), reference=_reference(args), reference_name=_refname(args), run_id=run_id)
+    return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", env=_env(policy), reference=_reference(args), reference_name=_refname(args), run_id=run_id)
+
+
+def _run_lines(args, box, r, ids):
+    """仕事を実行する。最大同時実行数が 2 以上なら、仕事ごとの実行のプロセスで同時に進める（既定は 1：従来どおり 1 つずつ）。"""
+    from . import parallel
+    n, why = parallel.effective(box.data, r.policy)
+    if why:
+        _out(why)
+    if n <= 1:
+        return r.run_all(ids)
+    _out(f"同時に実行する仕事の数: 最大 {n}（上限は、すべての実行で共有します。互いに関係する仕事は、同時には実行しません）")
+    return parallel.run_batch(r, ids, n, fake=bool(args.fake), reference=getattr(args, "reference", None))
+
+
+def cmd_run_worker(args, box):
+    """内部用：まとめた実行の中の、仕事 1 つ分の実行（調整役の ans run・ans resume が起動する）。"""
+    from . import lease, parallel
+    from .ledger import BudgetStop
+    r = _runner(args, box, run_id=args.batch)
+    r.t0 = args.t0                              # 実行の時間の上限は、まとめた実行の開始から数える
+    r.batch = True
+    for line in r.run_all([args.id], keep_stop=True):
+        _out(line)
+    if isinstance(r.last_stop, BudgetStop):
+        lease.set_stopping(box.data, args.batch, r.last_stop.reason)
+    return parallel.WORKER_STOP if (r.last_stop is not None or r.stop_file.exists()) else 0
+
+
+def cmd_parallel(args, box):
+    """最大同時実行数の表示と設定（AI は呼ばない）。"""
+    from . import parallel
+    pol = _policy(box)
+    if args.n is None:
+        n, why = parallel.effective(box.data, pol)
+        _out(f"最大同時実行数: 設定 {parallel.setting(box.data)} ／ 設定できる最大 {parallel.ceiling(pol)} ／ いま使われる数 {n}" + (f"（{why}）" if why else ""))
+        _out("変えるには: ans parallel 数（1 にすると、従来どおり 1 つずつ実行します）")
+        return 0
+    if args.n < 1 or args.n > parallel.ceiling(pol):
+        raise StoreError(f"最大同時実行数は 1 〜 {parallel.ceiling(pol)} です")
+    _out(f"最大同時実行数を {parallel.setting(box.data)} から {args.n} にします。")
+    if args.n > 1:
+        _out("  ・呼び出し回数の上限（1 回の実行・1 日・累計など）は、同時に実行する仕事の全体で共有します。上限は増えません")
+        _out("  ・同じ時間に使う量は増えます（利用枠の消費が速くなります）")
+        _out(f"  ・止まる条件（停止の依頼・上限・安全停止など）に当たった後も、実行中の呼び出しは完了を待ちます（最大で、あと {args.n - 1} 回が完了しえます）")
+        _out("  ・互いに関係する仕事（先にやること・関連・製品全体の条件）は、同時には実行しません。無人運用（夜勤）は 1 つずつのままです")
+        _out("  ・仕事ごとの実行の許可（ans allow）・確認・採用は、これまでと同じです")
+    if not _yes_or_ask(args, "この設定にしますか？"):
+        return 1
+    parallel.set_setting(box.data, args.n, pol)
+    _out(f"最大同時実行数を {args.n} にしました")
+    return 0
 
 
 def _show_prompts(args, box, what):
@@ -602,9 +653,10 @@ def cmd_run(args, box):
     ids = [bl.resolve_item(x) for x in args.ids] or None
     r = _runner(args, box)
     _show_limits(r, box, brief=args.brief)
-    for line in r.run_all(ids):
+    lines = _run_lines(args, box, r, ids)
+    for line in lines:
         _out(line)
-    if not r.log:
+    if not lines:
         _out("実行できる仕事はありません（実行を許可した仕事だけが対象です。ans allow）")
     _show_limits(r, box, after=True)
     return 0
@@ -628,7 +680,7 @@ def cmd_resume(args, box):
         _out("途中の実行はありません")
         return 0
     _show_limits(r, box)
-    for line in r.run_all(ids):
+    for line in _run_lines(args, box, r, ids):
         _out(line)
     _show_limits(r, box, after=True)
     return 0
@@ -676,8 +728,8 @@ def cmd_night(args, box):
         from . import lease
         for m in lease.recover(d):
             _out(m)
-        if lease.others(d):
-            _out("他の実行中のため、何もしませんでした（実行中の仕事: " + ", ".join(sorted(lease.others(d))) + "）")
+        if lease.others(d) or lease.batch_live(d):
+            _out("他の実行中のため、何もしませんでした（実行中の仕事: " + (", ".join(sorted(lease.others(d))) or "なし") + "）")
             return 0
         try:
             r = _runner(args, box)
@@ -737,7 +789,9 @@ def cmd_disable_unattended(args, box):
 
 
 def cmd_stop(args, box):
-    (box.data / "STOP").write_text("stop", encoding="utf-8")
+    box.data.mkdir(parents=True, exist_ok=True)
+    with fsutil.hold(box.data, fsutil.APPEND_LOCK, timeout=fsutil.APPEND_TIMEOUT):      # 呼び出しの枠の確保と同じ短いロックの中で書く：この後に確保される呼び出しは、必ず停止の依頼を見る
+        (box.data / "STOP").write_text("stop", encoding="utf-8")
     _out("停止を依頼しました。実行中なら、次の区切りで状態を保存して止まります（続きは ans resume）")
     return 0
 
@@ -1509,6 +1563,16 @@ def build():
     p.add_argument("--profile")
     p.add_argument("--fake", action="store_true")
     sub.add_parser("stop", help="実行中の実行を、次の区切りで止める")
+    p = sub.add_parser("parallel", help="最大同時実行数の表示と設定（既定 1。AI は呼ばない）")
+    p.add_argument("n", nargs="?", type=int, help="最大同時実行数（省略すると、今の設定を表示）")
+    p.add_argument("--yes", action="store_true", help="確認に答えずに進める（非対話の明示）")
+    p = sub.add_parser("run-worker", help=argparse.SUPPRESS)      # 内部用（ans run・ans resume が起動する）
+    p.add_argument("id")
+    p.add_argument("--batch", required=True)
+    p.add_argument("--t0", type=float, required=True)
+    p.add_argument("--profile")
+    p.add_argument("--fake", action="store_true")
+    p.add_argument("--reference")
     sub.add_parser("runs", help="実行の記録と、完了できなかった理由の内訳")
     p = sub.add_parser("classify", help="仕事に必要な能力を AI に判断させる（利用者は指定しない）")
     p.add_argument("--show-prompt", action="store_true", help="AI を呼ばず、送る内容をそのまま表示する")
@@ -1584,12 +1648,12 @@ def build():
     return ap
 
 
-LOCKED = {"start", "amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export", "delegate", "receive", "reject"}      # review・morning は、夜勤の実行中でも読めるよう、自分で短く試す（_read_lock）
+LOCKED = {"parallel", "run-worker", "start", "amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export", "delegate", "receive", "reject"}      # review・morning は、夜勤の実行中でも読めるよう、自分で短く試す（_read_lock）
 
 
 # ---- 実行中の仕事（実行権）があるときの扱い。仕事の実行は、AI の応答を待つ間は全体のロックを手放すので、ここで守る ----
 RUNNERS = {"run", "resume"}        # 同時に実行する仕事は 1 つ（既定）。ほかの実行が進んでいる間は、始めない
-EXCLUSIVE = {"start", "amend", "redact", "delete", "import", "plan", "ai-check", "fix", "undo", "classify", "release", "env-survey", "doctor"}     # 全体を作り変える・設定を変える操作：実行中は行わない
+EXCLUSIVE = {"parallel", "start", "amend", "redact", "delete", "import", "plan", "ai-check", "fix", "undo", "classify", "release", "env-survey", "doctor"}     # 全体を作り変える・設定を変える操作：実行中は行わない
 ITEM_SCOPED = {"cancel", "answer", "allow", "result", "revise", "revert", "adopt", "confirm", "delegate", "receive", "reject"}                # 対象の仕事が実行中なら行わない（ほかの仕事には行える）
 # 上のどれでもない操作（revoke・move・list・export）と、ロックを取らない操作（add・stop・一覧）は、実行中でも行える。
 # 許可の取り消し（revoke）と停止（stop）は、実行側が次の区切りで従う。
@@ -1627,12 +1691,19 @@ def _busy_check(args, box):
     for m in lease.recover(box.data):
         _out(m)
     busy = lease.others(box.data)
+    cmd = args.cmd
+    batch = lease.batch_live(box.data)
+    if cmd == "run-worker":      # 実行のプロセス：自分の調整役が生きているときだけ（同じ調整役のほかの実行とは、同時に進む）
+        if not batch or batch.get("id") != args.batch:
+            raise StoreError("まとめた実行の調整役が見つかりません。実行していません")
+        return
+    if batch and cmd in RUNNERS and not busy:
+        raise StoreError("ほかの実行が進行中です。同時に行える実行は 1 つです。終わるのを待つか、止めるなら ans stop")
     if not busy:
         return
     ids = ", ".join(sorted(busy))
-    cmd = args.cmd
     if cmd in RUNNERS:
-        raise StoreError(f"ほかの仕事を実行中です（{ids}）。同時に実行する仕事は 1 つです。終わるのを待つか、止めるなら ans stop")
+        raise StoreError(f"ほかの仕事を実行中です（{ids}）。同時に実行する仕事は 1 つです（複数を同時に進めるのは、1 回の ans run の中だけです。ans parallel）。終わるのを待つか、止めるなら ans stop")
     if cmd in EXCLUSIVE:
         raise StoreError(f"仕事を実行中です（{ids}）。この操作は、実行が終わってから行ってください（止めるなら ans stop）")
     if cmd in ITEM_SCOPED:

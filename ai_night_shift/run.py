@@ -209,6 +209,7 @@ class Runner(Organizer):
         self.store = RunStore(box.data)
         self.stop_file = Path(box.data) / "STOP"
         self.leased = None           # いま実行権を持って実行している仕事
+        self.batch = False           # まとめた実行（複数の仕事の同時実行）の中の、1 つ分の実行か
         self.discovered = 0
         self.unattended = False    # 夜勤（無人）の実行か。True なら、夜勤の許可（ans allow --night）がある仕事だけを実行する
         self.last_stop = None      # 全体を止めた BudgetStop（QuotaPause・Halt を含む）。夜勤セッションが停止の種類を見分けるのに使う
@@ -342,8 +343,13 @@ class Runner(Organizer):
     # ---- 1仕事の直接実行 ----
     def before_reserve(self):
         """呼び出しの枠を確保する直前（確保と同じロックの中）。仕事の実行中に停止の依頼があれば、新しい呼び出しをしない。"""
-        if self.leased and self.stop_file.exists():
+        if not self.leased:
+            return
+        if self.stop_file.exists():
             raise StopRequested("停止の依頼がありました")
+        why = lease.stopping(self.box.data, self.run_id)       # 同時に実行しているほかの仕事が、全体を止める条件に当たった
+        if why:
+            raise BudgetStop("同時に実行していたほかの仕事が止まったため、新しい呼び出しをしません（" + why + "）")
 
     def run_item(self, iid):
         """仕事を 1 つ実行する。実行権を取り、終わったら（完了・中断のどちらでも）放す。"""
@@ -394,6 +400,8 @@ class Runner(Organizer):
             elif isinstance(e, ResponseFailure):
                 cat = "unknown"       # AI の応答が得られなかった：原因は特定できない（内部の上限 budget とは区別する）
             rec["interrupted"] = {"category": cat, "reason": reason, "ts": iso(utc_now())}
+            if self.batch and isinstance(e, BudgetStop):       # 同時に実行しているほかの仕事に、止まる条件に当たったことを、すぐ知らせる
+                lease.set_stopping(self.box.data, self.run_id, reason)
             self.store.save(rec)
             cur = self.bl.get_item(iid)
             if cur["state"] == "running":      # 状態は元に戻す（実行の記録が途中であることを示す。再開できる）

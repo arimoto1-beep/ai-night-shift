@@ -538,11 +538,11 @@ def _refname(args):
 def _env(policy):
     """実行方式（policy の exec_mode）から環境を作る。標準は no_exec（環境の構築は不要）。未知の方式・まだ使えない方式は、止める（弱い方式への自動の切り替えはしない）。"""
     from .env import NoExecEnv
-    from .inbox import package_dir
+    from .inbox import work_dir
     mode = policy.get("exec_mode", "no_exec")
     if mode != "no_exec":
         raise StoreError(f"実行方式 {mode} は、この版では使えません（標準の no_exec のみ。実行を伴う方式は、その環境での能力の確認と承認が済んでから有効にします）")
-    return NoExecEnv(package_dir().parent / "ai_night_shift_work")
+    return NoExecEnv(work_dir())
 
 
 def _runner(args, box):
@@ -1123,6 +1123,12 @@ def cmd_receive(args, box):
     from .permits import content_hash
     if content_hash(it) != rec["item_hash"]:
         _out("  【注意】依頼のあとで、仕事の内容が変わっています。取り込みは記録しましたが、このままでは採用できません")
+    from .delegate import triage_lines
+    tri = dl.triage(rec)
+    if tri["overall"]:
+        _out("  【警告】報告と証跡に、食い違い・人間の判断が要る点があります。まとめての合格はできません（条件を 1 つずつ確かめてください）")
+    for ln in triage_lines(tri):
+        _out("  " + ln)
     _out(f"次は、完了の条件ごとの確認: ans confirm {rec['id']} pass --criterion C1 …（まとめて: --all）。内容は ans delegation {rec['id']}")
     return 0
 
@@ -1135,7 +1141,8 @@ def _dl_confirm(args, box):
     dl = _dl(box)
     for m in dl.reconcile():
         _out(m)
-    rec, ids = dl.confirm(args.id, args.result, args.criterion, " ".join(args.note or []), expect=args.expect)
+    rec, ids = dl.confirm(args.id, args.result, args.criterion, " ".join(args.note or []), expect=args.expect,
+                          mode="bulk" if (args.all or args.bulk) else "individual")
     _out(f"記録しました（人間の確認。AI夜勤の機械的な検証ではありません）: {', '.join(ids)} = {'合格' if args.result == 'pass' else '不合格'}")
     left = [k for k, v in dl.check_state(rec).items() if v != "pass"]
     _out("すべての完了の条件が合格です。採用は ans adopt " + rec["id"] if not left else "合格していない条件: " + ", ".join(left))
@@ -1528,7 +1535,8 @@ def build():
     p.add_argument("--dest", help="取り出した場所（省くと、その版の直近の取り出し先）。ファイルが版と同一か確かめる")
     p.add_argument("--evidence", help="実行結果のファイル（名前・指紋・冒頭を記録）")
     p.add_argument("--criterion", action="append", metavar="C1", help="（委託 DL… の確認）確認する完了の条件。複数可")
-    p.add_argument("--all", action="store_true", help="（委託 DL… の確認）すべての完了の条件に同じ結果を記録する")
+    p.add_argument("--all", action="store_true", help="（委託 DL… の確認）すべての完了の条件に同じ結果を記録する（要確認の条件があると、合格は記録できない）")
+    p.add_argument("--bulk", action="store_true", help="（委託 DL… ）--criterion の条件を、まとめての答えとして記録する（対話用。要確認の条件の合格は記録できない）")
     p.add_argument("--expect", help="（委託 DL… ）確認画面で見せた内容の指紋。いまの内容と違えば記録しない（対話用）")
     p = sub.add_parser("export", help="コードの成果物の版を、指定した場所へ取り出す（実行はしない。上書きしない）")
     p.add_argument("id")

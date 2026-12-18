@@ -49,3 +49,19 @@
 | REVIEW-05 | 人間が納得した場合は、複数の完了条件を一括で合格にできるようにする。 | [R-07-05](REQUIREMENTS.md#r-07) |
 | REVIEW-06 | 個別の不合格・保留も可能にする。 | [R-07-05](REQUIREMENTS.md#r-07) |
 | REVIEW-07 | 最終的な採用は、引き続き人間が判断する。 | [R-07-05](REQUIREMENTS.md#r-07) |
+
+<a id="review-exceptions"></a>
+
+## 例外中心の確認
+
+出典は人間からの方針（2026-12-18。[調査文書](design/HUMAN_TIME_MINIMIZATION.md) の「人間の注意は例外にだけ使う」という設計原則への賛成と、進め方の指示）。[REVIEW-01〜07](#review-assist) の成果を保持したうえで進める。設計・試作・試験の結果は [例外中心の確認](product/REVIEW_EXCEPTIONS.md)、採否の根拠は [設計判断](DECISIONS.md#review-exceptions) を参照する。実 AI の試験・本体データの変更・main へのマージ・push・正式採用は、この方針の範囲外。
+
+| ID | 人間からの方針 | 関連する確定済み要求 |
+| --- | --- | --- |
+| EXC-01 | 一括合格は維持し、例外のある条件だけ個別判断を必要とする。 | [REVIEW-05・06](#review-assist)、[R-07-05](REQUIREMENTS.md#r-07) |
+| EXC-02 | 既存の必須検証や安全機構は省略しない。節約モードでの R0 への変更は保留する。 | [R-06-03](REQUIREMENTS.md#r-06) |
+| EXC-03 | 作業領域の衝突と、報告書と試験記録の矛盾を警告しない問題は、先行して修正する。 | [R-06-03](REQUIREMENTS.md#r-06) |
+| EXC-04 | 例外検出は単純なキーワード判定に依存せず、可能な限り構造化された証跡を Python で照合する。 | [R-06-03](REQUIREMENTS.md#r-06) |
+| EXC-05 | 確認できないものを確認済みとして扱わない。 | [R-06-03](REQUIREMENTS.md#r-06) |
+| EXC-06 | 技術的な仮定は記録して進めてよいが、権限・安全性・費用・要求の本質に関わる判断は人間に委ねる。 | [R-05-04](REQUIREMENTS.md#r-05) |
+| EXC-07 | 例外の見逃しと過剰検出についても検証する。 | [R-06-03](REQUIREMENTS.md#r-06) |

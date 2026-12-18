@@ -18,7 +18,7 @@ from collections import deque
 
 from . import settings
 from .backlog import Backlog
-from .delegate import ACTIVE as DL_ACTIVE, Delegations, ROLE_JA, STATUS_JA, next_step, summary_line
+from .delegate import ACTIVE as DL_ACTIVE, Delegations, ROLE_JA, STATUS_JA, TRIAGE_JA, next_step, summary_line
 from .fsutil import StoreError
 from .ledger import BudgetStop, Ledger
 from .organize import Organizer
@@ -192,14 +192,15 @@ def _unq(p):
 def parse_check(t):
     """「C1〜C3は合格、C4は不合格」「C3は保留、ほかは合格」「すべて合格」の形だけ。文全体が一致したときだけ（単語が含まれるだけでは合否にしない）。
     {"dl": 番号|None, "marks": [[結果, [条件…]]…], "hold": [条件…], "rest": 名前を挙げなかった条件の結果|None} か、None。
-    rest（ほか・残り・すべて）は、呼ぶ側が「まだ合格になっていない、名前を挙げなかった条件」に置き換える。"""
+    rest（ほか・残り・すべて）は、呼ぶ側が「まだ合格になっていない、名前を挙げなかった条件」に置き換える。
+    ranged（C1〜C5 のように範囲で挙げた条件）と rest は「まとめての答え」。要確認の条件の合格には使えない（1 つずつ名前を挙げる）。"""
     t = unicodedata.normalize("NFKC", t).strip().rstrip("。.!！ ")
     if not _plain_request(t):
         return None
     m = CHECK_RX.fullmatch(t)
     if not m:
         return None
-    marks, rest = {"pass": [], "fail": [], "hold": []}, set()
+    marks, rest, ranged = {"pass": [], "fail": [], "hold": []}, set(), []
     for sm in SEG_RX.finditer(m.group(2)):
         res = RESULT_OF[sm.group(2)]
         ids = [x.upper() for x in re.findall(CRIT_ID, sm.group(1))]
@@ -211,12 +212,13 @@ def parse_check(t):
             if not 1 <= a <= b <= 40:
                 return None
             ids = [f"C{k}" for k in range(a, b + 1)]
+            ranged += ids
         marks[res] += ids
     if len(rest) > 1 or set(marks["pass"]) & set(marks["fail"]) or set(marks["hold"]) & (set(marks["pass"]) | set(marks["fail"])):
         return None
     return {"dl": m.group(1).upper() if m.group(1) else None,
             "marks": [[r, list(dict.fromkeys(v))] for r, v in (("fail", marks["fail"]), ("pass", marks["pass"])) if v],
-            "hold": list(dict.fromkeys(marks["hold"])), "rest": next(iter(rest), None)}
+            "hold": list(dict.fromkeys(marks["hold"])), "rest": next(iter(rest), None), "ranged": list(dict.fromkeys(ranged))}
 
 
 def parse_receive(t):
@@ -261,7 +263,7 @@ def deleg_fast(t):
         return [{"op": "receive", "dl": r["dl"], "files": r["files"], "bad": r["bad"], "commit": r.get("commit", ""), "repo": r.get("repo", "")}]
     c = parse_check(t)
     if c is not None:
-        return [{"op": "check", "dl": c["dl"], "marks": c["marks"], "hold": c["hold"], "rest": c["rest"]}]
+        return [{"op": "check", "dl": c["dl"], "marks": c["marks"], "hold": c["hold"], "rest": c["rest"], "ranged": c["ranged"]}]
     m = ADOPT_RX.fullmatch(t)
     if m:
         return [{"op": "adopt", "ref": (m.group(1) or "").upper()}]
@@ -374,7 +376,7 @@ EXPLAIN_RULES = """あなたは「AI夜勤」の確認の手伝いです。利�
 """
 
 
-def explain_prompt(rec, fd, cur, question, last, report, machine, state):
+def explain_prompt(rec, fd, cur, question, last, report, machine, state, tri=None):
     """条件の確認の途中の質問に答えるための資料（読み取りだけ。答えは記録・合否に使わない）。"""
     ja = {"none": "未確認", "pass": "合格", "fail": "不合格", "stale": "確認し直し"}
     L = [EXPLAIN_RULES, f"## 委託\n{rec['id']}（仕事 {rec['item']} {rec['title']}／委託先 {rec['target']}）",
@@ -383,6 +385,8 @@ def explain_prompt(rec, fd, cur, question, last, report, machine, state):
         f = fd.get(c["id"])
         L.append(f"{c['id']}（いま: {ja.get(state.get(c['id']), '未確認')}）{c['text']}")
         L.append(f"   報告: {f['eval']}｜根拠: {f['basis'][:400]}" if f else "   報告: （記載が見つかりません）")
+        if tri:
+            L.append(f"   機械の照合: {TRIAGE_JA[tri[c['id']]['status']]}" + ("（" + "／".join(tri[c["id"]]["reasons"])[:200] + "）" if tri[c["id"]]["reasons"] else ""))
     L.append(f"## 利用者が今見ている条件: {cur}")
     L.append("## 機械の検証（AI夜勤が確かめたこと）: " + "、".join(machine["verified"]) + "\n確かめていないこと: " + "、".join(machine["not_verified"]))
     L.append("## 報告書（先頭から最大 6000 文字）\n" + (report[:6000] if report else "（報告書はありません）"))
@@ -689,7 +693,7 @@ class Engine:
             if ai:
                 self._match_named(text, item=rec["item"], dl=rec["id"])
                 return {"dl": rec["id"]}                   # AI が提案できるのは、確認の開始だけ（合否は利用者の言葉の解析からだけ作る）
-            return {"dl": rec["id"], **self._resolve_marks(rec, o.get("marks") or [], o.get("hold") or [], o.get("rest"))}
+            return {"dl": rec["id"], **self._resolve_marks(rec, o.get("marks") or [], o.get("hold") or [], o.get("rest"), o.get("ranged") or [])}
         ref = o.get("ref") or None
         if ref is not None and (not isinstance(ref, str) or not re.fullmatch(rf"{DLID}|{ID}", ref)):
             raise Reject("委託の番号か仕事の番号が不正です。")
@@ -716,18 +720,43 @@ class Engine:
         if not todo:
             return Reply(pre + f"すべての条件が、すでに合格です。採用するなら「{dl}を採用する」と言ってください。", "info")
         fd = self.dls.findings(rec)
-        self.walk = {"dl": dl, "todo": todo, "i": 0, "marks": {}, "fp": self.dls.fp_basis(rec), "fd": fd, "last": None}
+        tri = self.dls.triage(rec)
+        tc = tri["criteria"]
+        by = {k: [c for c in rec["criteria"] if tc[c["id"]]["status"] == k] for k in ("exception", "unverified", "checked")}
+        order = [c["id"] for k in ("exception", "unverified", "checked") for c in by[k]]          # 要確認を先に
+        todo = [c for c in order if c in todo]
+        self.walk = {"dl": dl, "todo": todo, "i": 0, "marks": {}, "fp": self.dls.fp_basis(rec), "fd": fd, "last": None,
+                     "order": order, "tri": tc, "bulk": set()}
         ja = {"none": "未確認", "pass": "合格", "fail": "不合格", "stale": "確認し直し"}
         head = self._dl_lines(rec)
         head.append("【条件ごとの評価と根拠】報告書の記載です（外部AIの自己申告。AI夜勤は内容を検証していません）" if fd else
                     "【条件ごとの評価と根拠】報告書に、条件ごとの記載が見つかりません。報告書を直接読んで判断してください")
-        for c in rec["criteria"]:
-            head.append(f"  {c['id']}（いま: {ja[st.get(c['id'], 'none')]}）{c['text'][:60]}")
-            if fd:
-                head.append(self._finding_line(fd, c["id"], 90, "      "))
+        head.append(f"【機械の照合（AI は使っていません）】要確認 {len(by['exception'])} 件／未照合 {len(by['unverified'])} 件／照合済み {len(by['checked'])} 件")
+        head += ["  【全体の例外】" + w for w in tri["overall"]]
+        head += [f"  試験記録 {l['name']}: " + {"pass": "成功", "fail": "失敗あり", "unknown": "結果を判定できない"}[l["verdict"]] + f"（{l['detail']}）" for l in tri["logs"]]
+        head += [f"  仮定（{a['kind'] or '種類なし'}{'' if a['technical'] else '。あなたの判断が要ります'}）: {a['text']}" for a in tri["assumptions"]]
+        if by["exception"]:
+            head.append(f"■ 要確認 {len(by['exception'])} 件（まとめての合格の対象外です。1 つずつ判断してください）")
+            for c in by["exception"]:
+                head.append(f"  {c['id']}（いま: {ja[st.get(c['id'], 'none')]}）{c['text']}")
+                head.append("      理由: " + "／".join(tc[c["id"]]["reasons"]))
+                if fd:
+                    head.append(self._finding_line(fd, c["id"], 400, "      "))
+        if by["unverified"]:
+            head.append(f"■ 機械では未照合 {len(by['unverified'])} 件（確認済みではありません: " + "／".join(dict.fromkeys(r for c in by["unverified"] for r in tc[c["id"]]["reasons"])) + "）")
+            for c in by["unverified"]:
+                head.append(f"  {c['id']}（いま: {ja[st.get(c['id'], 'none')]}）{c['text'][:60]}")
+                if fd:
+                    head.append(self._finding_line(fd, c["id"], 90, "      "))
+        if by["checked"]:
+            head.append(f"■ 機械で照合済み {len(by['checked'])} 件（挙げた試験が試験記録にあり、成功しています。試験が条件の内容を確かめている保証ではありません）")
+            for c in by["checked"]:
+                head.append(f"  {c['id']}（いま: {ja[st.get(c['id'], 'none')]}）{c['text'][:40]}｜試験: " + "、".join(fd[c["id"]]["tests"])[:80]
+                            + (f"｜説明: {fd[c['id']]['basis'][:60]}" if fd[c["id"]]["basis"].strip("-－― ") else ""))
         done = [c for c in st if st[c] == "pass"]
         intro = (f"完了の条件を確認します（{len(todo)} 件" + (f"。すでに合格の {', '.join(done)} は飛ばします" if done else "") + "）。"
-                 "各条件に「合格」「不合格」「保留」のどれかで答えてください。納得していれば「すべて合格」、一部だけなら「C3は不合格、ほかは合格」のように、まとめて答えられます。"
+                 "各条件に「合格」「不合格」「保留」のどれかで答えてください。納得していれば「すべて合格」、一部だけなら「C3は不合格、ほかは合格」のように、まとめて答えられます"
+                 + ("（要確認の条件は、まとめての合格の対象外です）" if by["exception"] else "") + "。"
                  "分からない点は、そのまま質問してください（質問では何も記録しません）。やめるなら「中止」。"
                  "判断は、あなた自身が行います（外部AIの報告や機械の検証、AI の回答は、判断の代わりになりません）。\n")
         return Reply(pre + "\n".join(head) + "\n" + intro + self._walk_prompt(rec), "ask")
@@ -738,7 +767,8 @@ class Engine:
         if not f:
             return f"{indent}報告書: この条件の記載が見つかりません"
         b = f["basis"] if f["basis"] != f["eval"] else ""
-        return f"{indent}報告書: {f['eval'][:40]}" + (f"｜根拠: {b[:n]}{'…' if len(b) > n else ''}" if b else "")
+        return (f"{indent}報告書: {f['eval'][:40]}" + (f"｜種類: {f['kind'][:20]}" if f.get("kind") else "") + (f"｜試験: {'、'.join(f['tests'])[:120]}" if f.get("tests") else "")
+                + (f"｜根拠: {b[:n]}{'…' if len(b) > n else ''}" if b else ""))
 
     def _walk_prompt(self, rec):
         w = self.walk
@@ -746,6 +776,8 @@ class Engine:
         c = next(x for x in rec["criteria"] if x["id"] == cid)
         ja = {"none": "未確認", "fail": "不合格", "stale": "確認し直し", "pass": "合格"}
         s = f"[{w['i'] + 1}/{len(w['todo'])}] {cid}（いま: {ja.get(self.dls.check_state(rec).get(cid), '未確認')}）{c['text']}"
+        t = w["tri"][cid]
+        s += f"【{TRIAGE_JA[t['status']]}】" + ("\n    理由: " + "／".join(t["reasons"]) if t["status"] == "exception" else "")
         return s + ("\n" + self._finding_line(w["fd"], cid, 300, "    ") if w.get("fd") else "")
 
     WALK_HINT = "「合格」「不合格」「保留」のどれかで答えてください（まとめてなら「すべて合格」「C3は不合格、ほかは合格」。やめるなら「中止」）。まだ何も記録していません。"
@@ -771,6 +803,7 @@ class Engine:
         a = self.WALK_ANS.get(t)
         if a is not None:                                   # いま見せている条件への答え
             w["marks"][w["todo"][w["i"]]] = a
+            w["bulk"].discard(w["todo"][w["i"]])
             return self._walk_next(rec)
         pc = parse_check(text)
         if pc is not None:                                  # まとめての答え（「すべて合格」「C3は不合格、ほかは合格」「C2は保留」）
@@ -782,14 +815,27 @@ class Engine:
             unknown = [c for c in named if c not in crit]
             if unknown:
                 return Reply(f"この委託にない条件です（{', '.join(unknown)}）。" + self.WALK_HINT + "\n" + self._walk_prompt(rec), "ask")
+            exc = {c for c, v in w["tri"].items() if v["status"] == "exception"}
+            skipped = [c for c in pc["ranged"] if named.get(c) == "pass" and c in exc]      # 範囲で挙げた合格は、まとめての答え。要確認の条件には付けない
+            for c in skipped:
+                named.pop(c)
             cur = w["todo"][w["i"]]
-            w["todo"] = [c for c in crit if c in set(w["todo"]) | set(named)]       # すでに合格の条件も、名前を挙げて答え直したときは対象にする
+            w["todo"] = [c for c in w["order"] if c in set(w["todo"]) | set(named)]       # すでに合格の条件も、名前を挙げて答え直したときは対象にする
             w["i"] = w["todo"].index(cur)
             w["marks"].update(named)
+            w["bulk"] -= set(named)
+            w["bulk"] |= {c for c in pc["ranged"] if c in named}
             if pc["rest"]:
                 for c in w["todo"]:
-                    w["marks"].setdefault(c, pc["rest"])
-            return self._walk_next(rec)
+                    if c in w["marks"]:
+                        continue
+                    if pc["rest"] == "pass" and c in exc:
+                        skipped.append(c)
+                        continue
+                    w["marks"][c] = pc["rest"]
+                    w["bulk"].add(c)
+            skipped = [c for c in dict.fromkeys(skipped) if c not in w["marks"]]
+            return self._walk_next(rec, self._skip_note(rec, skipped) + "\n" if skipped else "")
         if self.JUDGE_LIKE.search(t) and not self.QUESTION_RX.search(t):    # 合否らしいが、はっきりしない言葉（「OK」「たぶん合格」）：AI に回さず、言い直してもらう
             return Reply(self.WALK_HINT, "ask")
         ops = fast_ops(text)
@@ -820,7 +866,7 @@ class Engine:
             if self.policy_fn:
                 self.interp.policy = self.policy_fn()
             ans = explain(explain_prompt(rec, w["fd"], w["todo"][w["i"]], text, w["last"], self.dls.report_text(rec), sub["machine"],
-                                         self.dls.check_state(rec)), text)
+                                         self.dls.check_state(rec), w["tri"]), text)
         except BudgetStop as b:
             return Reply(f"AI を使った回答はできません（{b.reason}）。まだ何も記録していません。\n" + pr, "ask")
         except ValueError:
@@ -830,13 +876,13 @@ class Engine:
         self.hist.append(f"条件の確認中の質問 {w['dl']}")
         return Reply("【合否・確認の記録は変わっていません】\n（AI の回答。報告書などの資料にもとづく説明で、合否の判断ではありません）" + ans + "\n" + pr, "ask")
 
-    def _walk_next(self, rec):
+    def _walk_next(self, rec, note=""):
         """まだ答えていない条件へ進む。すべて答えたら、確認画面を 1 回だけ出す。"""
         w = self.walk
         left = [k for k, c in enumerate(w["todo"]) if c not in w["marks"]]
         if left:
             w["i"] = left[0]
-            return Reply(self._walk_prompt(rec), "ask")
+            return Reply(note + self._walk_prompt(rec), "ask")
         self.walk = None
         marks = [[r, [c for c in w["todo"] if w["marks"][c] == r]] for r in ("fail", "pass")]
         marks = [m for m in marks if m[1]]
@@ -844,18 +890,37 @@ class Engine:
         if not marks:
             return Reply("すべて保留のため、記録するものはありません（保留: " + ", ".join(held) + "）。", "info")
         self.hist.append(f"条件の確認 {w['dl']}")
-        return self._ask_dl({"op": "check", "dl": w["dl"], "marks": marks, "hold": held}, [], "合否が出そろいました。" + (f"保留（{', '.join(held)}）は記録しません。" if held else ""), "")
+        return self._ask_dl({"op": "check", "dl": w["dl"], "marks": marks, "hold": held, "bulk": sorted(w["bulk"] & {c for _, ids in marks for c in ids})},
+                            [], "合否が出そろいました。" + (f"保留（{', '.join(held)}）は記録しません。" if held else ""), "")
 
-    def _resolve_marks(self, rec, marks, hold, rest):
-        """まとめての言い方（ほか・残り・すべて）を、まだ合格になっていない・名前を挙げなかった条件に置き換える（利用者の言葉の解析の結果だけを使う）。"""
+    def _resolve_marks(self, rec, marks, hold, rest, ranged=()):
+        """まとめての言い方（ほか・残り・すべて）を、まだ合格になっていない・名前を挙げなかった条件に置き換える（利用者の言葉の解析の結果だけを使う）。
+        要確認の条件（機械の照合の例外）は、まとめての合格の対象にしない（skipped に入れて知らせる。1 つずつ名前を挙げれば答えられる）。
+        bulk：まとめての答えで合否を付けた条件（記録に残す）。"""
         st = self.dls.check_state(rec)
+        tri = self.dls.triage(rec)["criteria"]
+        exc = {c for c, v in tri.items() if v["status"] == "exception"}
         m = {r: list(ids) for r, ids in marks}
-        hold = list(hold)
+        hold, bulk = list(hold), set(ranged)
+        skipped = [c for c in m.get("pass", []) if c in bulk and c in exc]
+        m["pass"] = [c for c in m.get("pass", []) if c not in skipped]
         if rest:
-            named = {c for ids in m.values() for c in ids} | set(hold)
+            named = {c for ids in m.values() for c in ids} | set(hold) | set(skipped)
             more = [c["id"] for c in rec["criteria"] if c["id"] not in named and st.get(c["id"]) != "pass"]
+            if rest == "pass":
+                skipped += [c for c in more if c in exc]
+                more = [c for c in more if c not in exc]
             (hold if rest == "hold" else m.setdefault(rest, [])).extend(more)
-        return {"marks": [[r, m[r]] for r in ("fail", "pass") if m.get(r)], "hold": hold, "rest": None}
+            bulk |= set(more)
+        return {"marks": [[r, m[r]] for r in ("fail", "pass") if m.get(r)], "hold": hold, "rest": None, "ranged": [],
+                "bulk": sorted(bulk & {c for ids in m.values() for c in ids}), "skipped": skipped}
+
+    def _skip_note(self, rec, skipped):
+        if not skipped:
+            return ""
+        tri = self.dls.triage(rec)["criteria"]
+        return ("要確認の条件（" + ", ".join(skipped) + "）は、まとめての合格の対象にしていません。内容を確かめて、「" + skipped[0] + "は合格」「" + skipped[0]
+                + "は不合格」のように 1 つずつ答えてください。\n" + "\n".join(f"  {c}: " + "／".join(tri[c]["reasons"]) for c in skipped))
 
     def _dl_lines(self, rec):
         sub = rec["submissions"][-1]
@@ -905,24 +970,35 @@ class Engine:
             unknown = [c for _, ids in o["marks"] for c in ids if c not in crit] + [c for c in hold if c not in crit]
             if unknown:
                 return Reply(f"この委託にない条件です（{', '.join(unknown)}）。" + self._criteria_guide(rec) + " 何も記録していません。", "error")
+            skip = self._skip_note(rec, o.get("skipped") or [])
+            if skip:
+                head = (head + "\n" if head else "") + skip
+            if not o["marks"] and skip:
+                return Reply(head + "\nまだ何も記録していません。", "ask")
             if not o["marks"]:
                 return Reply(("記録するものはありません（保留: " + ", ".join(hold) + "）。" if hold else "記録するものはありません（すべての条件が、すでに合格です）。") + "何も記録していません。", "info")
             if self.dls.integrity(rec):
                 if any(r == "pass" for r, _ in o["marks"]):
                     return Reply("取り込んだファイルが変わっている・失われているため、合格は記録できません: " + "、".join(self.dls.integrity(rec)) + "。何も記録していません。", "error")
             fd = self.dls.findings(rec)
+            tc, bulk = self.dls.triage(rec)["criteria"], set(o.get("bulk") or [])
             res = {c: r for r, ids in o["marks"] for c in ids}
             lines = self._dl_lines(rec) + ["次の確認を、あなたの判断として記録します（外部AIの報告や、AI夜勤の機械の検証は、合否の代わりになりません）。"
                                            + ("各条件の下は、報告書の記載（外部AIの自己申告）です。" if fd else "")]
             for c in crit:
                 if c in res:
-                    lines.append(f"  {c}: {'合格' if res[c] == 'pass' else '不合格'} として記録 ― {crit[c]}")
+                    lines.append(f"  {c}: {'合格' if res[c] == 'pass' else '不合格'} として記録 ― {crit[c]}【{TRIAGE_JA[tc[c]['status']]}{'・まとめて' if c in bulk else ''}】")
+                    if tc[c]["status"] == "exception":
+                        lines.append("      要確認の理由: " + "／".join(tc[c]["reasons"]))
                 elif c in hold:
                     lines.append(f"  {c}: 保留（記録しません） ― {crit[c]}")
                 else:
                     continue
                 if fd:
                     lines.append(self._finding_line(fd, c, 80, "      "))
+            unv = [c for c in res if c in bulk and res[c] == "pass" and tc[c]["status"] == "unverified"]
+            if unv:
+                lines.append(f"まとめての合格のうち {len(unv)} 件（{', '.join(unv)}）は、機械では照合できていません（確認済みではありません）。あなたの判断として記録します。")
             lines.append("ここに挙げた条件だけを記録します。ほかの条件は変えません。")
             exp = self.dls.fp_basis(rec)
         else:   # adopt
@@ -1010,7 +1086,8 @@ class Engine:
                 return self._finish(text, done, out, note, "guide")
             if n == "check" and not o.get("marks") and not o.get("hold"):
                 self.hist.append(f"{text[:60]} → 条件の確認を始める")
-                return self._walk_start(o["dl"], note)
+                skip = self._skip_note(self.dls.get(o["dl"]), o.get("skipped") or [])      # 「すべて合格」でも、要確認の条件だけが残るときは、確認を始めて 1 つずつ見せる
+                return self._walk_start(o["dl"], note + (skip + "\n" if skip else ""))
             if n in CONFIRM_OPS:
                 return self._ask(o, ops[k + 1:], note + self._compose(out, [], ai_note), self._compose([], notes, ""))
             if n == "delegations":
@@ -1088,7 +1165,9 @@ class Engine:
             steps = [["receive", o["dl"]] + [x for role, path in p["refs"] for x in (flag[role], path)]
                      + (["--commit", o["commit"], "--repo", o["repo"]] if o.get("commit") else []) + ["--expect", exp]]
         elif n == "check":
-            steps = [["confirm", o["dl"], r] + [x for c in ids for x in ("--criterion", c)] + ["--expect", exp] for r, ids in o["marks"]]
+            bulk = set(o.get("bulk") or [])          # まとめての答えと、名前を挙げた答えを分けて記録する（記録に答え方を残す）
+            groups = [(r, [c for c in ids if (c in bulk) == b], b) for r, ids in o["marks"] for b in (False, True)]
+            steps = [["confirm", o["dl"], r] + [x for c in ids for x in ("--criterion", c)] + (["--bulk"] if b else []) + ["--expect", exp] for r, ids, b in groups if ids]
         else:
             steps = [["adopt", o["dl"], "--expect", exp]]
         out, ok = [], True

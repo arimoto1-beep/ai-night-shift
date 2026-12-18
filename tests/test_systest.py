@@ -20,7 +20,7 @@ from ai_night_shift.ledger import Ledger
 from systest import runner
 from tests.test_t009 import J
 
-ALL = ("t013_part1", "t013_part2", "t013_mismatch", "t013_retest", "review_assist")
+ALL = ("t013_part1", "t013_part2", "t013_mismatch", "t013_retest", "review_assist", "review_exceptions", "review_contradiction")
 
 
 class Base(unittest.TestCase):

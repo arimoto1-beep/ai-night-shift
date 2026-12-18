@@ -577,7 +577,7 @@ def render(r, fails):
 def default_protect():
     """本体のデータ：実行しているコードの ai_night_shift/data と、起動時の ANS_DATA（設定されていれば）。"""
     from ai_night_shift import inbox
-    ps = [inbox.package_dir() / "data"]
+    ps = [inbox.package_dir() / "data", inbox.package_dir().parent / "ai_night_shift_work"]      # 本体の作業領域も、変わらないことを確かめる
     if os.environ.get("ANS_DATA"):
         ps.append(inbox.data_dir())
     return ps

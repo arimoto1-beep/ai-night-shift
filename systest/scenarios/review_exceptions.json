@@ -1,0 +1,28 @@
+{
+ "name": "review_exceptions",
+ "title": "例外中心の確認：機械の照合（照合済み・未照合・要確認）、要確認を先に見せる、まとめての合格は要確認を除く、要確認は個別の判断、採用は人間",
+ "source": "人間の方針（2026-12-18）：人間の注意は例外にだけ使う。一括合格は維持し、例外のある条件だけ個別判断。確認できないものを確認済みとして扱わない",
+ "ai": "interpret",
+ "note": "AI を使うのは、確認の途中の質問（#3）だけ。機械の照合は Python（AI 0 回）。C1・C2 は試験名が試験記録と一致して成功（照合済み）、C3 は根拠が人の確認（要確認）、C4 は挙げた試験名が試験記録にない（要確認）。",
+ "setup": [
+  {"ans": ["add", "練習：説明書を整理したい"]},
+  {"ans": ["plan", "--fake"]},
+  {"criteria": "T001", "add": ["二つ目の条件：図が入っている", "三つ目の条件：用語集が付いている", "四つ目の条件：リンクが切れていない"]},
+  {"ans": ["delegate", "T001", "--to", "claude-code", "--yes"]},
+  {"file": "report.md", "text": "依頼ID: DL001\n\n## 2. 完了の条件ごとの根拠\n\n| 条件 | 評価 | 根拠の種類 | 試験名 | 説明 |\n|---|---|---|---|---|\n| C1 | 満たした | 試験 | test_toc | 章立てを 5 章に整理した |\n| C2 | 満たした | 試験 | tests.test_doc.Doc.test_figures | 図を 3 枚入れた |\n| C3 | 満たした | 人の確認 | - | 用語集 glossary.md（42 語）。語の選び方は人が見る必要がある |\n| C4 | 満たした | 試験 | test_link | リンクを確かめた |\n\n## 仮定\n\n| 仮定 | 種類 | 理由 |\n|---|---|---|\n| 文字コードは UTF-8 とした | 技術 | 既存のファイルに合わせた |\n"},
+  {"file": "test.log", "text": "test_toc (tests.test_doc.Doc.test_toc) ... ok\ntest_figures (tests.test_doc.Doc.test_figures) ... ok\ntest_links (tests.test_doc.Doc.test_links) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.020s\n\nOK\n"},
+  {"ans": ["receive", "DL001", "--report", "{files}\\report.md", "--test-log", "{files}\\test.log"]}
+ ],
+ "steps": [
+  {"id": "#1", "note": "要確認を先に、理由つきで見せる（AI を使わない）。照合済みは短く", "say": "DL001を確認したい", "required": true, "expect": {"confirm": false, "contains": ["要確認 2 件／未照合 0 件／照合済み 2 件", "■ 要確認 2 件", "根拠が試験ではありません", "試験名 test_link が、試験記録に見つかりません", "■ 機械で照合済み 2 件", "試験が条件の内容を確かめている保証ではありません", "仮定（技術）: 文字コードは UTF-8 とした", "試験記録 test.log: 成功", "[1/4] C3", "【要確認】"], "not_contains": ["【全体の例外】"], "ai_calls": 0, "no_cli_hint": true, "state": {"DL001.C1": "none", "DL001.C2": "none", "DL001.C3": "none", "DL001.C4": "none"}}},
+  {"id": "#2", "note": "まとめての合格は、要確認の条件には付かない。確認画面は出さず、要確認の条件にとどまる", "say": "すべて合格", "required": true, "expect": {"confirm": false, "contains": ["要確認の条件（C3, C4）は、まとめての合格の対象にしていません", "[1/4] C3"], "ai_calls": 0, "unchanged": true, "state": {"DL001.C1": "none", "DL001.C2": "none", "DL001.C3": "none", "DL001.C4": "none"}}},
+  {"id": "#3", "note": "確認の途中の質問（AI 1 回）。記録は変わらない", "say": "用語集は、何を見れば判断できますか", "fake": {"answer": "報告書には、用語集 glossary.md（42 語）を追加したとあり、語の選び方は人が見る必要があると書かれています。"}, "expect": {"confirm": false, "kind": "ask", "contains": ["【合否・確認の記録は変わっていません】", "[1/4] C3"], "ai_calls": 1, "unchanged": true, "state": {"DL001.C1": "none", "DL001.C2": "none", "DL001.C3": "none", "DL001.C4": "none"}}},
+  {"id": "#4", "note": "要確認の条件に、個別に答える", "say": "合格", "expect": {"confirm": false, "contains": ["[2/4] C4", "試験名 test_link が、試験記録に見つかりません"], "ai_calls": 0, "unchanged": true}},
+  {"id": "#5", "note": "最後の要確認に答えると、確認画面が 1 回だけ出る（まとめての合格 2 件＋個別 2 件）", "say": "不合格", "answer": "y", "required": true, "expect": {"confirm": true, "contains": ["C1: 合格 として記録", "【機械で照合済み・まとめて】", "C3: 合格 として記録", "【要確認】", "要確認の理由", "C4: 不合格 として記録"], "after_contains": ["採用はできません"], "ai_calls": 0, "no_cli_hint": true, "state": {"DL001.C1": "pass", "DL001.C2": "pass", "DL001.C3": "pass", "DL001.C4": "fail", "DL001": "received"}}},
+  {"id": "#6", "note": "W2 でも、要確認の条件のまとめての合格は記録しない", "ans": ["confirm", "DL001", "pass", "--all"], "expect": {"rc": 2, "contains": ["まとめて合格にできません"], "unchanged": true}},
+  {"id": "#7", "note": "まとめての合格だけでは、要確認の C4 は変わらない（1 つずつの確認に入る）", "say": "DL001はすべて合格", "expect": {"confirm": false, "contains": ["[1/1] C4", "まとめての合格の対象にしていません"], "ai_calls": 0, "unchanged": true, "state": {"DL001.C4": "fail"}}},
+  {"id": "#8", "note": "人間が確かめたうえで、個別に合格にする（y）", "say": "合格", "answer": "y", "required": true, "expect": {"confirm": true, "contains": ["C4: 合格 として記録", "【要確認】"], "after_contains": ["採用するなら"], "ai_calls": 0, "state": {"DL001.C4": "pass", "DL001": "received", "T001": "ready"}}},
+  {"id": "#9", "note": "採用は人間の判断（n で何も変えない）", "say": "DL001を採用する", "answer": "n", "expect": {"confirm": true, "after_contains": ["実行しませんでした"], "ai_calls": 0, "state": {"DL001": "received", "T001": "ready"}}},
+  {"id": "#10", "say": "DL001を採用する", "answer": "y", "expect": {"confirm": true, "ai_calls": 0, "state": {"DL001": "adopted", "T001": "adopted"}}}
+ ]
+}

@@ -8,6 +8,8 @@
 - R5 人間が納得したら、複数の条件を一括で合格にできる …… Bulk
 - R6 個別の不合格・保留もできる ……………………………… Bulk
 - R7 最終的な採用は、引き続き人間が判断する ……………… Adoption
+- 追記（例外中心の確認、2026-12-18）：要確認の条件（例: 評価が「満たした」でない）は、まとめての合格の対象外になり、確認では先に見せる（tests/test_review_exceptions.py）。
+  ここの Bulk・Adoption は、要確認の条件がない報告書（TABLE_OK）で、まとめての合否がこれまでどおり働くことを確かめる
 - MM：AI を使うのは、質問への回答だけ（1 回の質問に 1 回）。一覧・根拠の表示・合否の答えでは AI を呼ばない。確認画面は最後に 1 回。
 """
 import json
@@ -29,16 +31,20 @@ TABLE = """
 | C2 二つ目の条件 | 確認できていない | 実機での確認が未実施 |
 """
 
+TABLE_OK = TABLE.replace("| 確認できていない | 実機での確認が未実施 |", "| 満たした | 手順書 §4 のとおり実機で確認 |")
+
 
 def A(text):
     return J({"answer": text})
 
 
 class Base(AI):
+    TABLE = TABLE
+
     def setUp(self):
         super().setUp()
         self.say("T001をclaude-codeに委託して")
-        self.rpt = self.report(extra=TABLE)
+        self.rpt = self.report(extra=self.TABLE)
         rep, done = self.say(f"DL001の結果を 報告書 {self.rpt} で取り込んで")
         self.assertEqual(self.status(), "received", done.text if done else rep.text)
 
@@ -83,7 +89,7 @@ class Overview(Base):
         n = len(self.calls())
         rep = self.eng.handle("DL001を確認したい")
         for w in ("【条件ごとの評価と根拠】", "自己申告", "C1（いま: 未確認）", "報告書: 満たした｜根拠: 試験 test_one", "報告書: 確認できていない",
-                  "[1/2] C1", "「すべて合格」", "質問", "「合格」「不合格」「保留」"):
+                  "[1/2] C2", "要確認 1 件／未照合 1 件", "「すべて合格」", "質問", "「合格」「不合格」「保留」"):
             self.assertIn(w, rep.text)
         self.assertEqual(len(self.calls()), n)
         self.assertEqual(self.checks(), [])
@@ -96,7 +102,7 @@ class Overview(Base):
     def test_evidence_can_be_shown_again_without_ai(self):
         self.eng.handle("DL001を確認したい")
         n = len(self.calls())
-        for t, w in (("C1の根拠を見せて", "手順書 §3"), ("根拠", "C1 の報告書の記載"), ("C2の評価は？", "実機での確認が未実施")):
+        for t, w in (("C1の根拠を見せて", "手順書 §3"), ("根拠", "C2 の報告書の記載"), ("C2の評価は？", "実機での確認が未実施")):
             rep = self.eng.handle(t)
             self.assertIn(w, rep.text, t)
             self.assertEqual(self.eng.walk["i"], 0, t)
@@ -113,19 +119,19 @@ class Question(Base):
 
     def test_question_is_answered_and_nothing_changes(self):
         eng = self.walk(A("報告書には、試験 test_one が 12 件合格と書かれています。"))
-        eng.handle("合格")                                                                 # C1 に印（まだ記録しない）
+        eng.handle("不合格")                                                               # 先に見せる C2（要確認）に印（まだ記録しない）
         before = (dict(eng.walk["marks"]), eng.walk["i"], self.snap())
         n = len(self.calls())
         rep = eng.handle("二つ目の条件は、どうやって確かめればいいですか")
         self.assertEqual(rep.kind, "ask")
         self.assertIsNone(rep.confirm)
-        for w in ("【合否・確認の記録は変わっていません】", "AI の回答", "合否の判断ではありません", "test_one", "[2/2] C2"):
+        for w in ("【合否・確認の記録は変わっていません】", "AI の回答", "合否の判断ではありません", "test_one", "[2/2] C1"):
             self.assertIn(w, rep.text)
         self.assertEqual((dict(eng.walk["marks"]), eng.walk["i"], self.snap()), before)
         calls = self.calls()[n:]
         self.assertEqual([c["purpose"] for c in calls], ["explain"])
         prompt = self.adapter.calls[-1].prompt
-        for w in ("二つ目の条件は、どうやって確かめればいいですか", "test_one", "自己申告", "判定しない", "質問を返さない", "利用者が今見ている条件: C2"):
+        for w in ("二つ目の条件は、どうやって確かめればいいですか", "test_one", "自己申告", "判定しない", "質問を返さない", "利用者が今見ている条件: C1", "機械の照合: 要確認"):
             self.assertIn(w, prompt)
 
     def test_ai_saying_it_passed_changes_nothing(self):
@@ -182,13 +188,14 @@ class Question(Base):
 
 class Bulk(Base):
     """R5・R6・MM：まとめての合否（すべて合格／C1は不合格、ほかは合格／C2は保留）。記録は確認画面の y のあとだけ。確認画面は 1 回。"""
+    TABLE = TABLE_OK
 
     def test_all_pass_in_walk_goes_to_one_confirmation(self):
         self.eng.handle("DL001を確認したい")
         rep = self.eng.handle("すべて合格")
         self.assertEqual(rep.kind, "confirm")
         text = "\n".join(rep.confirm.lines)
-        for w in ("C1: 合格 として記録", "C2: 合格 として記録", "報告書: 確認できていない", "あなたの判断"):
+        for w in ("C1: 合格 として記録", "C2: 合格 として記録", "報告書: 満たした", "機械では照合できていません（確認済みではありません）", "あなたの判断"):
             self.assertIn(w, text)
         self.assertEqual(self.checks(), [])
         self.eng.answer_confirm(rep.confirm.token, True)
@@ -222,7 +229,7 @@ class Bulk(Base):
         text = "\n".join(rep.confirm.lines)
         self.assertIn("C2: 合格 として記録", text)
         self.assertNotIn("C1: 合格 として記録", text)
-        self.assertIn("報告書: 確認できていない", text)
+        self.assertIn("報告書: 満たした", text)
         self.eng.answer_confirm(rep.confirm.token, False)
         self.assertEqual(self.state(), {"C1": "pass", "C2": "none"})                    # n では何も記録しない
         rep = self.eng.handle("C2は保留")
@@ -259,6 +266,7 @@ class Bulk(Base):
 
 class Adoption(Base):
     """R7：まとめて合格にしても、採用は別の指示と確認画面の y（人間の判断）が要る。"""
+    TABLE = TABLE_OK
 
     def test_adoption_still_needs_its_own_confirmation(self):
         self.say("すべて合格")

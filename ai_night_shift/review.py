@@ -424,8 +424,8 @@ class Reviser(Runner):
         return mine[-1] if mine else None
 
     def _forbidden(self):
-        from .inbox import package_dir
-        return [str(self.box.data), str(package_dir()), str(package_dir().parent / "ai_night_shift_work")]
+        from .inbox import package_dir, work_dir
+        return [str(self.box.data), str(package_dir()), str(package_dir().parent / "ai_night_shift_work"), str(work_dir())]
 
     def export(self, iid, dest, version=None):
         """コードの成果物の版を、人間が指定した場所へ取り出す（AI夜勤は実行しない。既存のファイルは上書きしない）。"""

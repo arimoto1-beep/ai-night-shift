@@ -23,8 +23,67 @@ ACTIVE = ("requested", "received")
 DL_RE = re.compile(r"(?i)DL\d+")
 MARK_RE = re.compile(r"依頼ID\s*[:：]\s*(DL\d+)")
 ROLE_JA = {"report": "報告書", "test": "試験記録", "artifact": "成果物"}
+EVAL_OK = ("満たした", "満たす", "満たしている", "満たしました")      # 評価の欄が、この語だけのとき「満たした」と読む（注記つき・別の語は、要確認）
+KIND_TEST = ("試験", "テスト", "自動試験", "自動テスト")           # 根拠の種類が、この語だけのとき「試験」と読む（挙げた試験名は、どの場合も試験記録と照らす）
+TRIAGE_JA = {"checked": "機械で照合済み", "unverified": "機械では未照合", "exception": "要確認"}
 EVAL_RX = re.compile(r"満たしていない|満たさない|満たせていない|未達|確認できていない|未確認|未実施|一部|満たした|満たす|満たしている|達成")
 NOT_VERIFIED = ["報告書の主張の正しさ", "試験が実際に実行されたこと・その結果", "コミットの実在と内容（人間が確認する）", "完了条件の達成"]
+
+
+_UT_ID = re.compile(r"^(\w+) \(([\w.]+)\)")
+_UT_RES = re.compile(r"\.\.\. (ok|FAIL|ERROR|skipped|expected failure|unexpected success)\b")
+_PT = re.compile(r"^(\S+?::\S+)\s+(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\b")
+_RES = {"ok": "ok", "PASSED": "ok", "FAIL": "失敗", "FAILED": "失敗", "ERROR": "エラー", "skipped": "スキップ", "SKIPPED": "スキップ",
+        "expected failure": "失敗（想定内）", "XFAIL": "失敗（想定内）", "unexpected success": "想定外の成功", "XPASS": "想定外の成功"}
+
+
+def parse_test_log(text):
+    """試験記録（unittest・pytest の出力）から、全体の結果と、試験ごとの結果を読む。読めない形は unknown（成功とは扱わない）。
+    {"verdict": "pass"|"fail"|"unknown", "detail": 説明, "tests": {試験のID（点区切り）: "ok"|失敗の種類}}"""
+    tests, pend, ok_sum, bad = {}, None, 0, []
+    for ln in text.splitlines():
+        s = ln.strip()
+        m = _PT.match(s)
+        if m:
+            tests[".".join(re.sub(r"\.py$", "", x) for x in re.split(r"::|/|\\\\", m.group(1)) if x)] = _RES[m.group(2)]
+            continue
+        m = _UT_ID.match(s)
+        if m:
+            q = m.group(2) if m.group(2).split(".")[-1] == m.group(1) else m.group(2) + "." + m.group(1)
+            r = _UT_RES.search(s)
+            if r:
+                tests[q], pend = _RES[r.group(1)], None
+            else:
+                pend = q                                # 結果は次の行（説明文つきの形）
+            continue
+        if pend:
+            r = _UT_RES.search(s)
+            if r:
+                tests[pend] = _RES[r.group(1)]
+            pend = None
+        if re.fullmatch(r"OK(?: \(.*\))?", s) or re.search(r"\b\d+ passed\b", s) and not re.search(r"\b[1-9]\d* (?:failed|errors?)\b", s):
+            ok_sum += 1
+        if re.match(r"FAILED\b", s) or re.search(r"\b[1-9]\d* (?:failed|errors?)\b", s):
+            bad.append(s[:80])
+    bad += [f"{k.split('.')[-1]}: {v}" for k, v in tests.items() if v in ("失敗", "エラー", "想定外の成功")][:3]
+    if bad:
+        return {"verdict": "fail", "detail": bad[0], "tests": tests}
+    if ok_sum:
+        return {"verdict": "pass", "detail": f"成功の表示あり・試験ごとの結果 {len(tests)} 件", "tests": tests}
+    return {"verdict": "unknown", "detail": "全体の結果（OK・passed など）を読み取れません", "tests": tests}
+
+
+def match_tests(name, tests):
+    """報告書の試験名に当たる、試験記録の試験。名前の区切り（. と ::）ごとの完全一致で照らす（部分的な文字の一致では当てない）。{試験のID: 結果}"""
+    want = [x for x in re.split(r"::|\.|/", name.strip()) if x and x != "py"]
+    if not want:
+        return {}
+    out = {}
+    for tid, res in tests.items():
+        comp = [x for x in tid.split(".") if x != "py"]
+        if any(comp[i:i + len(want)] == want for i in range(len(comp) - len(want) + 1)):
+            out[tid] = res
+    return out
 
 
 def is_delegation_id(s):
@@ -136,21 +195,40 @@ class Delegations:
 
     def findings(self, rec):
         """報告書の、完了条件ごとの評価と根拠の記載を抜き出す（外部AIの自己申告をそのまま示すだけ。AI は使わない・検証しない）。
-        {条件ID: {"eval": 評価, "basis": 根拠}}。記載が見つからない条件は含めない。"""
+        {条件ID: {"eval": 評価, "basis": 根拠, "structured": 決まった表の行か, "kind": 根拠の種類, "tests": [試験名…], "dup": 同じ条件の行が複数で内容が違う}}。
+        記載が見つからない条件は含めない。決まった表（見出しに「根拠の種類」「試験名」がある表）の行だけ structured=True。"""
         text = self.report_text(rec)
         if not text:
             return {}
         ids = {c["id"] for c in rec["criteria"]}
-        out, lines = {}, text.splitlines()
-        for ln in lines:                                   # 1. 表の行（先頭の欄が条件ID：「| C1 … | 満たした | 根拠 |」）
+        out, lines, cols = {}, text.splitlines(), None
+        for ln in lines:                                   # 1. 表の行（先頭の欄が条件ID）
             if not ln.lstrip().startswith("|"):
+                cols = None                                # 表が終わったら、見出しの対応も終わり
                 continue
             cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            names = [re.sub(r"[*_`\s]", "", c) for c in cells]
+            if "根拠の種類" in names and "試験名" in names and "評価" in names:
+                cols = {k: names.index(k) for k in ("評価", "根拠の種類", "試験名")}
+                cols["説明"] = names.index("説明") if "説明" in names else None
+                continue
             m = re.match(r"[*_\s]*(C\d{1,2})(?!\d)", cells[0], re.I)
             cid = m.group(1).upper() if m else None
-            if cid in ids and cid not in out and len(cells) >= 2:
+            if cid not in ids or len(cells) < 2:
+                continue
+            if cols and len(cells) > max(v for v in cols.values() if v is not None):
+                f = {"eval": cells[cols["評価"]], "kind": cells[cols["根拠の種類"]], "structured": True,
+                     "tests": [t for t in (re.sub(r"\(\)$", "", x) for x in re.split(r"[、,，\s・]+", re.sub(r"（[^（）]*）|\([^()]+\)", "", cells[cols["試験名"]].replace("`", ""))))
+                               if t and t not in ("-", "－", "なし", "―")],      # 括弧の注記（件数など）と末尾の () は、名前に含めない。残った名前は、試験記録と完全一致で照らす
+                     "basis": cells[cols["説明"]] if cols["説明"] is not None else ""}
+            else:
                 ev = cells[1] if len(cells) > 2 else ((EVAL_RX.search(cells[1]) or [""])[0] or "（評価の語なし）")
-                out[cid] = {"eval": ev, "basis": " | ".join(cells[2:]) if len(cells) > 2 else cells[1]}
+                f = {"eval": ev, "basis": " | ".join(cells[2:]) if len(cells) > 2 else cells[1], "structured": False, "kind": "", "tests": []}
+            if cid in out:
+                if (out[cid]["eval"], out[cid]["basis"]) != (f["eval"], f["basis"]):
+                    out[cid]["dup"] = True
+                continue
+            out[cid] = dict(f, dup=False)
         head = re.compile(r"^\s*(?:[-*+]\s+|#{1,6}\s+|\d+[.)]\s+)?[*_]*\s*(C\d{1,2})(?!\d)[*_]*\s*(?:[.:：、)）]|\s)", re.I)
         for k, ln in enumerate(lines):                     # 2. 条件IDで始まる行と、続く行（空行・見出し・次の条件まで）
             m = head.match(ln)
@@ -163,11 +241,97 @@ class Delegations:
                     break
                 block.append(nx.strip())
             body = " ".join(b for b in block if b)
-            out[cid] = {"eval": (EVAL_RX.search(body) or [""])[0] or "（評価の語なし）", "basis": body}
+            out[cid] = {"eval": (EVAL_RX.search(body) or [""])[0] or "（評価の語なし）", "basis": body, "structured": False, "kind": "", "tests": [], "dup": False}
         for v in out.values():
-            for k in v:
+            for k in ("eval", "basis", "kind"):
                 v[k] = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f]", " ", v[k])).strip()[:1200]
         return out
+
+    def assumptions(self, rec):
+        """報告書の「仮定」の表（見出しに「仮定」「種類」がある表）。[{"text": 内容, "kind": 種類, "technical": 種類が「技術」か}]。なければ空。"""
+        text = self.report_text(rec)
+        out, cols = [], None
+        for ln in (text or "").splitlines():
+            if not ln.lstrip().startswith("|"):
+                cols = None
+                continue
+            cells = [re.sub(r"[\x00-\x1f]", " ", c).strip() for c in ln.strip().strip("|").split("|")]
+            names = [re.sub(r"[*_`\s]", "", c) for c in cells]
+            if "仮定" in names and "種類" in names:
+                cols = (names.index("仮定"), names.index("種類"))
+            elif cols and len(cells) > max(cols) and not set("".join(cells)) <= set("-: ") and cells[cols[0]]:
+                kind = re.sub(r"[*_`\s]", "", cells[cols[1]])
+                out.append({"text": cells[cols[0]][:300], "kind": kind[:40], "technical": kind == "技術"})
+        return out[:20]
+
+    def test_logs(self, rec):
+        """最新の取り込みの試験記録を読んで、結果を解析する（指紋が記録と一致するものだけ）。[{"name", "verdict", "detail", "tests"}]"""
+        sub = rec["submissions"][-1] if rec["submissions"] else None
+        out = []
+        for f in (sub or {}).get("files", []):
+            if f["role"] != "test":
+                continue
+            if self._recheck(f):
+                out.append({"name": f["name"], "verdict": "unknown", "detail": "ファイルが変わっている・失われている", "tests": {}, "changed": True})
+                continue
+            with open(f["path"], "rb") as fh:
+                out.append(dict(parse_test_log(fh.read(CAP + 1).decode("utf-8", errors="replace")), name=f["name"]))
+        return out
+
+    def triage(self, rec):
+        """完了条件ごとに、機械の照合の結果を 3 つに分ける（AI は使わない。語の有無ではなく、決まった形の記載と試験記録の突き合わせで決める）。
+          checked    … 評価が「満たした」、根拠の種類が「試験」、挙げた試験名がすべて試験記録にあって成功、試験記録の全体も成功。
+                        （試験が条件の内容を確かめていることの保証ではない）
+          unverified … 機械では照合できない（決まった表ではない／試験記録がない・試験ごとの結果がない／全体の結果を判定できない）。確認済みとは扱わない。
+          exception  … 人間が個別に判断する：評価が「満たした」ではない・決まった語ではない／根拠が試験ではない／試験名がない・試験記録に見つからない・
+                        成功していない／同じ条件の記載が食い違う／決まった表なのに記載がない／全体の例外がある。
+        全体の例外（試験記録に失敗がある／人間の判断が要る仮定がある）があるときは、すべての条件を exception にする。
+        {"overall": [理由…], "criteria": {条件ID: {"status", "reasons": [理由…]}}, "logs": […], "assumptions": […]}"""
+        fd, logs, asm = self.findings(rec), self.test_logs(rec), self.assumptions(rec)
+        overall = [f"試験記録 {l['name']} に失敗があります（{l['detail']}）" for l in logs if l["verdict"] == "fail"]
+        overall += [f"試験記録 {l['name']} が、取り込みの後で変わっている・失われています" for l in logs if l.get("changed")]
+        hard = [a for a in asm if not a["technical"]]
+        if hard:
+            overall.append("人間の判断が要る仮定があります（" + "／".join(f"{a['kind']}: {a['text'][:60]}" for a in hard[:3]) + "）")
+        any_structured = any(f["structured"] for f in fd.values())
+        all_pass = bool(logs) and all(l["verdict"] == "pass" for l in logs)
+        tests = {}
+        for l in logs:
+            for tid, res in l["tests"].items():
+                if tests.get(tid, "ok") == "ok":          # 同じ試験が複数の記録にあるとき、成功でない結果を残す
+                    tests[tid] = res
+        crit = {}
+        for c in rec["criteria"]:
+            f, why, unv = fd.get(c["id"]), [], []
+            if f is None:
+                (why if any_structured else unv).append("報告書に、この条件の記載がありません")
+            else:
+                ev = re.sub(r"[*_`\s]", "", f["eval"])
+                if f["dup"]:
+                    why.append("報告書に、この条件の記載が複数あり、内容が食い違っています")
+                if ev not in EVAL_OK:
+                    why.append(f"報告書の評価が「満たした」ではありません（{f['eval'][:40]}）")
+                if not f["structured"]:
+                    unv.append("報告書が決まった表の形ではないため、機械では照合できません")
+                elif re.sub(r"[*_`\s]", "", f["kind"]) not in KIND_TEST:
+                    why.append(f"根拠が試験ではありません（{f['kind'][:20] or '記載なし'}）。人の確認が要ります")
+                elif not f["tests"]:
+                    why.append("根拠の種類は「試験」ですが、試験名がありません")
+                elif not tests:                         # 試験ごとの結果がない（記録なし・要約だけ）：照らせない。食い違いではないので、未照合
+                    unv.append("試験記録に、試験ごとの結果がありません（照合できません）" if logs else "試験記録が取り込まれていません")
+                else:
+                    for t in f["tests"][:20]:
+                        hit = match_tests(t, tests)
+                        if not hit:
+                            why.append(f"試験名 {t[:60]} が、試験記録に見つかりません")
+                        elif any(r != "ok" for r in hit.values()):
+                            why.append(f"試験 {t[:60]} が成功していません（{'・'.join(sorted(set(r for r in hit.values() if r != 'ok')))}）")
+                    if not all_pass and not why:
+                        unv.append("試験記録の全体の結果を判定できません" if logs else "試験記録が取り込まれていません")
+            if overall:
+                why = ["全体の例外があります（【全体の例外】の理由を見てください）"] + why
+            crit[c["id"]] = {"status": "exception" if why else ("unverified" if unv else "checked"), "reasons": why or unv}
+        return {"overall": overall, "criteria": crit, "logs": [{k: l[k] for k in ("name", "verdict", "detail")} for l in logs], "assumptions": asm}
 
     @staticmethod
     def digest(rec, sub):
@@ -266,9 +430,16 @@ class Delegations:
               "## 返すもの（報告書。ファイルで返してください）", "",
               f"1. 先頭に「依頼ID: {rec['id']}」の行を書く（どの依頼への報告か、AI夜勤が照合します）",
               "2. 変更したファイルと要点",
-              "3. 完了の条件 C1〜 のそれぞれについて：満たした根拠（試験名・結果）／満たしていない／確認できていない",
-              "4. 実行した試験のコマンドと結果（ログは別ファイルでも構いません）",
-              "5. 前提・未確認の事項・質問",
+              "3. 完了の条件 C1〜 のそれぞれについて、次の形の表を 1 つ書く（AI夜勤が、試験記録と機械で照らし合わせます。1 条件 1 行）",
+              "   | 条件 | 評価 | 根拠の種類 | 試験名 | 説明 |",
+              "   |---|---|---|---|---|",
+              "   | C1 | 満たした | 試験 | test_example | （何を確かめたか） |",
+              "   - 評価：「満たした」「一部」「満たしていない」「確認できていない」のどれか 1 語だけ（注記は説明の欄に書く）",
+              "   - 根拠の種類：「試験」（自動の試験で確かめた）／「人の確認」（人が見て確かめる必要がある）／「その他」",
+              "   - 試験名：根拠の種類が「試験」のとき、試験記録に出てくる名前（関数名・クラス名）を、そのまま書く。複数は「、」で区切る",
+              "4. 実行した試験のコマンドと結果。試験記録は、試験ごとの結果が出る形（unittest・pytest の -v）で、別ファイルで返す。失敗も消さずに含める",
+              "5. 前提・未確認の事項・質問。自分で仮定を置いて進めたことは、次の形の表に書く（種類：「技術」／「権限」「安全」「費用」「要求」。技術以外は、人間が判断します）",
+              "   | 仮定 | 種類 | 理由 |",
               "6. 成果物の場所（リポジトリ・ブランチ・コミットID）",
               "7. 追加で必要と思った機能（実装しない。候補として）", "",
               "## 注意", "",
@@ -405,8 +576,13 @@ class Delegations:
         return rec, sub, True
 
     # ---------------------------------------------------------------- 人間の確認（完了条件ごと）・採用・却下
-    def confirm(self, did, result, crit_ids=None, note="", expect=None):
+    def confirm(self, did, result, crit_ids=None, note="", expect=None, mode=None):
+        """mode：individual（条件を名指しして答えた）／bulk（まとめて答えた）。省くと、条件を指定していれば individual、全条件なら bulk。
+        まとめての合格は、機械の照合で例外になった条件には記録できない（個別に判断する）。"""
         rec = self.get(did)
+        mode = mode or ("individual" if crit_ids else "bulk")
+        if mode not in ("individual", "bulk"):
+            raise StoreError("答え方は individual か bulk です")
         if result not in ("pass", "fail"):
             raise StoreError("結果は pass か fail です")
         if rec["status"] != "received":
@@ -421,10 +597,15 @@ class Delegations:
         if problems and result == "pass":
             raise StoreError("証跡が変わっている・失われているため、合格は記録できません: " + "、".join(problems))
         note = _safe_text("メモ", note, 500)
-        for cid in ids:
+        tri = self.triage(rec)["criteria"]
+        exc = [c for c in ids if tri[c]["status"] == "exception"]
+        if mode == "bulk" and result == "pass" and exc:
+            raise StoreError("要確認の条件（" + ", ".join(exc) + "）は、まとめて合格にできません（何も記録していません）。内容を確かめて、条件を 1 つずつ指定してください")
+        for cid in ids:      # mode・evidence_check：どう答えたか・そのときの機械の照合の結果（記録だけ。機械の照合は、条件を満たした保証ではない）
             rec["checks"].append({"criterion": cid, "result": result, "note": note, "by": "human", "basis": "human_report",
-                                  "machine_verified": False, "submission": sub["n"], "evidence_digest": sub["digest"], "ts": iso(utc_now())})
-        self._hist(rec, "checked", criteria=ids, result=result, n=sub["n"])
+                                  "machine_verified": False, "submission": sub["n"], "evidence_digest": sub["digest"], "ts": iso(utc_now()),
+                                  "mode": mode, "evidence_check": tri[cid]["status"]})
+        self._hist(rec, "checked", criteria=ids, result=result, n=sub["n"], mode=mode)
         self.save(rec)
         append_event(self.data, "delegation_checked", id=rec["id"], item=rec["item"], result=result)
         return rec, ids
@@ -592,6 +773,7 @@ def detail_lines(dl, rec):
             mine = [k for k in rec["checks"] if k["criterion"] == c["id"] and k["submission"] == rec["submissions"][-1]["n"]]
             L.append(f"    {c['id']}: {CHECK_JA[st[c['id']]]}" + (f"（{mine[-1]['ts']}。{mine[-1]['note']}）" if mine and mine[-1]["note"] else (f"（{mine[-1]['ts']}）" if mine else "")))
         if rec["status"] in ACTIVE:
+            L += ["  " + x for x in triage_lines(dl.triage(rec))]
             problems = dl.integrity(rec)
             L.append("  証跡の整合: " + ("問題なし（指紋が一致）" if not problems else "【問題あり】" + "、".join(problems)))
     d = rec.get("decision")
@@ -601,6 +783,26 @@ def detail_lines(dl, rec):
     for b in bad:
         L.append("【不整合】" + b)
     L.append("履歴: " + " → ".join(h["event"] for h in rec["history"]))
+    return L
+
+
+def triage_lines(tri, crit_text=None):
+    """機械の照合の結果（例外を先に）。「照合済み」は、条件を満たした保証ではないことを添える。"""
+    cs = tri["criteria"]
+    by = {s: [c for c, v in cs.items() if v["status"] == s] for s in ("exception", "unverified", "checked")}
+    L = [f"【機械の照合（AI は使っていません）】要確認 {len(by['exception'])} 件／未照合 {len(by['unverified'])} 件／照合済み {len(by['checked'])} 件"]
+    for w in tri["overall"]:
+        L.append("  【全体の例外】" + w)
+    for l in tri["logs"]:
+        L.append(f"  試験記録 {l['name']}: " + {"pass": "成功", "fail": "失敗あり", "unknown": "結果を判定できない"}[l["verdict"]] + f"（{l['detail']}）")
+    for a in tri["assumptions"]:
+        L.append(f"  仮定（{a['kind'] or '種類なし'}{'' if a['technical'] else '。人間の判断が要ります'}）: {a['text']}")
+    for c in by["exception"]:
+        L.append(f"  要確認 {c}: " + "／".join(cs[c]["reasons"]))
+    if by["unverified"]:
+        L.append("  未照合（確認済みではありません）: " + ", ".join(by["unverified"]) + " ― " + "／".join(dict.fromkeys(r for c in by["unverified"] for r in cs[c]["reasons"])))
+    if by["checked"]:
+        L.append("  照合済み: " + ", ".join(by["checked"]) + " ― 挙げた試験が試験記録にあり、成功しています（試験が条件の内容を確かめている保証ではありません）")
     return L
 
 

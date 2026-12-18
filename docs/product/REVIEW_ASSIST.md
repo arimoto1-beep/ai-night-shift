@@ -2,6 +2,8 @@
 
 2026-12-18。人間の要求 [REVIEW-01〜07](../REQUIREMENTS_ADDENDUM.md#review-assist) を、ブランチ `feature/review-assist`（起点 6119663）で設計・実装し、Fake によるシステム試験と全回帰試験まで行った。実 AI の試験・本体のデータの変更・main へのマージ・push・正式な採用は行っていない。採否の根拠は [設計判断](../DECISIONS.md#review-assist)。
 
+> 追記（2026-12-18）：この上に、[例外中心の確認](REVIEW_EXCEPTIONS.md)（ブランチ `feature/review-exceptions`）を重ねた。まとめての合格は、機械の照合で「要確認」になった条件には付かなくなり、確認は要確認の条件から始まる。ここに書いた操作は、要確認の条件がないときの動き。
+
 ## 1. 変更の要点
 
 対話（`ans talk`）の「条件ごとの確認」だけを広げた。委託の記録・条件ごとの合否の記録（`confirm`）・採用（`adopt`）・確認画面・指紋の照合・`--expect` は変えていない。

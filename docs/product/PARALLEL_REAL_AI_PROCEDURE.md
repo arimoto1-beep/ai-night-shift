@@ -64,3 +64,5 @@ PYTHONUTF8=1 python -m systest.parallel_real_ai --real-ai
 ## 8. 未決事項（人間の判断）
 
 - この試験を実行するか、その時期。
+
+追記（2026-12-18）：ほかの実 AI の試験とまとめて、開始時の承認 1 回で行う手順は [まとめて行う手順](TRIAL_ALL_PROCEDURE.md)。合否の基準は、この文書のまま。

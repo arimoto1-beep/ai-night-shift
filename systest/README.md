@@ -113,3 +113,7 @@ python -m systest.review_real_ai --real-ai    # Fake の事前確認 → 実 AI 
 
 - シナリオ `systest/scenarios/parallel_runs.json`（Fake。設定 → 同時実行 → 依存のある仕事 → 上限 → 停止 → 再開）。
 - 実 AI による最小限の試験：`python -m systest.parallel_real_ai`（既定は Fake だけのリハーサル。`--real-ai` は、利用者が端末で `y` と答えたときだけ）。手順と合否の基準は [実行の手順](../docs/product/PARALLEL_REAL_AI_PROCEDURE.md)。
+
+## 実 AI による試験を、まとめて行う
+
+`python -m systest.trial_all`（既定は、Fake と代役だけのリハーサル）。`--real-ai` で、確認支援・例外中心の確認（A）、複数の仕事の同時実行（B）、新しい形の依頼書を外部 AI が守れるか（C）を、続けて行う。人の操作は、開始時の承認（端末で `y` を 1 回）と、最後の `summary.md` の確認だけ。試験環境・上限・合否の基準は [まとめて行う手順](../docs/product/TRIAL_ALL_PROCEDURE.md)。

@@ -68,6 +68,9 @@ def parse_test_log(text):
     bad += [f"{k.split('.')[-1]}: {v}" for k, v in tests.items() if v in ("失敗", "エラー", "想定外の成功")][:3]
     if bad:
         return {"verdict": "fail", "detail": bad[0], "tests": tests}
+    ran = [int(n) for n in re.findall(r"(?m)^Ran (\d+) tests? in ", text)]
+    if ran and tests and sum(ran) != len(tests):          # 記録の中の食い違い（行が欠けている・足されている）。成功とは扱わない
+        return {"verdict": "unknown", "detail": f"試験の件数（Ran {sum(ran)}）と、試験ごとの結果の件数（{len(tests)}）が合いません", "tests": tests}
     if ok_sum:
         return {"verdict": "pass", "detail": f"成功の表示あり・試験ごとの結果 {len(tests)} 件", "tests": tests}
     return {"verdict": "unknown", "detail": "全体の結果（OK・passed など）を読み取れません", "tests": tests}
@@ -327,7 +330,7 @@ class Delegations:
                         elif any(r != "ok" for r in hit.values()):
                             why.append(f"試験 {t[:60]} が成功していません（{'・'.join(sorted(set(r for r in hit.values() if r != 'ok')))}）")
                     if not all_pass and not why:
-                        unv.append("試験記録の全体の結果を判定できません" if logs else "試験記録が取り込まれていません")
+                        unv += [f"試験記録 {l['name']}: {l['detail']}" for l in logs if l["verdict"] != "pass"] or ["試験記録が取り込まれていません"]
             if overall:
                 why = ["全体の例外があります（【全体の例外】の理由を見てください）"] + why
             crit[c["id"]] = {"status": "exception" if why else ("unverified" if unv else "checked"), "reasons": why or unv}
@@ -434,8 +437,9 @@ class Delegations:
               "   | 条件 | 評価 | 根拠の種類 | 試験名 | 説明 |",
               "   |---|---|---|---|---|",
               "   | C1 | 満たした | 試験 | test_example | （何を確かめたか） |",
-              "   - 評価：「満たした」「一部」「満たしていない」「確認できていない」のどれか 1 語だけ（注記は説明の欄に書く）",
-              "   - 根拠の種類：「試験」（自動の試験で確かめた）／「人の確認」（人が見て確かめる必要がある）／「その他」",
+              "   - 評価：「満たした」「一部」「満たしていない」「確認できていない」のどれか 1 語だけ。留保・未確認・未実施が少しでもあれば「満たした」と書かず、「一部」か「確認できていない」にする",
+              "     （確かめ方の説明 ―― Fake で確かめた、実機で確かめた など ―― は、説明の欄に書く。評価の欄には注記を付けない）",
+              "   - 根拠の種類：「試験」（自動の試験だけで確かめた）／「人の確認」（人が見て判断する部分がある）／「その他」",
               "   - 試験名：根拠の種類が「試験」のとき、試験記録に出てくる名前（関数名・クラス名）を、そのまま書く。複数は「、」で区切る",
               "4. 実行した試験のコマンドと結果。試験記録は、試験ごとの結果が出る形（unittest・pytest の -v）で、別ファイルで返す。失敗も消さずに含める",
               "5. 前提・未確認の事項・質問。自分で仮定を置いて進めたことは、次の形の表に書く（種類：「技術」／「権限」「安全」「費用」「要求」。技術以外は、人間が判断します）",
@@ -786,11 +790,15 @@ def detail_lines(dl, rec):
     return L
 
 
+TRIAGE_LIMIT = "照合が確かめるのは、報告書の記載と試験記録の一致だけです。試験が条件の内容を確かめているか（妥当性）と、試験記録が実際の実行結果か（真正性）は、確かめていません"
+
+
 def triage_lines(tri, crit_text=None):
     """機械の照合の結果（例外を先に）。「照合済み」は、条件を満たした保証ではないことを添える。"""
     cs = tri["criteria"]
     by = {s: [c for c, v in cs.items() if v["status"] == s] for s in ("exception", "unverified", "checked")}
     L = [f"【機械の照合（AI は使っていません）】要確認 {len(by['exception'])} 件／未照合 {len(by['unverified'])} 件／照合済み {len(by['checked'])} 件"]
+    L.append("  " + TRIAGE_LIMIT)
     for w in tri["overall"]:
         L.append("  【全体の例外】" + w)
     for l in tri["logs"]:

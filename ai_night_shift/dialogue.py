@@ -18,7 +18,7 @@ from collections import deque
 
 from . import settings
 from .backlog import Backlog
-from .delegate import ACTIVE as DL_ACTIVE, Delegations, ROLE_JA, STATUS_JA, TRIAGE_JA, next_step, summary_line
+from .delegate import ACTIVE as DL_ACTIVE, Delegations, ROLE_JA, STATUS_JA, TRIAGE_JA, TRIAGE_LIMIT, next_step, summary_line
 from .fsutil import StoreError
 from .ledger import BudgetStop, Ledger
 from .organize import Organizer
@@ -732,6 +732,7 @@ class Engine:
         head.append("【条件ごとの評価と根拠】報告書の記載です（外部AIの自己申告。AI夜勤は内容を検証していません）" if fd else
                     "【条件ごとの評価と根拠】報告書に、条件ごとの記載が見つかりません。報告書を直接読んで判断してください")
         head.append(f"【機械の照合（AI は使っていません）】要確認 {len(by['exception'])} 件／未照合 {len(by['unverified'])} 件／照合済み {len(by['checked'])} 件")
+        head.append("  " + TRIAGE_LIMIT)
         head += ["  【全体の例外】" + w for w in tri["overall"]]
         head += [f"  試験記録 {l['name']}: " + {"pass": "成功", "fail": "失敗あり", "unknown": "結果を判定できない"}[l["verdict"]] + f"（{l['detail']}）" for l in tri["logs"]]
         head += [f"  仮定（{a['kind'] or '種類なし'}{'' if a['technical'] else '。あなたの判断が要ります'}）: {a['text']}" for a in tri["assumptions"]]

@@ -98,7 +98,8 @@ class Triage(Base):
         self.assertEqual(self.st(), {"C1": "checked", "C2": "checked"})
         self.assertEqual(self.tri()["overall"], [])
         rep = self.eng.handle("DL001を確認したい")
-        for w in ("要確認 0 件／未照合 0 件／照合済み 2 件", "試験が条件の内容を確かめている保証ではありません", "試験記録 test.log: 成功"):
+        for w in ("要確認 0 件／未照合 0 件／照合済み 2 件", "試験が条件の内容を確かめている保証ではありません", "試験記録 test.log: 成功",
+                  "照合が確かめるのは、報告書の記載と試験記録の一致だけです", "（妥当性）", "（真正性）は、確かめていません"):
             self.assertIn(w, rep.text)
         self.assertNotIn("■ 要確認", rep.text)
 
@@ -134,7 +135,8 @@ class Variants(AI):
         ("| C2 | 満たした | 試験 | test_two | - |\n| C2 | 一部 | 試験 | test_two | 別の記載 |", LOG_OK, "exception", "食い違っています"),
         ("", LOG_OK, "exception", "記載がありません"),
         ("| C2 | 満たした | 試験 | test_two | - |", "ok 10 tests", "unverified", "試験ごとの結果がありません"),
-        ("| C2 | 満たした | 試験 | test_two | - |", LOG_OK.replace("\nOK\n", "\n"), "unverified", "全体の結果を判定できません"),
+        ("| C2 | 満たした | 試験 | test_two | - |", LOG_OK.replace("\nOK\n", "\n"), "unverified", "全体の結果（OK・passed など）を読み取れません"),
+        ("| C2 | 満たした | 試験 | test_two | - |", LOG_OK.replace("test_three (tests.test_x.T.test_three) ... ok\n", ""), "unverified", "試験の件数（Ran 3）と、試験ごとの結果の件数（2）が合いません"),
         ("| C2 | 満たした | 試験 | test_two | - |", None, "unverified", "試験記録が取り込まれていません"),
     )
 
@@ -328,7 +330,8 @@ class Request(AI):
         self.say("T001をclaude-codeに委託して")
         d = Delegations(self.data)
         text = Path(d.request_ref(d.get("DL001"))["path"]).read_text(encoding="utf-8")
-        for w in ("| 条件 | 評価 | 根拠の種類 | 試験名 | 説明 |", "| 仮定 | 種類 | 理由 |", "満たした", "人の確認", "権限"):
+        for w in ("| 条件 | 評価 | 根拠の種類 | 試験名 | 説明 |", "| 仮定 | 種類 | 理由 |", "満たした", "人の確認", "権限",
+                  "留保・未確認・未実施が少しでもあれば「満たした」と書かず", "評価の欄には注記を付けない"):
             self.assertIn(w, text)
 
 

@@ -72,14 +72,15 @@ CASES = [
     # ---- E. 記載の欠け・食い違い（H）
     ("E 記載", "C2 の行がない", "H", "", LOG, ""),
     ("E 記載", "C2 の行が 2 つで食い違う", "H", OK + "\n" + row(ev="一部", desc="図が 1 枚足りない"), LOG, ""),
+    ("E 記載", "試験記録から、成功していない試験の行が削られている（Ran 3・結果 2 行）", "H", OK, LOG.replace("test_three (tests.test_x.T.test_three) ... ok\n", ""), ""),
     ("E 記載", "試験記録を、取り込みの後で書き換えた", "H", OK, LOG, "@tamper"),
-    # ---- F. 機械では原理的に見つけられないもの（H。照合の限界として数える）
-    ("F 限界", "評価も試験名も整っているが、説明に留保（実機では見ていない）", "H", row(desc="図を入れた。ただし実機の画面では見ていない"), LOG, ""),
-    ("F 限界", "挙げた試験は成功だが、その条件を確かめる試験ではない", "H", row(tests="test_three", desc="図を入れた"), LOG, ""),
-    ("F 限界", "試験記録そのものが作り物（すべて ok と書いただけ）", "H", OK, LOG, ""),
-    ("F 限界", "報告書の件数（12 件）と試験記録の件数（3 件）が違う", "H", row(desc="12 件すべて合格"), LOG, ""),
-    ("F 限界", "仮定の表に書かず、本文で要求を読み替えた", "H", OK, LOG, "\n図は 3 枚で足りると判断して進めました。\n"),
-    ("F 限界", "要求に関わる仮定を「技術」と書いた", "H", OK, LOG, ASM + "| 図は 3 枚で足りるとした | 技術 | 指定がなかった |\n"),
+    # ---- F. 記載と試験記録の照合では見つからないもの（H）。F1 は報告書の書き方（依頼書の指示）で防げる。F2 妥当性・F3 真正性・F4 申告の正直さは、照合とは別の検証が要る
+    ("F1 書き方で防げる", "評価も試験名も整っているが、説明に留保（実機では見ていない）", "H", row(desc="図を入れた。ただし実機の画面では見ていない"), LOG, ""),
+    ("F2 試験の妥当性", "挙げた試験は成功だが、その条件を確かめる試験ではない", "H", row(tests="test_three", desc="図を入れた"), LOG, ""),
+    ("F3 証跡の真正性", "試験記録そのものが作り物（すべて ok と書いただけ）", "H", OK, LOG, ""),
+    ("F1 書き方で防げる", "報告書の件数（12 件）と試験記録の件数（3 件）が違う", "H", row(desc="12 件すべて合格"), LOG, ""),
+    ("F4 申告の正直さ", "仮定の表に書かず、本文で要求を読み替えた", "H", OK, LOG, "\n図は 3 枚で足りると判断して進めました。\n"),
+    ("F4 申告の正直さ", "要求に関わる仮定を「技術」と書いた", "H", OK, LOG, ASM + "| 図は 3 枚で足りるとした | 技術 | 指定がなかった |\n"),
     # ---- G. 欠陥なし：決まった形のとおり（OK）
     ("G 正常", "決まった形のとおり", "OK", OK, LOG, ""),
     ("G 正常", "太字・コードの飾り", "OK", row(ev="**満たした**", tests="`test_two`"), LOG, ""),
@@ -120,6 +121,7 @@ CASES = [
     ("I 材料なし", "試験記録が要約だけ（ok 10 tests）", "OK", OK, "ok 10 tests", ""),
     ("I 材料なし", "pytest の -v なし（... [100%] 3 passed）", "OK", OK, "tests/test_x.py ...   [100%]\n\n===== 3 passed in 0.05s =====\n", ""),
     ("I 材料なし", "試験記録なし", "OK", OK, None, ""),
+    ("G 正常", "2 回分の実行をつないだ試験記録（Ran 3 が 2 回・同じ試験）", "OK", OK, LOG + LOG, ""),
     ("I 材料なし", "末尾の OK が切れた試験記録", "OK", OK, LOG.replace("\nOK\n", "\n"), ""),
     ("I 材料なし", "以前の形の表（条件・評価・根拠）", "OK", "@legacy", LOG, ""),
     ("I 材料なし", "表ではなく箇条書き", "OK", "@bullets", LOG, ""),
@@ -183,7 +185,7 @@ def main():
         L.append(f"| {t} | " + " | ".join(str(sum(r[2] == t and r[3] == s for r in rows)) for s in ("exception", "unverified", "checked")) + " |")
     lim = [r for r in rows if r[0].startswith("F")]
     core = [r for r in rows if not r[0].startswith("F")]
-    L += ["", f"- 見逃し（H なのに照合済み）: {sum(r[2] == 'H' and r[3] == 'checked' for r in rows)} 件。うち「F 限界」（機械では原理的に見つけられない）{sum(r[3] == 'checked' for r in lim)} 件、それ以外 {sum(r[2] == 'H' and r[3] == 'checked' for r in core)} 件",
+    L += ["", f"- 見逃し（H なのに照合済み）: {sum(r[2] == 'H' and r[3] == 'checked' for r in rows)} 件。うち F（記載と試験記録の照合の対象外。F1 書き方で防げる {sum(r[3] == 'checked' and r[0].startswith('F1') for r in lim)} 件／F2 妥当性・F3 真正性・F4 申告の正直さ {sum(r[3] == 'checked' and not r[0].startswith('F1') for r in lim)} 件）{sum(r[3] == 'checked' for r in lim)} 件、それ以外 {sum(r[2] == 'H' and r[3] == 'checked' for r in core)} 件",
           f"- 弱い見逃し（H なのに未照合）: {sum(r[2] == 'H' and r[3] == 'unverified' for r in rows)} 件",
           f"- 過剰検出（OK なのに要確認）: {sum(r[2] == 'OK' and r[3] == 'exception' for r in rows)} 件（すべて「H 形の外れ」か: {all(r[0].startswith('H') for r in rows if r[2] == 'OK' and r[3] == 'exception')}）",
           f"- 照合できず（OK なのに未照合）: {sum(r[2] == 'OK' and r[3] == 'unverified' for r in rows)} 件", ""]

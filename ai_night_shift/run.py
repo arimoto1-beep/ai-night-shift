@@ -10,7 +10,8 @@ import time
 from pathlib import Path
 
 from .backlog import KINDS, NEEDS
-from .fsutil import StoreError, append_event, crash_point, iso, read_json, utc_now, write_json_atomic
+from . import lease
+from .fsutil import SimulatedCrash, StoreError, append_event, claim_number, crash_point, iso, read_json, utc_now, write_json_atomic
 from .ledger import BudgetStop, Halt, QuotaPause, ResponseFailure
 from .organize import Organizer, norm
 from .permits import Permits, active_criteria, content_hash
@@ -159,7 +160,7 @@ class RunStore:
     def new_id(self):
         self.dir.mkdir(parents=True, exist_ok=True)
         nums = [int(p.stem[1:]) for p in self.dir.glob("R*.json")]
-        return f"R{(max(nums) + 1 if nums else 1):03d}"
+        return f"R{claim_number(self.dir.parent, 'R', nums):03d}"
 
     def save(self, rec):
         write_json_atomic(self.dir / f"{rec['id']}.json", rec)
@@ -207,6 +208,7 @@ class Runner(Organizer):
         self.pm = Permits(box.data)
         self.store = RunStore(box.data)
         self.stop_file = Path(box.data) / "STOP"
+        self.leased = None           # いま実行権を持って実行している仕事
         self.discovered = 0
         self.unattended = False    # 夜勤（無人）の実行か。True なら、夜勤の許可（ans allow --night）がある仕事だけを実行する
         self.last_stop = None      # 全体を止めた BudgetStop（QuotaPause・Halt を含む）。夜勤セッションが停止の種類を見分けるのに使う
@@ -338,7 +340,25 @@ class Runner(Organizer):
         return out
 
     # ---- 1仕事の直接実行 ----
+    def before_reserve(self):
+        """呼び出しの枠を確保する直前（確保と同じロックの中）。仕事の実行中に停止の依頼があれば、新しい呼び出しをしない。"""
+        if self.leased and self.stop_file.exists():
+            raise StopRequested("停止の依頼がありました")
+
     def run_item(self, iid):
+        """仕事を 1 つ実行する。実行権を取り、終わったら（完了・中断のどちらでも）放す。"""
+        lease.acquire(self.box.data, iid, self.run_id)
+        self.leased = iid
+        try:
+            return self._run_item(iid)
+        except SimulatedCrash:
+            lease.abandon(self.box.data, iid)       # 試験：強制終了では、実行権のファイルが残る
+            raise
+        finally:
+            self.leased = None
+            lease.release(self.box.data, iid)
+
+    def _run_item(self, iid):
         it = self._check(iid)
         ctx = self.context(it)
         ch = hashlib.sha256(json.dumps(ctx, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
@@ -585,7 +605,7 @@ class Runner(Organizer):
 
     # ---- 全体の実行 ----
     def run_all(self, ids=None, keep_stop=False):
-        if self.stop_file.exists() and not keep_stop:
+        if self.stop_file.exists() and not keep_stop and not lease.others(self.box.data):
             self.stop_file.unlink()          # 前の停止の依頼は引き継がない（定時起動の夜勤は keep_stop=True：人間の停止の依頼を消さない）
         tried = set()
         for _ in range(5):                      # 先に必要な仕事が終わって、続きが実行できるようになった分も、同じ実行で続ける

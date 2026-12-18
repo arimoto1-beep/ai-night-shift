@@ -1,6 +1,7 @@
 """ans コマンド。S1：add / list / show / import / amend / redact / delete / doctor / init。"""
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -665,13 +666,19 @@ def cmd_night(args, box):
             _out("利用枠の警告状態（allowed_warning）：無人では新しい呼び出しをしません" + (f"（すべての枠のリセット {datetime.fromtimestamp(max(rs)).astimezone().strftime('%Y-%m-%d %H:%M')} の後に再開。一方の枠のリセットだけでは解消とみなしません）" if rs else "（リセット済み）"))
         return 0
     unattended = not args.attended      # 人間が見ている間でない起動は、すべて無人。有効化の記録が有効でなければ、run_night が起動しない
-    lock = fsutil.Lock(d)
+    lock = fsutil.hold(d, timeout=0)
     try:
-        lock.acquire(timeout=0)
+        lock.__enter__()
     except StoreError:
         _out("他の実行中のため、何もしませんでした（ロック）")
         return 0
     try:
+        from . import lease
+        for m in lease.recover(d):
+            _out(m)
+        if lease.others(d):
+            _out("他の実行中のため、何もしませんでした（実行中の仕事: " + ", ".join(sorted(lease.others(d))) + "）")
+            return 0
         try:
             r = _runner(args, box)
         except StoreError as e:
@@ -682,7 +689,7 @@ def cmd_night(args, box):
             raise
         rec = night.run_night(r, unattended=unattended, until=args.until, preflight=None, enablement=night.load_enablement(d) if unattended else None)
     finally:
-        lock.release()
+        lock.__exit__()
     for line in rec["log"]:
         _out(line)
     s = rec["stop"]
@@ -1580,6 +1587,63 @@ def build():
 LOCKED = {"start", "amend", "redact", "delete", "doctor", "import", "list", "plan", "move", "cancel", "answer", "release", "ai-check", "fix", "undo", "allow", "revoke", "run", "resume", "classify", "result", "revise", "revert", "adopt", "confirm", "env-survey", "export", "delegate", "receive", "reject"}      # review・morning は、夜勤の実行中でも読めるよう、自分で短く試す（_read_lock）
 
 
+# ---- 実行中の仕事（実行権）があるときの扱い。仕事の実行は、AI の応答を待つ間は全体のロックを手放すので、ここで守る ----
+RUNNERS = {"run", "resume"}        # 同時に実行する仕事は 1 つ（既定）。ほかの実行が進んでいる間は、始めない
+EXCLUSIVE = {"start", "amend", "redact", "delete", "import", "plan", "ai-check", "fix", "undo", "classify", "release", "env-survey", "doctor"}     # 全体を作り変える・設定を変える操作：実行中は行わない
+ITEM_SCOPED = {"cancel", "answer", "allow", "result", "revise", "revert", "adopt", "confirm", "delegate", "receive", "reject"}                # 対象の仕事が実行中なら行わない（ほかの仕事には行える）
+# 上のどれでもない操作（revoke・move・list・export）と、ロックを取らない操作（add・stop・一覧）は、実行中でも行える。
+# 許可の取り消し（revoke）と停止（stop）は、実行側が次の区切りで従う。
+
+
+def _targets(args, box):
+    """操作の対象の仕事の番号。分からないときは None（安全側：実行中の仕事があれば行わない）。"""
+    from .delegate import Delegations, is_delegation_id
+    vals = []
+    for k in ("id", "ids", "item", "items"):
+        v = getattr(args, k, None)
+        if isinstance(v, str):
+            vals.append(v)
+        elif isinstance(v, (list, tuple)):
+            vals += [x for x in v if isinstance(x, str)]
+    if not vals:
+        return None
+    out, bl = set(), _bl(box)
+    for v in vals:
+        try:
+            if is_delegation_id(v):
+                out.add(Delegations(box.data).get(v.upper())["item"])
+            elif re.fullmatch(r"(?i)D\d+", v):
+                out.add(next(d["item"] for d in bl.decisions() if d["id"] == v.upper()))
+            else:
+                out.add(bl.resolve_item(v))
+        except Exception:  # noqa  （番号が見つからないなど。操作そのものが、あとで正しいエラーを出す）
+            return None
+    return out
+
+
+def _busy_check(args, box):
+    """全体のロックの中で呼ぶ。途中で終わった実行を回収して知らせ、実行中の仕事と重なる操作を断る。"""
+    from . import lease
+    for m in lease.recover(box.data):
+        _out(m)
+    busy = lease.others(box.data)
+    if not busy:
+        return
+    ids = ", ".join(sorted(busy))
+    cmd = args.cmd
+    if cmd in RUNNERS:
+        raise StoreError(f"ほかの仕事を実行中です（{ids}）。同時に実行する仕事は 1 つです。終わるのを待つか、止めるなら ans stop")
+    if cmd in EXCLUSIVE:
+        raise StoreError(f"仕事を実行中です（{ids}）。この操作は、実行が終わってから行ってください（止めるなら ans stop）")
+    if cmd in ITEM_SCOPED:
+        t = _targets(args, box)
+        if t is None:
+            raise StoreError(f"仕事を実行中です（{ids}）。対象の仕事を番号で指定するか、実行が終わってから行ってください")
+        hit = sorted(t & set(busy))
+        if hit:
+            raise StoreError(f"{', '.join(hit)} は実行中です。この仕事への操作は、実行が終わってから行ってください（止めるなら ans stop）")
+
+
 def main(argv=None):
     for s in (sys.stdout, sys.stderr):
         try:
@@ -1610,7 +1674,8 @@ def main(argv=None):
         box.ensure()
         box.data.mkdir(parents=True, exist_ok=True)
         if args.cmd in LOCKED:
-            with fsutil.Lock(box.data):
+            with fsutil.hold(box.data):
+                _busy_check(args, box)
                 return handler(args, box)
         return handler(args, box)
     except StoreError as e:

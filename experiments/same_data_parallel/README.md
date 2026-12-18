@@ -5,3 +5,5 @@
 - `PYTHONUTF8=1 python experiments/same_data_parallel/reserve_probe.py`：8 プロセスを同時に動かし、全体のロックを外したときに起きること（上限の超過・台帳の行の喪失・番号の重なり）と、設計案の部品（短いロックの中での「数える＋書く」・排他的作成の番号・仕事ごとの実行権）で防げることを確かめる。いまのロックの、取り合いの中での失敗も数える。1 回に 1〜2 分かかる
 
 スクリプトの中の B・D・E・G は、設計を確かめるための試作で、製品の実装ではない。いまの実装での並列の現状（全体のロックで順番待ち・長い実行の最中は失敗）は `experiments/review_exceptions/same_data_parallel.py`。
+
+追記（2026-12-18）：ブランチ `feature/parallel-foundation` で、ロックの修正と追記のロックを製品に入れた。このスクリプトを修正後のコードで実行すると、F（台帳の追記）は 800 行すべて残り、H（ロックの取り合い）の `PermissionError` は 0 回になる。A（`gate` と `intent` を別々に呼ぶ、以前の数え方）は、いまも上限を超える。製品は `Ledger.reserve`（B と同じ考え方）を使う。製品のコードに対する並行試験は `tests/test_parallel_foundation.py`。

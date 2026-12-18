@@ -99,3 +99,12 @@ python -m systest.review_real_ai --real-ai    # Fake の事前確認 → 実 AI 
 ```
 
 実行器（`runner.py`）を決まった順に呼ぶだけで、安全策は実行器のものをそのまま使います（y を代わりに答えません）。Fake の事前確認が 1 本でも合格しなければ、実 AI に進みません。実 AI の上限は、シナリオごとに既定 6 回です。手順・合否の基準は [実行の手順](../docs/product/REVIEW_REAL_AI_PROCEDURE.md) にあります。
+
+## 別のプロセスが実行中の状態を模す（手順 `running`）
+
+```json
+{"id": "#2", "running": "T001"},
+{"id": "#9", "running": "kill"}
+```
+
+`"running": "T001"` は、別のプロセスに T001 の実行権を持たせます（AI の応答を待っている実行と同じ状態。AI は呼びません）。`"running": "kill"` は、そのプロセスを強制終了します（異常終了。実行権のファイルは残ります）。試験の終わりに、模擬のプロセスは必ず終了させます。使用例は `scenarios/parallel_busy.json` です。

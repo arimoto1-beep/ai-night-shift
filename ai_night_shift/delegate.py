@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 
 from .backlog import Backlog
-from .fsutil import StoreError, append_event, crash_point, iso, read_json, utc_now, write_bytes_atomic, write_json_atomic
+from .fsutil import StoreError, append_event, claim_number, crash_point, iso, read_json, utc_now, write_bytes_atomic, write_json_atomic
 from .permits import Permits, active_criteria, content_hash
 from .secrets import scan
 
@@ -137,7 +137,7 @@ class Delegations:
     def _next_id(self):
         self.dir.mkdir(parents=True, exist_ok=True)
         nums = [int(m.group(1)) for p in self.dir.glob("DL*.json") if (m := re.fullmatch(r"DL(\d+)\.json", p.name))]
-        return f"DL{(max(nums) + 1 if nums else 1):03d}"
+        return f"DL{claim_number(self.data, 'DL', nums):03d}"
 
     @staticmethod
     def _hist(rec, event, **f):

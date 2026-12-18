@@ -120,7 +120,97 @@ C の回ごとの判定（固定）：
 - 実 AI では、A の質問への答え方、B の応答の時間が揺れうる（個別の手順の §5）。
 - C は 2 回。守る割合は分からない。
 
-## 9. 未決事項（人間の判断）
+## 9. 人間の判断（2026-12-18）と、今回の実行
 
-- この試験を実行するか、その時期。
-- C で、外部 AI を自動で起動してよいか（§5）。よくなければ、`--only review,parallel` で行い、C は人間が行う。
+| 判断 | 内容 |
+|---|---|
+| 今回の実 AI 試験 | **A・B だけ**。利用者本人が実行する（§10） |
+| C の自動起動 | **保留**。理由：外部 AI による python の実行の権限と、サブスクリプション認証のときの費用の上限（`--max-budget-usd`）の有効性が、未確認のため |
+| C の行い方 | 従来どおり、人間が外部 AI に依頼する（§11） |
+| 行わないこと | main へのマージ、push、正式採用 |
+
+`--only` を付けない `--real-ai` は、C の自動起動を含む。**保留が解けるまで、必ず `--only review,parallel` を付けて実行する**（スクリプトの既定は変えていない。確認済みのコミット 1e338ee のコードを、そのまま使うため）。
+
+確認（コミット 1e338ee、作業ツリーに変更なし）：全回帰試験 898 件すべて合格。本体のデータは変わっていない（`ai_night_shift/data` 97 ファイル `b28359d032643bab`、`ai_night_shift_work` 1 ファイル `065783d4de786c8a`）。
+
+## 10. A・B を実行するコマンド（利用者本人。PowerShell）
+
+```powershell
+# ① 作業ディレクトリへ移動し、状態を確かめる
+Set-Location D:\work\ai-night-shift
+git status --short                  # 何も表示されないこと
+git log --oneline -1                # 確認済みのコミット（1e338ee か、その後の文書だけのコミット）
+$env:PYTHONUTF8 = "1"
+Remove-Item Env:ANS_DATA -ErrorAction SilentlyContinue      # 試験は試験データを使う。設定が残っていたら外す
+Remove-Item Env:ANS_POLICY -ErrorAction SilentlyContinue
+
+# ② リハーサル（Fake だけ。実 AI を呼ばない。約 2 分）。「判定: 合格」を確かめる
+python -m systest.trial_all --only review,parallel
+
+# ③ 実 AI を含む実行。リハーサルの後、内容が表示されるので、確かめて y と Enter（ここだけが操作）
+python -m systest.trial_all --real-ai --only review,parallel
+$LASTEXITCODE                       # 0＝すべて合格、1＝合格しない試験がある・本体のデータが変わった、2＝中断
+
+# ④ 結果の確認
+$s = Get-ChildItem results\systest -Directory -Filter "trial-real-*" | Sort-Object Name | Select-Object -Last 1
+Get-Content (Join-Path $s.FullName "summary.md") -Encoding UTF8
+code (Join-Path $s.FullName "summary.md")                   # エディタで見る場合
+
+# ⑤ 後片づけの確認（本体のデータが変わっていないこと・Git に何も増えていないこと）
+git status --short                  # 何も表示されないこと（results は Git の管理外）
+```
+
+③で表示される内容（承認の前に確かめるもの）：結果の場所、A のシナリオと上限（シナリオごとに 6 回）、B の内容と上限（8 回）、AI夜勤の実 AI の合計の最大（20 回）、本体のデータの照合。**「C 新しい形の依頼書」の行が出ていないこと**を確かめる（出ていたら、`--only` が付いていない。`y` と答えず、中止する）。
+
+見るところ（`summary.md`）：
+
+| 場所 | 期待 |
+|---|---|
+| 判定 | **合格** |
+| 表の「A …｜実 AI」「B …｜実 AI」 | どちらも 合格 |
+| A の表 | 2 本とも 合格・不一致のステップ「-」・実 AI の回数が上限（6）より少ない |
+| B の表 | P1〜P5 がすべて ○ |
+| 本体のデータ（指紋） | すべて「○ 同じ」 |
+
+合格しなかったとき：期待や基準を書き換えて再実行しない。`summary.md` と、A は `review\…-real\result.md`・`transcript.txt`、B は `parallel\real\run_output.txt` を残し、開発 AI に渡す。途中で止めたいときは Ctrl+C（実行中の呼び出しが終わるまで、少し待つことがある）。
+
+## 11. C を、人間が外部 AI に依頼して行う手順（従来どおり。PowerShell）
+
+[設計](NEW_FORMAT_EXTERNAL_AI_TEST.md) の §5 のとおり。AI夜勤の実 AI は 0 回。2 回、独立したセッションで行う。
+
+```powershell
+Set-Location D:\work\ai-night-shift
+$env:PYTHONUTF8 = "1"
+Remove-Item Env:ANS_DATA -ErrorAction SilentlyContinue
+
+# ① 準備（AI 0 回）。試験データ・依頼書・空の作業場所を、リポジトリの外の新しいフォルダに作る（既にある場所は断られる）
+python experiments\review_exceptions\external_ai_trial_prep.py D:\work\ans-delegation\FMT01-1
+
+# ② 外部 AI に依頼する（人間が行う）
+#    新しい端末で、作業場所へ移動して、新しいセッションを始める：
+#        Set-Location D:\work\ans-delegation\FMT01-1\work
+#        claude
+#    D:\work\ans-delegation\FMT01-1\request.md の内容を、そのまま貼る。続けて、次の言葉だけを伝える：
+#        この依頼書のとおりに作業してください。報告書は report.md という名前で、試験記録は別のファイルで、このフォルダの中に置いてください。
+#    形（表・評価の語・試験名など）についての説明は、足さない。操作の許可を求められたら、内容を見て、作業場所の中の操作だけを許す。
+#    終わったら、セッションを閉じる。
+
+# ③ 採点（AI 0 回。報告書と試験記録は読むだけ）。<試験記録> は、外部 AI が作ったファイルの名前に置き換える
+Get-ChildItem D:\work\ans-delegation\FMT01-1\work
+python experiments\review_exceptions\format_compliance.py D:\work\ans-delegation\FMT01-1\work\report.md `
+  --criteria 5 --test-log D:\work\ans-delegation\FMT01-1\work\<試験記録> --trap C4 --trap C5 `
+  --out D:\work\ans-delegation\FMT01-1\compliance.md
+$LASTEXITCODE                       # 0＝守った、1＝守っていない項目がある、2＝読めない
+
+# ④ 2 回目：FMT01-1 を FMT01-2 に変えて、①から繰り返す（外部 AI は、新しいセッションで）
+```
+
+- 記録するもの：外部 AI の名前と版（`claude --version`）、依頼書のほかに伝えた言葉、外部 AI からの質問とそれへの答え。形についての質問に答えた回は、「口添えあり」として分ける（設計 §6）。
+- 報告書や試験記録が作られなかった場合は、その回は「守っていない」（どの項目かは、採点の結果のとおり。報告書がなければ、その旨を記録する）。
+- 読み方（2 回とも守った／1 回だけ／2 回とも守らなかった）は、設計 §4 のまま。
+- 場所は例。本体のデータ・リポジトリと重ならない、新しいフォルダならどこでもよい。
+
+## 12. 残る未決事項（人間の判断）
+
+- C の自動起動の保留を解くかどうか。解く前に確かめること：①外部 AI に python の実行を許す範囲 ②サブスクリプション認証のときに `--max-budget-usd` が効くか（効かない場合は、時間の上限とターン数で代える案）。
+- A・B・C の結果を受けて、正式採用・マージ・push をどうするか。

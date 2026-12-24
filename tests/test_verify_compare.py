@@ -3,19 +3,26 @@ import contextlib
 import hashlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 from ai_night_shift import code as C
 from ai_night_shift import run as R
 from ai_night_shift.ai import Result
+from ai_night_shift.claudecode import ClaudeCodeAdapter
 from systest.verify_compare import cases, compare, legacy
+from tests.test_claudecode import STUB
+from tests.test_startup_check import OFF4, OK3, init
 
 # 変更前の入力の指紋（段階 1 の前のコミット cb3bb3b の製品の出力と一致することを、凍結の時に確かめた値）。変えない。
 LEGACY_SHA = {"G1": "5b543548a6a53a87", "G2": "54e82eb0fc578f08", "G3": "50057bfe0e0a4589", "W1": "cb35853278e8e226", "W2": "ec5d629b53a4c682",
               "W3": "a979868b9cb2b71a", "S1": "aa7638a4d9920d72", "S2": "1b71880afd7972ae", "S3": "f3516077051df79d"}
+
+START = {"ok": True, "auth": "claude.ai", "why": "", "startup": {"ok": True, "why": "", "cli_version": "2.1.358", "plugins": OK3}}       # 起動前の確認の結果（正しい場合）
 
 
 def row(case, arm, accepted, trial=1):
@@ -230,7 +237,7 @@ class Verdict(unittest.TestCase):
         self.assertFalse(compare.verdict(compare.metrics(one), "", True)[0][5][1])
 
 
-class Run(unittest.TestCase):
+class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -248,6 +255,8 @@ class Run(unittest.TestCase):
     def session(self):
         return next(self.out.iterdir())
 
+
+class Run(Base):
     def test_rehearsal_runs_every_call_through_the_ledger_and_writes_the_summary(self):
         rc, out = self.main()
         self.assertEqual(rc, 0, out)
@@ -269,6 +278,7 @@ class Run(unittest.TestCase):
                      "判定なし（成果物への不合格ではない", "前半 5 回と後半 5 回", "成果物への不合格の判定ではないので"):
             self.assertIn(word, md)
         self.assertFalse((self.session() / "real").exists())
+        self.assertNotIn("停止】", out)                                      # 止まっていなければ、停止の表示は出ない
 
     def test_real_ai_is_refused_without_a_terminal(self):
         rc, out = self.main("--real-ai", tty=False)
@@ -278,10 +288,12 @@ class Run(unittest.TestCase):
 
     def test_real_ai_is_not_called_when_the_user_does_not_answer_y(self):
         asked = []
-        rc, out = self.main("--real-ai", tty=True, inp=lambda q: asked.append(q) or "n")
+        with mock.patch.object(compare, "startup", lambda: START):
+            rc, out = self.main("--real-ai", tty=True, inp=lambda q: asked.append(q) or "n")
         self.assertEqual((rc, len(asked)), (2, 1))                           # 尋ねるのは 1 回だけ
         self.assertIn("180 回", out)
         self.assertIn("1 日の呼び出しの上限だけを 180 回にします", out)      # 試験専用の方針を、承認の前に見せる
+        self.assertIn("起動前の確認（AI は呼んでいません）：Claude Code 2.1.358、有効なプラグイン: cc-plugin-agents-md", out)
         self.assertFalse((self.session() / "real").exists())
         s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
         self.assertEqual((s["conclusion"], s["real_calls"]), ("中断", 0))
@@ -299,9 +311,63 @@ class Run(unittest.TestCase):
         s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
         self.assertEqual(s["conclusion"], "判定できない（試験が成立していません）")
         self.assertIn("5 回目", s["stages"]["Fake（リハーサル）"]["stop"])
+        self.assertIn("【停止】Fake（リハーサル）\n  理由: 5 回目の呼び出しの前後で止まりました", out)      # 安全停止でなくても、理由は端末に出る
+        self.assertNotIn("【安全停止】", out)
         arms = s["stages"]["Fake（リハーサル）"]["metrics"]["arms"]
         self.assertEqual(sum(a["calls"] for a in arms.values()), 4)          # 止まった呼び出しと、行われなかった呼び出しは、どの数にも入らない
         self.assertEqual(sum(a["correct"]["rejected"] + a["wrong"]["rejected"] + a["none"] for a in arms.values()), 4 - sum(a["correct"]["accepted"] + a["wrong"]["accepted"] for a in arms.values()))
+
+    def stub(self, **sc):
+        """偽の CLI（実 AI も本物の Claude Code も使わない）。sc：起動前の確認（startup_init）と、呼び出し（init）で返す起動情報。"""
+        d = Path(self.tmp.name) / "stub"
+        d.mkdir()
+        (d / "stub.py").write_text(STUB, encoding="utf-8")
+        (d / "scenario.json").write_text(json.dumps(sc), encoding="utf-8")
+        self.launches = lambda: (d / "launches.txt").read_text().split()
+        ad = ClaudeCodeAdapter(exe=[sys.executable, str(d / "stub.py")])
+        return mock.patch("ai_night_shift.cli._real_adapter", lambda profile: ad)
+
+    def test_an_unsafe_start_is_found_before_asking_and_uses_no_call(self):
+        """2026-12-25 の停止と同じ起動情報（組み込みプラグイン 7 件。切る指定が効かない場合）：承認を求める前に、AI を呼ばずに止まる。"""
+        asked = []
+        with self.stub(init=init(OK3 + OFF4)):
+            rc, out = self.main("--real-ai", tty=True, inp=lambda q: asked.append(q) or "y")
+        self.assertEqual((rc, asked, self.launches()), (2, [], ["auth", "startup"]), out)
+        shown = out[out.index("【安全停止】起動前の確認"):]
+        self.assertIn("理由: 承認されていないプラグインが有効です: [" + ", ".join(f"{n}（組み込み）" for n in OFF4) + "]", shown)
+        self.assertIn("AI を呼ぶ前に止めました。利用枠は使っていません", shown)
+        self.assertNotIn("そのたびに AI の呼び出しを使います", shown)
+        self.assertIn("結論: 中断（起動前の確認で止めました。実 AI は呼んでいません）", shown)
+        self.assertIn("実 AI の呼び出し: 0 回", shown)
+        self.assertFalse((self.session() / "real").exists())
+        self.assertIn("止めた理由: 承認されていないプラグイン", (self.session() / "summary.md").read_text(encoding="utf-8"))
+
+    def test_a_start_that_becomes_unsafe_after_the_approval_also_shows_its_reason(self):
+        with self.stub(init=init(OK3 + OFF4)), mock.patch.object(compare, "startup", lambda: START):      # y の前は正しく、最初の呼び出しの直前の確認で違った場合
+            rc, out = self.main("--real-ai", tty=True, inp=lambda q: "y")
+        self.assertEqual((rc, self.launches()), (2, ["auth", "startup"]), out)
+        self.assertIn("【安全停止】起動前の確認\n  理由: 実 AI を起動しません", out)
+        self.assertIn("cc-plugin-verbs（組み込み）", out)
+        self.assertIn("実 AI の呼び出し: 0 回", out)
+
+    def test_a_safety_stop_shows_its_reason_on_the_terminal_and_the_stopped_call_is_counted(self):
+        """起動前の確認では分からず、ログインした状態の呼び出しで初めて見つかった場合（2026-12-25 の停止と同じ起動情報）：呼び出しの検査で止まる。"""
+        ok, new = OK3, OFF4
+        with self.stub(startup_init=init(), init=init(ok + new)):
+            rc, out = self.main("--real-ai", tty=True, inp=lambda q: "y")
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.launches().count("call"), 1)                  # 止まった後は、呼ばない
+        shown = out[out.index("【安全停止】実 AI"):]
+        self.assertIn("理由: 1 回目の呼び出しの前後で止まりました: 承認されていないプラグインが有効です: [" + ", ".join(f"{n}（組み込み）" for n in new) + "]", shown)
+        self.assertFalse(any(n in shown for n in ok))                        # 承認済みのものは、理由に入らない
+        self.assertIn("成果物や製品の良し悪しの判定ではありません", shown)
+        self.assertIn("結論: 判定できない（試験が成立していません）", shown)
+        self.assertIn("実 AI の呼び出し: 1 回（うち、集計に入れたのは 0 回）\nClaude Code の版: 2.1.358（途中で変わっていません）", shown)      # 止まった呼び出しの版も残る
+        s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual((s["real_calls"], s["counted_calls"]), (1, 0))      # 台帳の数（止まった呼び出しも、AI は呼んでいる）
+        K = {k[0][:2]: k for k in s["stages"]["実 AI"]["criteria"]}
+        self.assertFalse(K["K4"][1])
+        self.assertTrue(K["K4"][2].startswith("0/180 回"))                   # 基準の数え方は、変わらない
 
     def test_a_call_without_an_answer_is_no_judgement_not_a_rejection(self):
         class Flaky(compare.RehearsalJudge):
@@ -320,6 +386,54 @@ class Run(unittest.TestCase):
         rc, out = self.main("--protect", str(self.out))
         self.assertEqual(rc, 2)
         self.assertFalse(self.out.exists())
+
+
+class Versions(Base):
+    """Claude Code の版の記録。途中で変わったことを見つける。基準（K1〜K6）と結論には使わない。"""
+
+    def test_the_whole_real_path_completes_and_a_version_change_is_shown_without_changing_the_criteria(self):
+        """実 AI の経路（同意の記録・上限・利用枠の信号・証跡）を、代わりの応答で 180 回最後まで通す。58 回目から、版が変わる。"""
+        class Stand(compare.RehearsalJudge):
+            n = 0
+
+            def preflight(self, startup=True):
+                return START
+
+            def invoke(self, req):
+                Stand.n += 1
+                r = super().invoke(req)
+                r.model, r.usage = "claude-haiku-5-5", {"input_tokens": 1500, "output_tokens": 200, "cost_usd_estimate": 0.0007}
+                r.evidence = {"cli_version": "2.1.358" if Stand.n < 58 else "2.1.360", "flags": ["-p", "--settings"]}
+                r.quota = {"statuses": ["allowed"], "overage_in_use": False, "windows": {"five_hour": {"utilization": Stand.n / 200, "resets_at": 1}, "seven_day": {"utilization": 0.6, "resets_at": 1}}}
+                return r
+        with mock.patch("ai_night_shift.cli._real_adapter", lambda profile: Stand()):
+            rc, out = self.main("--real-ai", tty=True, inp=lambda q: "y")
+        self.assertEqual((rc, Stand.n), (0, 180), out)
+        s = json.loads((self.session() / "summary.json").read_text(encoding="utf-8"))
+        self.assertEqual((s["real_calls"], s["counted_calls"], s["cli_versions"], s["cli_version_unknown"]), (180, 180, [["2.1.358", 1, 57], ["2.1.360", 58, 180]], 0))
+        for text in (out, (self.session() / "summary.md").read_text(encoding="utf-8")):
+            self.assertIn("【途中で変わりました】2.1.358（1〜57 回目） → 2.1.360（58〜180 回目）", text)
+        real, fake = s["stages"]["実 AI"], s["stages"]["Fake（リハーサル）"]
+        self.assertEqual([k[1] for k in real["criteria"]], [True] * 6)
+        self.assertEqual((real["conclusion"], real["stop"]), (fake["conclusion"], ""))              # 同じ応答なら、版が変わっても、結論は同じ
+        rows_ = [json.loads(x) for x in (self.session() / "real" / "results.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(Counter(r["cli_version"] for r in rows_), {"2.1.358": 57, "2.1.360": 123})
+
+    def test_versions_are_read_from_the_ledger_in_call_order(self):
+        from ai_night_shift.ledger import Ledger
+        def led(*vs):
+            d = Path(tempfile.mkdtemp(dir=self.tmp.name))
+            for v in vs:
+                Ledger(d).result("c", "ok" if v else "error", {}, "m", evidence={"cli_version": v} if v else None)
+            return compare.versions(d)
+        text = lambda segs, unknown: compare.version_text({"cli_versions": segs, "cli_version_unknown": unknown})
+        self.assertEqual(led("a", "a", "a"), ([["a", 1, 3]], 0))
+        self.assertEqual(led("a", None, "a"), ([["a", 1, 3]], 1))                                     # 応答のない呼び出しを、版の変化と数えない
+        self.assertEqual(led("a", "b", "a"), ([["a", 1, 1], ["b", 2, 2], ["a", 3, 3]], 0))
+        self.assertEqual(led(), ([], 0))
+        self.assertEqual(text(*led("a", None, "a")), "a（途中で変わっていません）（版の記録がない呼び出し 1 回）")
+        self.assertTrue(text(*led("a", "unknown", "b")).startswith("【途中で変わりました】a（1〜1 回目） → b（3〜3 回目）"))
+        self.assertEqual(text(*led(None)), "不明（版の記録がない呼び出し 1 回）")
 
 
 if __name__ == "__main__":

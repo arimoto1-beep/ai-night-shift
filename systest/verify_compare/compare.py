@@ -117,6 +117,12 @@ class RehearsalJudge:
         return Result("ok", json.dumps({"results": [{"id": x, "pass": ok, "reason": "（リハーサル）"} for x in c["criteria"]], "global": []}, ensure_ascii=False), model="fake")
 
 
+def startup():
+    """承認を求める前の確認（AI は呼ばない）。製品の起動前の確認と同じもの：認証の方式と、Claude Code の起動情報（版・プラグイン・ツール・MCP・モデル）。"""
+    from ai_night_shift import cli
+    return cli._real_adapter("haiku").preflight()
+
+
 def stage(session, real, log, adapter=None):
     """全部の呼び出しを順に行う。戻り値：(行の一覧, 止まった理由。最後まで行けば空文字)。"""
     from ai_night_shift import cli, settings
@@ -169,9 +175,9 @@ def stage(session, real, log, adapter=None):
                     break
                 sec = round(time.time() - t0, 2)
                 num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-                u = res.usage or {}
+                u, ev = res.usage or {}, getattr(res, "evidence", None) or {}
                 row = {"n": n, "at": runner.jst(runner.now()), "trial": t, "case": cid, "kind": c["kind"], "arm": arm, "status": res.status, "model": res.model,
-                       "flags": list((getattr(res, "evidence", None) or {}).get("flags") or []), "seconds": sec,
+                       "flags": list(ev.get("flags") or []), "cli_version": ev.get("cli_version"), "seconds": sec,
                        "input_chars": len(prompt), "input_sha": hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16],
                        "input_tokens": num(u.get("input_tokens")), "output_tokens": num(u.get("output_tokens")), "cost_usd": num(u.get("cost_usd_estimate")),
                        **(judge(res.text, it) if res.status == "ok" else dict(NONE))}       # 応答が得られなかった呼び出しも、判定なし
@@ -254,10 +260,49 @@ def verdict(m, stop, protect_ok, expected=CAP):
     return K, concl
 
 
+def calls_text(s):
+    """実 AI の呼び出しの数（台帳の数。止まった呼び出しも含む）。集計に入れた数と違うときは、それも書く。"""
+    return f"{s['real_calls']} 回" + (f"（うち、集計に入れたのは {s['counted_calls']} 回）" if s["counted_calls"] != s["real_calls"] else "")
+
+
+def versions(data):
+    """台帳の証跡から、Claude Code の版を、呼び出しの順にまとめる（読むだけ）。戻り値：([[版, 最初の回, 最後の回], …], 版の記録がない回の数)。2 つ以上なら、途中で変わっている。"""
+    from ai_night_shift.ledger import Ledger
+    segs, unknown = [], 0
+    for n, r in enumerate((r for r in Ledger(data).records() if r.get("type") == "result"), 1):
+        v = (r.get("evidence") or {}).get("cli_version") or "unknown"
+        if v == "unknown":
+            unknown += 1
+        elif segs and segs[-1][0] == v:
+            segs[-1][2] = n
+        else:
+            segs.append([v, n, n])
+    return segs, unknown
+
+
+def version_text(s):
+    """Claude Code の版の表示（観察。基準 K1〜K6 には使わない）。"""
+    segs, unknown = s["cli_versions"], s["cli_version_unknown"]
+    if len(segs) > 1:
+        t = "【途中で変わりました】" + " → ".join(f"{v}（{a}〜{b} 回目）" for v, a, b in segs) + "。基準 K1〜K6 には含めていません。結果を読むときに考慮してください"
+    else:
+        t = f"{segs[0][0]}（途中で変わっていません）" if segs else "不明"
+    return t + (f"（版の記録がない呼び出し {unknown} 回）" if unknown else "")
+
+
+def startup_text(st):
+    return f"Claude Code {st['cli_version'] or '不明'}、有効なプラグイン: {', '.join(st['plugins'] or []) or 'なし'}" + ("" if st["ok"] else f"。**止めた理由: {st['why']}**")
+
+
 def render(s):
     L = ["# 確認 AI への入力の比較試験（段階 1：機械が確認した事実の表示）", "", f"- 種類: {s['mode']}", f"- 開始: {s['started']}　終了: {s['finished']}（全体 {s['wall_seconds']} 秒）",
-         f"- 試行: {len(cases.CASES)} ケース × 2 つの形 × {TRIALS} 回 ＝ {CAP} 回（上限も {CAP} 回）", f"- 実 AI の呼び出し: {s['real_calls']} 回", f"- 人間の操作: {s['human_ops']}",
-         f"- **結論: {s['conclusion']}**" + (f"（{s['why']}）" if s.get("why") else ""), ""]
+         f"- 試行: {len(cases.CASES)} ケース × 2 つの形 × {TRIALS} 回 ＝ {CAP} 回（上限も {CAP} 回）", f"- 実 AI の呼び出し: {calls_text(s)}", f"- 人間の操作: {s['human_ops']}",
+         f"- **結論: {s['conclusion']}**" + (f"（{s['why']}）" if s.get("why") else "")]
+    if s["startup"]:
+        L.append(f"- 起動前の確認（AI は呼ばない）: {startup_text(s['startup'])}")
+    if s["real_calls"]:
+        L.append(f"- 実 AI の呼び出しでの Claude Code の版: {version_text(s)}")
+    L.append("")
     for name, st in s["stages"].items():
         m = st["metrics"]
         L += [f"## {name}", "", "| 測定項目 | 変更前 | 変更後 |", "|---|---|---|"]
@@ -290,11 +335,12 @@ def render(s):
     return "\n".join(L) + "\n"
 
 
-def plan_lines(session):
+def plan_lines(session, st):
     return [f"確認 AI（haiku）に、{len(cases.CASES)} ケース × 変更前・変更後 × {TRIALS} 回 ＝ {CAP} 回、判定させます（成果物は固定。生成の AI は呼びません）",
             f"上限：{CAP} 回（予定の回数と同じ。やり直しはしません。上限・利用枠の停止・安全停止では、その場で止まります）",
             f"試験専用の方針：1 日の呼び出しの上限だけを {CAP} 回にします（既定は 100 回。試験データだけに効き、本体の方針は変えません）。ほかの上限と安全の検査は、製品のままです",
             f"時間の目安：15〜30 分。概算費用の目安：0.1〜0.3 USD（2026-12-18 の実測 1 回 約 0.0007 USD から。記録するだけで、金額では止めません）",
+            f"起動前の確認（AI は呼んでいません）：{startup_text(st)}（承認済みだけ）。呼び出しごとの安全の検査も、これまでどおり行います",
             f"試験データ：{session}（本体のデータには触れず、前後の指紋で確かめます）",
             "基準（K1〜K6）は、スクリプトに固定してあります。開始すると、最後まで人の操作は要りません"]
 
@@ -340,7 +386,8 @@ def main(argv=None, tty=None, inp=input, adapter=None):
     session.mkdir(parents=True)
     before = {str(p): runner.fingerprint(p) for p in protect}
     same = lambda: all(before[str(p)] == runner.fingerprint(p) for p in protect)
-    s = {"mode": "実 AI を含む" if a.real_ai else "リハーサル（Fake だけ）", "started": runner.jst(t0), "stages": {}, "real_calls": 0, "conclusion": "", "why": "",
+    s = {"mode": "実 AI を含む" if a.real_ai else "リハーサル（Fake だけ）", "started": runner.jst(t0), "stages": {}, "real_calls": 0, "counted_calls": 0, "conclusion": "", "why": "",
+         "startup": None, "cli_versions": [], "cli_version_unknown": 0,
          "human_ops": "なし（リハーサル）", "fixed": {"trials": TRIALS, "cap": CAP, "max_wrong_increase": MAX_WRONG_INCREASE, "min_correct_rate": MIN_CORRECT_RATE, "max_unparsed": MAX_UNPARSED}}
     code = 0
 
@@ -350,21 +397,39 @@ def main(argv=None, tty=None, inp=input, adapter=None):
         K, concl = verdict(m, stop, same())
         s["stages"][name] = {"metrics": m, "criteria": K, "conclusion": concl, "stop": stop}
         return rows, K, concl
+
+    def not_started(why, safety):
+        s["startup"].update(ok=False, why=why)
+        s["conclusion"], s["why"] = "中断", "起動前の確認で止めました。実 AI は呼んでいません"
+        runner.show_stop("起動前の確認", ("安全停止: " if safety else "") + why, used=False)
+        return 2
     try:
         rows, K, concl = do("Fake（リハーサル）", False)
         s["conclusion"] = concl
         if concl.startswith("判定できない"):
             s["why"], code = "Fake の事前確認が成立しませんでした。実 AI は呼んでいません", 1
         elif a.real_ai:
-            if not ask(plan_lines(session), inp=inp, tty=tty):
+            pf = startup()
+            st = pf.get("startup") or {}
+            s["startup"] = {"ok": pf["ok"], "why": pf["why"], "cli_version": st.get("cli_version"), "plugins": st.get("plugins")}
+            if not pf["ok"]:
+                code = not_started(st.get("why") or pf["why"], pf.get("code") == "safety")
+            elif not ask(plan_lines(session, s["startup"]), inp=inp, tty=tty):
                 s["conclusion"], s["why"], code = "中断", "事前承認がありませんでした。実 AI は呼んでいません", 2
             else:
                 s["human_ops"] = "開始時の承認（y）1 回"
                 rows, K, concl = do("実 AI", True)
-                s["conclusion"], s["real_calls"] = concl, len(rows)
+                s["conclusion"], s["counted_calls"] = concl, len(rows)
                 code = 0 if concl.startswith(("効果を確認", "悪化なし")) else 1
     except Exception as e:  # noqa
-        s["conclusion"], s["why"], code = "中断", f"{type(e).__name__}: {str(e)[:300]}", 2
+        if s["startup"] and getattr(e, "code", "") in ("auth", "safety"):       # 承認の後、最初の呼び出しの直前の確認（製品の入口）で止まった
+            code = not_started(str(e), e.code == "safety")
+        else:
+            s["conclusion"], s["why"], code = "中断", f"{type(e).__name__}: {str(e)[:300]}", 2
+    if (session / "real" / "data").exists():
+        from ai_night_shift.ledger import Ledger
+        s["real_calls"] = Ledger(session / "real" / "data").count_profile("haiku")       # 行の数ではなく、台帳の数（止まった呼び出しも、AI は呼んでいる）
+        s["cli_versions"], s["cli_version_unknown"] = versions(session / "real" / "data")
     t1 = runner.now()
     s["finished"], s["wall_seconds"] = runner.jst(t1), round((t1 - t0).total_seconds(), 1)
     s["protect"] = {p: {"before": before[p], "after": runner.fingerprint(p)} for p in before}
@@ -372,8 +437,13 @@ def main(argv=None, tty=None, inp=input, adapter=None):
         s["conclusion"], s["why"], code = "判定できない（試験が成立していません）", "本体のデータの指紋が、試験の前後で違います。原因が分かるまで、次の試験をしないでください", 1
     (session / "summary.json").write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
     (session / "summary.md").write_text(render(s), encoding="utf-8")
+    for name, st in s["stages"].items():
+        if st["stop"]:
+            runner.show_stop(name, st["stop"])
     print(f"\n結論: {s['conclusion']}" + (f"（{s['why']}）" if s["why"] else ""))
-    print(f"実 AI の呼び出し: {s['real_calls']} 回")
+    print(f"実 AI の呼び出し: {calls_text(s)}")
+    if s["real_calls"]:
+        print(f"Claude Code の版: {version_text(s)}")
     print(f"まとめ: {session / 'summary.md'}")
     return code
 

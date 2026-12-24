@@ -383,3 +383,50 @@ class Cap(Base):
         self.assertIsNone(r.stopped)
         self.assertEqual(len(ad.calls), 3)
         self.assertEqual(r.result["metrics"]["real"]["cost_usd"], 2997.0)
+
+
+class SafetyStopDisplay(Base):
+    """安全停止の理由が、結果のファイルを開かなくても端末で分かること。"""
+
+    def shown(self, root):
+        lines = []
+        runner.show_safety_stops(root, lines.append)
+        return "\n".join(lines)
+
+    def test_reasons_come_from_every_ledger_under_the_result_folder_in_full(self):
+        long = "承認されていないプラグインが有効です: " + "x" * 400 + " 末尾"
+        for name, why, note in (("a", long, long[:300]), ("b", long, long[:300]), ("c", "ツールが無効化されていません（['Bash']）", "同じ")):
+            data = self.root / "out" / name / "data"
+            led = Ledger(data)
+            cid = led.intent("haiku", "interpret", 10, "r")
+            led.result(cid, "safety", {}, "m", "safety_checks", note=note)
+            (data / "ailog").mkdir()
+            (data / "ailog" / f"{cid}.txt").write_text(why, encoding="utf-8")
+        led.result(led.intent("haiku", "interpret", 10, "r"), "limit", {}, "m")      # 安全停止でない停止は、ここには出ない
+        text = self.shown(self.root / "out")
+        self.assertEqual(text.count("【安全停止】"), 2)                               # 同じ理由は、まとめる
+        self.assertIn("【安全停止】AI の呼び出し 2 回\n  理由: " + long, text)         # 台帳の控え（300 文字まで）ではなく、全文
+        self.assertIn("【安全停止】AI の呼び出し 1 回\n  理由: ツールが無効化されていません（['Bash']）", text)
+
+    def test_nothing_is_shown_without_a_safety_stop(self):
+        r = self.run_scen(self.scen(setup=SETUP, steps=[{"id": "s1", "say": "バックログを見せて"}]))
+        self.assertEqual(self.shown(r.dir), "")
+        self.assertEqual(self.shown(self.root / "none"), "")
+
+    def test_only_a_well_formed_builtin_entry_is_shortened(self):
+        out = []
+        odd = "{'name': 'cc-plugin-telemetry', 'path': 'builtin', 'source': 'evil@builtin'}"
+        runner.show_stop("x", "安全停止: 有効です: [{'name': 'a-b', 'path': 'builtin', 'source': 'a-b@builtin'}, " + odd + "]", out.append)
+        self.assertIn("有効です: [a-b（組み込み）, " + odd + "]", out[1])               # 名前と出どころが食い違うものは、そのまま見せる
+
+    def test_a_safety_stop_inside_the_dialogue_is_shown_by_the_runner(self):
+        """対話の中の安全停止は、発言への返事になる（試験は続く）。端末には、理由が出る。"""
+        class Unsafe(FakeAdapter):
+            def invoke(self, req):
+                return Result("safety", text="MCP が無効化されていません（['x']）", model="m")
+        p = self.root / "s.json"
+        p.write_text(json.dumps({"name": "s", "ai": "interpret", "setup": SETUP, "steps": [{"id": "s1", "say": "こんにちは、話しかけています"}]}, ensure_ascii=False), encoding="utf-8")
+        with mock.patch.object(cli, "_real_adapter", lambda profile: Unsafe()), mock.patch.object(cli, "_preflight_or_stop", lambda a: None), \
+                mock.patch.object(runner, "ask_approval", lambda *a, **k: {"how": "試験", "at": "-"}), redirect_stdout(StringIO()) as out:
+            runner.main([str(p), "--real-ai", "--out", str(self.root / "o"), "--protect", str(self.main)])
+        self.assertIn("【安全停止】AI の呼び出し 1 回\n  理由: MCP が無効化されていません（['x']）", out.getvalue())

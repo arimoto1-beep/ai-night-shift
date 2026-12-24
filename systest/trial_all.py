@@ -384,6 +384,7 @@ def main(argv=None, tty=None, launch=None):
             if k in s[ph]:
                 v = s[ph][k]["verdict"]
                 print(f"{'リハーサル' if ph == 'rehearsal' else '実 AI    '} {NAMES[k]}: {v[0]}" + (f"（{v[1]}）" if v[1] else ""))
+    runner.show_safety_stops(session)
     print(f"\n判定: {s['verdict']}" + (f"（{s['why']}）" if s["why"] else ""))
     print("本体のデータ: " + ("変わっていません" if all(fp == fps[0][1] for _, fp in fps) else "変わりました"))
     print(f"まとめ: {session / 'summary.md'}")

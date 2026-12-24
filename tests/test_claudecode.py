@@ -14,17 +14,28 @@ STUB = textwrap.dedent('''
     import json, os, sys
     here = os.path.dirname(os.path.abspath(__file__))
     sc = json.load(open(os.path.join(here, "scenario.json")))
+    startup = "CLAUDE_CONFIG_DIR" in os.environ                  # 起動前の確認（AI を呼ばない）の起動。実際の呼び出しでは、この変数を渡さない
+    open(os.path.join(here, "launches.txt"), "a").write("auth\\n" if sys.argv[1:2] == ["auth"] else "startup\\n" if startup else "call\\n")
     if sys.argv[1:2] == ["auth"]:
         print(json.dumps(sc.get("auth", {"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "pro", "email": "x@example.com"})))
         sys.exit(0)
     rec = {"argv": sys.argv[1:], "env": sorted(os.environ), "cwd": os.getcwd(), "stdin": sys.stdin.buffer.read().decode("utf-8"), "listing": os.listdir(".")}
-    json.dump(rec, open(os.path.join(here, "record.json"), "w"))
+    if startup:
+        import http.client
+        c = http.client.HTTPConnection(os.environ["ANTHROPIC_BASE_URL"].split("//")[1], timeout=20)
+        c.request("POST", "/v1/messages", body=b"{}")
+        r = c.getresponse()
+        rec.update(http=[r.status, r.read().decode()], conf=os.environ["CLAUDE_CONFIG_DIR"], conf_listing=os.listdir(os.environ["CLAUDE_CONFIG_DIR"]),
+                   base_url=os.environ["ANTHROPIC_BASE_URL"], key=os.environ["ANTHROPIC_API_KEY"], updater=os.environ.get("DISABLE_AUTOUPDATER"))
+    json.dump(rec, open(os.path.join(here, "record-startup.json" if startup else "record.json"), "w"))
     if sc.get("write_file"):
         open("created.txt", "w").write("x")
     if sc.get("hang"):
         import time; time.sleep(30)
     init = {"type": "system", "subtype": "init", "tools": [], "mcp_servers": [], "model": "claude-haiku-x", "apiKeySource": "none"}
-    init.update(sc.get("init", {}))
+    init.update(sc.get("startup_init" if startup and "startup_init" in sc else "init", {}))
+    if startup:
+        init["apiKeySource"] = "ANTHROPIC_API_KEY"
     print(json.dumps(init))
     for t in sc.get("tool_use", []):
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": t}]}}))

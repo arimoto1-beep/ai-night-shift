@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -67,6 +68,38 @@ def fingerprint(d):
         h.update(p.read_bytes())
         n += 1
     return f"{n} ファイル {h.hexdigest()[:16]}"
+
+
+_BUILTIN = re.compile(r"\{'name': '([\w.-]+)', 'path': 'builtin', 'source': '\1@builtin'\}")
+
+
+def show_stop(where, reason, out=print, used=True):
+    """止まった理由を端末に出す（結果のファイルを開かなくても分かるように）。組み込みプラグインの一覧は名前だけにし、形が違うものはそのまま見せる。
+    used=False：AI を呼ぶ前に止まった（利用枠を使っていない）。"""
+    safety = "安全停止: " in reason
+    out(f"\n【{'安全停止' if safety else '停止'}】{where}")
+    out("  理由: " + _BUILTIN.sub(r"\1（組み込み）", reason.replace("安全停止: ", "", 1)))
+    if safety:
+        out("  AI の起動の条件を確かめる検査で止まりました。成果物や製品の良し悪しの判定ではありません。")
+    if not used:
+        out("  AI を呼ぶ前に止めました。利用枠は使っていません。")
+    elif safety:
+        out("  原因が分かるまで、もう一度実行しないでください（同じ理由で止まり、そのたびに AI の呼び出しを使います）。")
+
+
+def show_safety_stops(root, out=print):
+    """root の下の台帳に残った安全停止を、理由ごとにまとめて端末に出す。なければ何も出さない。読むだけ。"""
+    from ai_night_shift.ledger import Ledger
+    seen = {}
+    for led in sorted(Path(root).rglob("ledger.jsonl")):
+        data = led.parent.parent
+        for r in Ledger(data).records():
+            if r.get("type") == "result" and r.get("status") == "safety":
+                full = data / "ailog" / f"{r.get('call_id')}.txt"        # 台帳の控えは 300 文字まで。全文は、応答の記録にある
+                why = full.read_text(encoding="utf-8", errors="replace") if full.exists() else str(r.get("note", ""))
+                seen[why] = seen.get(why, 0) + 1
+    for why, n in seen.items():
+        show_stop(f"AI の呼び出し {n} 回", "安全停止: " + why, out)
 
 
 def snapshot(data):
@@ -674,6 +707,7 @@ def main(argv=None):
     print(f"判定: {v}　（ステップ {res['steps_total']} 件中 実施 {res['steps_done']}・合格 {res['passed']}・不一致 {res['failed']}）")
     if res["stopped"]:
         print(f"停止: {res['stopped']['at']} で停止：{res['stopped']['reason']}")
+    show_safety_stops(run_dir)
     mm = res["metrics"]
     print(f"AI: 実 AI {mm['real']['calls']} 回（{mm['real']['seconds']} 秒、概算 {mm['real']['cost_usd'] or 0:.4f} USD）／Fake {mm['fake']['calls']} 回")
     print(f"結果: {run_dir / 'result.md'}")

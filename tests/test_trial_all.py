@@ -215,6 +215,20 @@ class ReviewAndParallelWiring(Base):
         md = next((self.root / "out").glob("trial-*/summary.md")).read_text(encoding="utf-8")
         self.assertIn("**合格**", md)
 
+    def test_a_safety_stop_in_a_stage_is_shown_on_the_terminal_with_its_reason(self):
+        from ai_night_shift.ledger import Ledger
+
+        def stage(session, real, cap, log):
+            if real:
+                led = Ledger(session / "real" / "data")
+                led.result(led.intent("haiku", "run", 10, "r"), "safety", {}, "m", "safety_checks", note="ツールが無効化されていません（['Bash']）")
+            return [("P1 x", not real, "")], [], 1
+        with mock.patch.object(ta.parallel_real_ai, "stage", stage):
+            rc, out = self.main(["--real-ai", "--only", "parallel"], tty=True, stdin="y\n")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("【安全停止】AI の呼び出し 1 回\n  理由: ツールが無効化されていません（['Bash']）", out)
+        self.assertLess(out.index("【安全停止】"), out.index("\n判定: 不合格"))
+
     def test_review_that_reached_the_cap_is_not_a_pass(self):
         ok = {"scenario": "a", "verdict": "合格", "rc": 0, "cap_reached": False}
         self.assertEqual(ta.verdict_of("review", [ok])[0], "合格")

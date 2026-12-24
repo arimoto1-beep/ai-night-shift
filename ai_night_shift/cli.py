@@ -196,13 +196,20 @@ def _real_adapter(profile):
     return ClaudeCodeAdapter(model=prof[profile]["model"], expect=prof[profile].get("expect", profile))
 
 
-def _preflight_or_stop(adapter):
-    pf = adapter.preflight()
+def _preflight_or_stop(adapter, startup=True):
+    """実 AI を使う前の確認（AI は呼ばない）：認証の方式と、Claude Code の起動情報。だめなら起動しない。実 AI を使う全部のコマンドが、ここを通る。
+    startup=False：まとめた実行の子プロセス用。起動情報は、調整役が始める前に確かめている（子の全部で行うと、全体のロックを長く持つ）。毎回の呼び出しの検査は、子でも同じ。"""
+    pf = adapter.preflight() if startup else adapter.preflight(startup=False)
     _out(f"認証の確認: 方式={pf.get('auth')} 提供元={pf.get('provider', '?')} プラン={pf.get('plan', '?')}")
     if pf.get("parent_env_signs"):
         _out("  （従量課金の兆候となる環境変数が親の環境にあります：子プロセスには渡しません: " + ", ".join(pf["parent_env_signs"]) + "）")
+    st = pf.get("startup")
+    if st:
+        _out(f"起動情報の確認（AI は呼んでいません）: Claude Code {st['cli_version']} 有効なプラグイン={len(st['plugins'])} 件" + ("（承認済みだけ）" if st["ok"] else ""))
     if not pf["ok"]:
-        raise StoreError("実 AI を起動しません: " + pf["why"])
+        e = StoreError("実 AI を起動しません: " + pf["why"])
+        e.code = pf.get("code", "auth")          # 無人運用の停止（HALT）の種類：auth（認証）／safety（起動情報）
+        raise e
 
 
 def _policy(box):
@@ -557,7 +564,10 @@ def _runner(args, box, run_id=None):
         raise StoreError(_NO_MODE)
     if profile:
         ad = _real_adapter(profile)
-        _preflight_or_stop(ad)
+        if run_id is None:
+            _preflight_or_stop(ad)
+        else:                                    # まとめた実行の子プロセス
+            _preflight_or_stop(ad, startup=False)
         return Runner(box, _bl(box), Ledger(box.data), policy, ad, profile=profile, env=_env(policy), reference=_reference(args), reference_name=_refname(args), run_id=run_id)
     return Runner(box, _bl(box), Ledger(box.data), policy, RuleFake(), profile="fake", env=_env(policy), reference=_reference(args), reference_name=_refname(args), run_id=run_id)
 
@@ -740,7 +750,7 @@ def cmd_night(args, box):
             r = _runner(args, box)
         except StoreError as e:
             if unattended and str(e).startswith("実 AI を起動しません"):
-                night.set_halt(d, "auth", str(e))       # 無人で認証が確認できない：人間が確認するまで続けない
+                night.set_halt(d, getattr(e, "code", "auth"), str(e))       # 無人で認証・起動情報が確認できない：人間が確認するまで続けない
                 _out("HALT にしました: " + str(e))
                 return 2
             raise

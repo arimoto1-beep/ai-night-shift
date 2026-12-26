@@ -703,4 +703,6 @@ G4・G5 の修正の内容は [現状整理 §6](product/QUOTA_MANAGEMENT_STATUS
 | 進める範囲 | main へのローカルマージ、全回帰試験、本体のデータの保全の確認。 |
 | 行わないこと | 実 AI の試験、push、DL004 の正式採用、本体の承認の記録の変更、追加機能の開発、設計の変更。 |
 
-既知の制約の中身（起きること・いまの守り・見直すとき）は、[main への統合の準備 §4.1](product/MAIN_INTEGRATION_READINESS_20261225.md#known-limits) に 1 か所でまとめた。
+既知の制約の中身（起きること・いまの守り・見直すとき）は、[main への統合 §4.1](product/MAIN_INTEGRATION_READINESS_20261225.md#known-limits) に 1 か所でまとめた。
+
+**結果（2026-12-26）**：1 つのマージコミットで、main にローカルマージした（`dcbc3be`）。統合後の main で、全回帰試験 1,015 件（失敗 0 件。うち 1 件は、W1 をまだ防げないことを示す試験）、Fake のシステム試験 9 本、リハーサル 4 本が合格した。本体のデータは変わっていない。**未決**：統合後のコードでの実 AI の通し試験、push とタグ、正式採用の範囲と時期。記録：[統合の結果と、人間が行う確認](product/MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)。

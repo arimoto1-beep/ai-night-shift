@@ -2,7 +2,7 @@
 
 2026-12-18。ブランチ `feature/parallel-runs`（起点 `feature/parallel-foundation` e226750）。未マージ・push なし・正式採用なし。実 AI の試験は未実施（手順だけ用意した）。本体のデータは変更していない。
 
-> **いまの状態（2026-12-26）**：main にローカルマージ済み（2026-12-26、dcbc3be）。既定は 1 のまま。実 AI の試験 B に合格（2026-12-18）。push と正式採用は、まだ。本文は、作成したときの記録のまま。[統合の結果](MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)
+> **いまの状態（2026-12-26）**：main に統合済み（2026-12-26、dcbc3be）。既定は 1 のまま。実 AI の試験 B に合格（2026-12-18）。正式採用の宣言は、まだ。本文は、作成したときの記録のまま。[統合の結果](MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)
 
 設計の元は [同じデータ環境の中での並列実行（設計案）](../design/SAME_DATA_PARALLEL.md)、土台は [並列実行の土台（段階 1・2）](PARALLEL_FOUNDATION.md)。
 

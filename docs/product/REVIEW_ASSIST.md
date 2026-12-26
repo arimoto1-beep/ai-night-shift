@@ -2,7 +2,7 @@
 
 2026-12-18。人間の要求 [REVIEW-01〜07](../REQUIREMENTS_ADDENDUM.md#review-assist) を、ブランチ `feature/review-assist`（起点 6119663）で設計・実装し、Fake によるシステム試験と全回帰試験まで行った。実 AI の試験・本体のデータの変更・main へのマージ・push・正式な採用は行っていない。採否の根拠は [設計判断](../DECISIONS.md#review-assist)。
 
-> **いまの状態（2026-12-26）**：main にローカルマージ済み（2026-12-26、dcbc3be）。実 AI の試験 A に合格（2026-12-18）。push と正式採用は、まだ。本文は、作成したときの記録のまま。[統合の結果](MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)
+> **いまの状態（2026-12-26）**：main に統合済み（2026-12-26、dcbc3be）。実 AI の試験 A に合格（2026-12-18）。正式採用の宣言は、まだ。本文は、作成したときの記録のまま。[統合の結果](MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)
 
 > 追記（2026-12-18）：この上に、[例外中心の確認](REVIEW_EXCEPTIONS.md)（ブランチ `feature/review-exceptions`）を重ねた。まとめての合格は、機械の照合で「要確認」になった条件には付かなくなり、確認は要確認の条件から始まる。ここに書いた操作は、要確認の条件がないときの動き。
 

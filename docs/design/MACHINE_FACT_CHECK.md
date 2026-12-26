@@ -184,7 +184,7 @@
 
 <a id="stage1-implemented"></a>
 
-## 5.1 段階 1 の実装（2026-12-18、人間の指示。ブランチ `feature/fact-check-stage1`。main にローカルマージ済み（2026-12-26、dcbc3be）。正式採用は、まだ）
+## 5.1 段階 1 の実装（2026-12-18、人間の指示。ブランチ `feature/fact-check-stage1`。main に統合済み（2026-12-26、dcbc3be）。正式採用の宣言は、まだ）
 
 | 事項 | 実装 |
 |---|---|

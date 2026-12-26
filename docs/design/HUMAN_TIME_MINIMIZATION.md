@@ -221,7 +221,7 @@ review-assist で基本は解決した。残りへの案：
 
 ## 7. 技術検証の記録（隔離環境・Fake・AI 0 回）
 
-main と bc5f168 のコードを `git archive` でスクラッチパッドに取り出し、毎回新しい試験データで実行した。本体のデータ（`ai_night_shift/data`）と本体の作業領域（`ai_night_shift_work`）には触れていない。スクリプトは `C:\Users\aricy\AppData\Local\Temp\claude\s\717698719492\scratchpad\design\`（一時領域。残すなら複製が要る）。
+main と bc5f168 のコードを `git archive` でスクラッチパッドに取り出し、毎回新しい試験データで実行した。本体のデータ（`ai_night_shift/data`）と本体の作業領域（`ai_night_shift_work`）には触れていない。スクリプトは、開発 AI の一時領域に置いた（残すなら複製が要る）。
 
 | 検証 | 方法 | 結果 |
 | --- | --- | --- |

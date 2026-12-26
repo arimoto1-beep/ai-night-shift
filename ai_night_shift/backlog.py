@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from . import fsutil
-from .fsutil import StoreError, append_event, iso, read_json, utc_now, write_json_atomic
+from .fsutil import StoreError, append_event, claim_number, iso, read_json, utc_now, write_json_atomic
 
 KINDS = ("develop", "investigate", "verify", "other")
 NEEDS = ("text_only", "external_info", "file_survey", "workspace_files", "code_exec")   # 仕事に必要な能力（AI の判断。権限の付与ではない）
@@ -24,7 +24,7 @@ class Backlog:
     def _next(self, d, prefix):
         d.mkdir(parents=True, exist_ok=True)
         nums = [int(m.group(1)) for p in d.glob(f"{prefix}*.json") if (m := re.fullmatch(prefix + r"(\d+)\.json", p.name))]
-        return f"{prefix}{(max(nums) + 1 if nums else 1):03d}"
+        return f"{prefix}{claim_number(self.data, prefix, nums):03d}"      # 排他的作成で取る（同時の採番で、同じ番号にならない）
 
     def new_item_id(self):
         return self._next(self.items_dir, "T")

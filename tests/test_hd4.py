@@ -171,11 +171,45 @@ class WorkspaceGuard(unittest.TestCase):
 class NoExecStructure(unittest.TestCase):
     """no_exec の構造：生成コード・提案コマンドを実行する経路がない。書き込みは Guard を通る。"""
 
+    def test_parallel_launch_is_one_fixed_command_without_shell(self):
+        """parallel.py の subprocess は、Popen(worker_cmd(仕事の番号, まとめた実行の番号), …) の 1 か所だけ。シェルを通さない。"""
+        src = (PKG / "parallel.py").read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        uses = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "subprocess"]
+        self.assertEqual(sorted(u.attr for u in uses), ["DEVNULL", "Popen", "STDOUT"])          # Popen は 1 回。run・call・check_output などは使わない
+        self.assertFalse([n for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "subprocess"])
+        self.assertEqual(len([n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "subprocess"]), 3)    # 別名をつけて持ち出していない
+        call = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "Popen"][0]
+        cmd = call.args[0]
+        self.assertTrue(isinstance(cmd, ast.Call) and isinstance(cmd.func, ast.Name) and cmd.func.id == "worker_cmd" and len(cmd.args) == 2 and not cmd.keywords)
+        kw = {k.arg for k in call.keywords}
+        self.assertEqual(kw, {"env", "stdin", "stdout", "stderr"})                               # shell・executable・cwd などを渡さない
+        for word in ("os.system", "os.popen", "os.exec", "os.spawn", "os.startfile", "multiprocessing", "__import__", "importlib", "runpy", "shlex", "pty"):
+            self.assertNotIn(word, src, word)
+        self.assertFalse([n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("exec", "eval", "compile")])
+
+    def test_parallel_launch_command_is_this_program_only(self):
+        """worker_cmd の戻り値は、[この Python, -m, ai_night_shift, run-worker, 仕事の番号, --batch, 番号] に固定。番号は英数字の短い語だけ。"""
+        import sys
+        from ai_night_shift import parallel
+        from ai_night_shift.fsutil import StoreError
+        fn = [n for n in ast.walk(ast.parse((PKG / "parallel.py").read_text(encoding="utf-8"))) if isinstance(n, ast.FunctionDef) and n.name == "worker_cmd"][0]
+        self.assertEqual([a.arg for a in fn.args.args], ["iid", "batch"])                        # AI の出力・プロファイル・ファイルの場所を受け取らない
+        rets = [n for n in ast.walk(fn) if isinstance(n, ast.Return)]
+        self.assertEqual(len(rets), 1)
+        self.assertEqual(ast.unparse(rets[0].value), "[sys.executable, '-m', 'ai_night_shift', 'run-worker', iid, '--batch', batch]")
+        self.assertEqual(parallel.worker_cmd("T001", "ab12cd34"), [sys.executable, "-m", "ai_night_shift", "run-worker", "T001", "--batch", "ab12cd34"])
+        for bad in ("", "-c", "--fake", "T001 --fake", "T001;calc", "T001&calc", "T001|x", "$(x)", "`x`", "..", "a/b", "a\\b", "T001\n", "import os", "T" * 33, None, 1, ["T001"]):
+            for pair in ((bad, "ab12cd34"), ("T001", bad)):
+                with self.assertRaises(StoreError, msg=repr(pair)):
+                    parallel.worker_cmd(*pair)
+
     def test_noexec_env_does_not_execute(self):
         self.assertFalse(NoExecEnv.executes)
 
     def test_subprocess_is_used_only_by_known_modules(self):
-        allowed = {"claudecode.py", "gitx.py", "probes.py", "sandbox.py", "survey.py"}
+        # parallel.py：人間の承認（2026-12-18、案 A）。起動するのは AI夜勤自身の実行のプロセスだけ。その構造は、下の test_parallel_launch_* と tests/test_parallel_runs.py（LaunchStructure・DirectWorker）で確かめる
+        allowed = {"claudecode.py", "gitx.py", "parallel.py", "probes.py", "sandbox.py", "survey.py"}
         users = set()
         for f in PKG.glob("*.py"):
             tree = ast.parse(f.read_text(encoding="utf-8"))

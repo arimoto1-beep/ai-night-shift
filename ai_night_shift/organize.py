@@ -1,4 +1,5 @@
 """平面バックログ分解（整理）：原文→バックログの Item。AI の応答は、すべて Python が検証してから保存する。"""
+import contextlib
 import re
 import unicodedata
 import uuid
@@ -204,14 +205,18 @@ class Organizer:
             raise BudgetStop("送信内容に機密の疑いがあるため、送信しませんでした")
         if time.time() - self.t0 > self.policy.get("max_run_seconds", 900):
             raise BudgetStop("今回の実行の全体の時間の上限に達しました")
-        qstate = self.ledger.gate(self.policy, self.run_id, len(prompt), self.profile, unattended=getattr(self, "unattended", False),
-                                 first_call=getattr(self, "first_call", None))
-        cid = self.ledger.intent(self.profile, purpose, len(prompt), self.run_id, quota_state=qstate)
+        # 枠の確保：数える＋意図を書くを、1 つの短いロックの中で（ledger.reserve）。停止の依頼があれば、確保の前に止まる（新しい呼び出しをしない）
+        cid = self.ledger.reserve(self.policy, self.run_id, len(prompt), self.profile, purpose, unattended=getattr(self, "unattended", False),
+                                  first_call=getattr(self, "first_call", None), before=getattr(self, "before_reserve", None))
+        fsutil.crash_point("call:after_intent")
         try:
-            res = self.adapter.invoke(Request(self.profile, purpose, prompt, context))
+            # 仕事の実行（実行権を持っている間）は、AI の応答を待つ間だけ全体のロックを手放す。ほかの仕事への人間の操作を止めない
+            with (fsutil.yield_held(self.box.data) if getattr(self, "leased", None) else contextlib.nullcontext()):
+                res = self.adapter.invoke(Request(self.profile, purpose, prompt, context))
         except Exception as e:  # noqa
             self.ledger.result(cid, "error", {}, None, note=type(e).__name__)
             raise
+        fsutil.crash_point("call:before_result")
         try:   # 応答の全文を、人間が確認できるよう保存する（派生データ。Ledger には本文を入れない）
             fsutil.write_bytes_atomic(self.box.data / "ailog" / f"{cid}.txt", (res.text or "").encode("utf-8"))
         except OSError:

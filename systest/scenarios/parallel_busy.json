@@ -1,0 +1,20 @@
+{"name": "parallel_busy", "title": "実行中の仕事があるとき：その仕事への操作と全体を作り変える操作は断る／ほかの仕事への操作・登録・停止の依頼は止めない／同時に実行する仕事は 1 つ／異常終了の後は回収して続けられる",
+ "source": "docs/product/PARALLEL_FOUNDATION.md（段階 1・2）", "ai": "none",
+ "note": "running の手順で、別のプロセスが T001 の実行権を持つ（AI の応答を待っている実行と同じ状態）。AI は使わない。",
+ "setup": [{"ans": ["add", "一つ目の仕事"]}, {"ans": ["add", "二つ目の仕事"]}, {"ans": ["plan", "--fake"]}],
+ "steps": [
+  {"id": "#1", "ans": ["allow", "T001", "T002", "--yes"], "expect": {"rc": 0}, "required": true},
+  {"id": "#2", "running": "T001", "note": "別のプロセスが T001 を実行中", "expect": {"contains": ["T001 を実行中"]}, "required": true},
+  {"id": "#3", "ans": ["run", "T002", "--fake"], "note": "既定は 1 並列", "expect": {"rc": 2, "contains": ["同時に実行する仕事は 1 つ"], "state": {"T002": "ready"}, "ai_calls": 0}},
+  {"id": "#4", "ans": ["run", "T001", "--fake"], "note": "二重実行", "expect": {"rc": 2, "contains": ["実行中"], "ai_calls": 0}},
+  {"id": "#5", "say": "T001をclaude-codeに委託して", "answer": "y", "note": "実行中の仕事は委託できない", "expect": {"confirm": true, "after_contains": ["T001 は実行中"], "state": {"delegations": 0, "T001": "ready"}, "ai_calls": 0}},
+  {"id": "#6", "say": "T002をclaude-codeに委託して", "answer": "y", "note": "ほかの仕事への操作は止めない", "expect": {"confirm": true, "state": {"delegations": 1}, "ai_calls": 0}},
+  {"id": "#7", "ans": ["plan", "--fake"], "note": "全体を作り変える操作", "expect": {"rc": 2, "contains": ["実行が終わってから"], "ai_calls": 0}},
+  {"id": "#8", "ans": ["cancel", "T001"], "expect": {"rc": 2, "contains": ["T001 は実行中"], "state": {"T001": "ready"}}},
+  {"id": "#9", "ans": ["add", "実行中の登録"], "expect": {"rc": 0}},
+  {"id": "#10", "ans": ["revoke", "T002"], "note": "許可の取り消しは、実行中でも受け付ける", "expect": {"rc": 0}},
+  {"id": "#11", "ans": ["stop"], "expect": {"rc": 0, "contains": ["停止を依頼しました"]}},
+  {"id": "#12", "running": "kill", "note": "異常終了（実行権のファイルは残る）", "expect": {"contains": ["強制終了 1 個"]}},
+  {"id": "#13", "ans": ["run", "T001", "--fake"], "note": "次の操作が回収して知らせ、実行できる", "expect": {"rc": 0, "contains": ["T001: 前の実行が", "片づけました", "T001: 実行しました"], "state": {"T001": "accepted"}}},
+  {"id": "#14", "ans": ["plan", "--fake"], "note": "終わった後は、全体の操作もできる", "expect": {"rc": 0}}
+ ]}

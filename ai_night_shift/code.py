@@ -1,5 +1,6 @@
 """作業領域・コード実行の仕事（案P：AI はツールなしで変更を返し、コアが検証して適用し、隔離環境で確認コマンドを実行する）。
 E-1・E-2：Fake の環境で機械検査する。実環境は未構築。複雑なパッチ処理は作らない（ファイルの全文か削除だけ）。"""
+import ast
 import json
 import re
 
@@ -119,17 +120,73 @@ def commands_of(obj, limit=3):
     return [c for c in cs if len(c) <= 200][:limit] if isinstance(obj.get("run") or [], list) else []
 
 
-def report(summary, files, d, tests, proposed=None, executes=True, cstates=None):
-    """利用者が読む成果物の本文（Python が組み立てる。AI の自己申告ではなく、実際の変更と実行結果）。"""
-    L = ["# 結果の要約", "", str(summary).strip(), "", "## 変更したファイル", ""]
+# 段階 1（機械による事実確認）：本文の中で、情報の出どころを 3 つに分けて示す。機械の事実は「事実」だけを書き、「合格」「確認済み」とは書かない。
+SOURCES_NOTE = ("この本文は、出どころの違う情報を分けて書いています。「自己申告」＝作り手の AI が書いたこと（確かめていません）。"
+                "「機械が確認した事実」＝AI夜勤のプログラムが、実際のファイルを読み取って確かめたこと。"
+                "独立した AI の確認の判断は、この本文には含まれません（この本文を見て行い、実行の記録に別に残ります）。")
+FACT_HEAD = "## 機械が確認した事実（AI夜勤のプログラムが、作業領域の実際のファイルを読み取った結果）"
+FACT_NOTE = ("この節は、AI の申告ではありません。AI夜勤のプログラム（Python）が、変更を作業領域に書き込んだ後で、実際のファイルを読み直して確かめた事実です。"
+             "この読み取りでは、何も実行していません。確かめたのは、ファイルの有無・大きさ・行数・形式・内容の文字だけです。"
+             "**内容が仕事の目的に合っているか、動かした時に正しく動くかは、機械は確かめていません（成果物全体の品質を保証するものではありません）。**")
+
+
+def _format_fact(path, text):
+    """拡張子で決まる形式として、読めるかどうか（読むだけ。実行しない）。対象でなければ None。"""
+    low = path.lower()
+    if low.endswith(".json"):
+        try:
+            json.loads(text)
+            return "JSON として読める"
+        except ValueError:
+            return "JSON として読めない"
+    if low.endswith(".py"):
+        try:
+            ast.parse(text)
+            return "Python の構文として読める（構文だけ。実行はしていません）"
+        except (SyntaxError, ValueError):
+            return "Python の構文として読めない"
+    return None
+
+
+def file_facts(path, text):
+    """1 つのファイルについて、機械が確認した事実を 1 行の文にする。text は、作業領域から読み取った内容（workspace.snapshot）。"""
+    if text == "":
+        return "存在する。空のファイル（0 バイト）"
+    lines = text.split("\n")
+    body = lines[:-1] if text.endswith("\n") else lines
+    parts = [f"{len(text.encode('utf-8'))} バイト", f"{len(body)} 行", "末尾の改行あり" if text.endswith("\n") else "末尾の改行なし",
+             f"空の行 {sum(1 for x in body if not x.strip())} 行"]
+    if "\r" in text:
+        parts.append("改行に CR を含む")
+    fmt = _format_fact(path, text)
+    return "存在する。" + "、".join(parts) + (f"。形式：{fmt}" if fmt else "")
+
+
+def fact_lines(files, d):
+    """「機械が確認した事実」の節。files：作業領域から読み取った {パス: 内容}、d：実行の前との差分（どちらも Python が作ったもの）。"""
+    L = [FACT_HEAD, "", FACT_NOTE, ""]
     for k, lab in (("added", "追加"), ("modified", "変更"), ("deleted", "削除")):
         L += [f"- {lab}: {p}" for p in d[k]]
     if not any(d.values()):
         L.append("（変更はありません）")
+    L.append("作業領域では、この一覧のほかに、追加・変更・削除されたファイルはありません。")
     for p in d["added"] + d["modified"]:
-        L += ["", f"### {p}", "", "```", files[p], "```"]
+        text = files.get(p)
+        if text is None:
+            L += ["", f"### {p}", "", "- 存在する。テキストとして読めないため、内容は表示しません"]
+            continue
+        L += ["", f"### {p}", "", "- " + file_facts(p, text), "- 内容（読み取ったそのまま。末尾の改行 1 つは、表示から除いています）:", "",
+              "```", text[:-1] if text.endswith("\n") else text, "```"]
+    for p in d["deleted"]:
+        L += ["", f"### {p}", "", "- 作業領域に存在しない（削除された）"]
+    return L
+
+
+def report(summary, files, d, tests, proposed=None, executes=True, cstates=None):
+    """利用者が読む成果物の本文（Python が組み立てる）。作り手の AI の自己申告と、機械が確認した事実を、見出しで分ける。"""
+    L = ["# 結果の要約（作り手の AI の自己申告）", "", str(summary).strip(), "", SOURCES_NOTE, ""] + fact_lines(files, d)
     if cstates:
-        L += ["", "## 完了条件ごとの状態（AI の申告と、確認の有無）", ""] + [f"- {k}: {STATE_JA[v]}" for k, v in cstates.items()]
+        L += ["", "## 完了条件ごとの状態（作り手の AI の自己申告と、確認の有無）", ""] + [f"- {k}: {STATE_JA[v]}" for k, v in cstates.items()]
         L += ["", "実装済みという AI の申告は、要求を満たしたことの証明ではありません。"]
     if not executes:
         L += ["", "## 確認コマンド（AI夜勤は実行していません：テスト未実施）", "", NOT_RUN_NOTE, ""]

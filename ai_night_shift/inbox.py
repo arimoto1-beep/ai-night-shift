@@ -20,6 +20,15 @@ def data_dir():
     return Path(env).resolve() if env else package_dir() / "data"
 
 
+def work_dir():
+    """作業領域の場所。データの場所ごとに分ける（別のデータの場所で動かした実行が、同じ作業領域を取り合わないように）。
+    既定のデータの場所では、従来の場所（パッケージの隣の ai_night_shift_work）。それ以外は、データの場所の隣の「<名前>_work」。"""
+    d = data_dir()
+    if d == (package_dir() / "data").resolve():
+        return package_dir().parent / "ai_night_shift_work"
+    return d.parent / (d.name + "_work")
+
+
 def extra_patterns(pkg=None):
     f = (pkg or package_dir()) / "config" / "secret_patterns.txt"
     if not f.exists():

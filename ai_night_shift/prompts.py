@@ -48,16 +48,22 @@ def audit_prompt(frags):
     return AUDIT + "\n" + "\n".join(f"{f['id']}: {f['text']}{' 【印】' if f.get('cue') else ''}（処分: {f['as']}）" for f in frags)
 
 
-def extract_json(text):
-    """応答から最初の JSON オブジェクトを取り出す（コードフェンスや前後の文章を許す）。"""
-    dec = json.JSONDecoder()
+def json_objects(text, make=None):
+    """応答の中の、最も外側の JSON オブジェクトを、前から順に全部取り出す（コードフェンスや前後の文章を許す）。make は、組の一覧からオブジェクトを作る関数。"""
+    dec = json.JSONDecoder(object_pairs_hook=make)
     i = text.find("{")
     while i != -1:
         try:
-            obj, _ = dec.raw_decode(text[i:])
-            if isinstance(obj, dict):
-                return obj
+            obj, n = dec.raw_decode(text[i:])
         except ValueError:
-            pass
-        i = text.find("{", i + 1)
+            n = 1
+        else:
+            yield obj
+        i = text.find("{", i + n)
+
+
+def extract_json(text):
+    """応答から最初の JSON オブジェクトを取り出す。"""
+    for obj in json_objects(text):
+        return obj
     raise ValueError("応答に JSON が見つかりません")

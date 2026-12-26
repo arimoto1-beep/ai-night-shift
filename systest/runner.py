@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -33,11 +34,11 @@ BLOCKED_ANS = {"start": "同意・上限は、実行器が事前承認に従っ�
                "talk": "対話の画面は使いません（say の手順を使います）"}
 SNAP = ("delegations", "items", "permits")      # y の前に変わってはいけない状態
 JST = timezone(timedelta(hours=9))
-STEP_KEYS = {"id", "say", "answer", "ans", "file", "text", "append", "when", "required", "allow_change", "fake", "expect", "note"}
+STEP_KEYS = {"id", "say", "answer", "ans", "file", "running", "text", "append", "when", "required", "allow_change", "fake", "expect", "note"}
 EXPECT_KEYS = {"kind", "confirm", "contains", "not_contains", "any_of", "after_contains", "after_not_contains", "after_any_of",
                "unchanged", "state", "ai_calls", "rc", "no_cli_hint"}
 SETUP_KEYS = {"ans", "file", "text", "criteria", "add"}
-ACTIONS = ("say", "answer", "ans", "file")
+ACTIONS = ("say", "answer", "ans", "file", "running")
 
 
 class Stop(Exception):
@@ -69,6 +70,38 @@ def fingerprint(d):
     return f"{n} ファイル {h.hexdigest()[:16]}"
 
 
+_BUILTIN = re.compile(r"\{'name': '([\w.-]+)', 'path': 'builtin', 'source': '\1@builtin'\}")
+
+
+def show_stop(where, reason, out=print, used=True):
+    """止まった理由を端末に出す（結果のファイルを開かなくても分かるように）。組み込みプラグインの一覧は名前だけにし、形が違うものはそのまま見せる。
+    used=False：AI を呼ぶ前に止まった（利用枠を使っていない）。"""
+    safety = "安全停止: " in reason
+    out(f"\n【{'安全停止' if safety else '停止'}】{where}")
+    out("  理由: " + _BUILTIN.sub(r"\1（組み込み）", reason.replace("安全停止: ", "", 1)))
+    if safety:
+        out("  AI の起動の条件を確かめる検査で止まりました。成果物や製品の良し悪しの判定ではありません。")
+    if not used:
+        out("  AI を呼ぶ前に止めました。利用枠は使っていません。")
+    elif safety:
+        out("  原因が分かるまで、もう一度実行しないでください（同じ理由で止まり、そのたびに AI の呼び出しを使います）。")
+
+
+def show_safety_stops(root, out=print):
+    """root の下の台帳に残った安全停止を、理由ごとにまとめて端末に出す。なければ何も出さない。読むだけ。"""
+    from ai_night_shift.ledger import Ledger
+    seen = {}
+    for led in sorted(Path(root).rglob("ledger.jsonl")):
+        data = led.parent.parent
+        for r in Ledger(data).records():
+            if r.get("type") == "result" and r.get("status") == "safety":
+                full = data / "ailog" / f"{r.get('call_id')}.txt"        # 台帳の控えは 300 文字まで。全文は、応答の記録にある
+                why = full.read_text(encoding="utf-8", errors="replace") if full.exists() else str(r.get("note", ""))
+                seen[why] = seen.get(why, 0) + 1
+    for why, n in seen.items():
+        show_stop(f"AI の呼び出し {n} 回", "安全停止: " + why, out)
+
+
 def snapshot(data):
     return {str(p.relative_to(data)): p.read_bytes() for s in SNAP if (data / s).exists() for p in (data / s).rglob("*") if p.is_file()}
 
@@ -95,8 +128,8 @@ def load_scenario(name):
         bad = set(st) - STEP_KEYS
         if bad:
             errs.append(f"{sid}: 知らない項目 {sorted(bad)}")
-        if sum(x in st for x in ("say", "ans", "file")) + ("answer" in st and "say" not in st) != 1:      # say の answer は、その発言の確認画面への答え
-            errs.append(f"{sid}: say／answer／ans／file のどれか 1 つを書いてください")
+        if sum(x in st for x in ("say", "ans", "file", "running")) + ("answer" in st and "say" not in st) != 1:      # say の answer は、その発言の確認画面への答え
+            errs.append(f"{sid}: say／answer／ans／file／running のどれか 1 つを書いてください")
         bad = set(st.get("expect", {})) - EXPECT_KEYS
         if bad:
             errs.append(f"{sid}: 知らない照合の項目 {sorted(bad)}")
@@ -135,6 +168,7 @@ class Runner:
         self.counts = {"y": 0, "n": 0, "judge": 0}       # 試験上の確認への答え・合否の入力（すべて試験データの中）
         self.call_step = {}
         self.fp0 = self.fp1 = {}
+        self.helpers = []                                # 実行中の模擬（別のプロセス）
         self.cap_profile, self.cap_base = None, 0       # 上限を数えるプロファイルと、同意を記録した時点の回数（準備の Fake は数えない）
         self.verdict = "中断"
 
@@ -175,6 +209,9 @@ class Runner:
             if self.stopped:
                 self._progress(self.stopped["at"], "stopped", reason=self.stopped["reason"])
             self.prog.close()
+            for p in self.helpers:          # 実行中の模擬のプロセスを残さない
+                p.kill()
+                p.wait()
             if old is None:
                 os.environ.pop("ANS_DATA", None)
             else:
@@ -283,6 +320,8 @@ class Runner:
         elif "ans" in st:
             rc, out = self._ans(st["ans"])
             act = {"rc": rc, "text": out}
+        elif "running" in st:
+            act = {"text": self._running(st["running"])}
         else:
             act = {"text": self._file(st)}
         rec["seconds"] = round(time.time() - t, 2)
@@ -312,12 +351,32 @@ class Runner:
         if bad and st.get("required"):
             raise Stop("この後の手順の前提になるステップが期待と違ったため、ここで止めます")
 
+    def _running(self, what):
+        """別のプロセスが仕事を実行している状態を模す（"T001"：その仕事の実行権を、別のプロセスが持つ。AI の応答を待っている実行と同じ状態）。
+        "kill"：そのプロセスを強制終了する（異常終了。実行権のファイルは残る）。AI は呼ばない。"""
+        import subprocess
+        if what == "kill":
+            for p in self.helpers:
+                p.kill()
+                p.wait()
+            n, self.helpers = len(self.helpers), []
+            self.log(f"[実行中の模擬] 別のプロセス {n} 個を強制終了しました")
+            return f"強制終了 {n} 個"
+        code = ("import sys,time; sys.path.insert(0, sys.argv[1]); from ai_night_shift import lease; "
+                "lease.acquire(sys.argv[2], sys.argv[3]); print('ready', flush=True); time.sleep(3600)")
+        p = subprocess.Popen([sys.executable, "-c", code, str(REPO), str(self.data.resolve()), what], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.helpers.append(p)
+        if p.stdout.readline().strip() != "ready":
+            raise Stop(f"実行中の模擬を始められませんでした: {p.stderr.read()[:200]}")
+        self.log(f"[実行中の模擬] 別のプロセスが {what} の実行権を持ちました（pid {p.pid}）")
+        return f"{what} を実行中（模擬）"
+
     def _say(self, st):
         text = self._fill(st["say"])
         if "fake" in st and not self.real:
             fk = st["fake"] if isinstance(st["fake"], list) else [st["fake"]]
-            self.adapter.responses.extend(json.dumps(self._fill({"mode": "command", "ops": [], "clarify": "", "reply": "", **f}), ensure_ascii=False)
-                                          for f in fk)
+            self.adapter.responses.extend(json.dumps(self._fill(f if "answer" in f else {"mode": "command", "ops": [], "clarify": "", "reply": "", **f}), ensure_ascii=False)
+                                          for f in fk)          # {"answer": …}：条件の確認の途中の質問への回答（そのまま返す）
         in_walk = bool(self.eng.walk)
         self.log(f"> {text}")
         rep = self.eng.handle(text)
@@ -577,7 +636,7 @@ def render(r, fails):
 def default_protect():
     """本体のデータ：実行しているコードの ai_night_shift/data と、起動時の ANS_DATA（設定されていれば）。"""
     from ai_night_shift import inbox
-    ps = [inbox.package_dir() / "data"]
+    ps = [inbox.package_dir() / "data", inbox.package_dir().parent / "ai_night_shift_work"]      # 本体の作業領域も、変わらないことを確かめる
     if os.environ.get("ANS_DATA"):
         ps.append(inbox.data_dir())
     return ps
@@ -648,6 +707,7 @@ def main(argv=None):
     print(f"判定: {v}　（ステップ {res['steps_total']} 件中 実施 {res['steps_done']}・合格 {res['passed']}・不一致 {res['failed']}）")
     if res["stopped"]:
         print(f"停止: {res['stopped']['at']} で停止：{res['stopped']['reason']}")
+    show_safety_stops(run_dir)
     mm = res["metrics"]
     print(f"AI: 実 AI {mm['real']['calls']} 回（{mm['real']['seconds']} 秒、概算 {mm['real']['cost_usd'] or 0:.4f} USD）／Fake {mm['fake']['calls']} 回")
     print(f"結果: {run_dir / 'result.md'}")

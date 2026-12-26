@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .fsutil import StoreError, iso, read_events
+from .fsutil import APPEND_LOCK, APPEND_TIMEOUT, StoreError, append_line, hold, iso, read_events
 
 
 class BudgetStop(Exception):
@@ -188,12 +188,17 @@ class Ledger:
     def _append(self, rec):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         line = (json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
-        fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
-        try:
-            os.write(fd, line)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+        append_line(self.path.parent.parent, self.path, line)      # 短い追記ロックの中で（同時の追記で行を失わない）
+
+    def reserve(self, policy, run_id, input_chars, profile, purpose, unattended=False, first_call=None, before=None):
+        """呼び出しの枠の確保：上限を数えることと、意図を書くことを、1 つの短いロックの中で行う（数えてから書くまでの間に、
+        ほかの実行が割り込んで上限を超えないように）。意図の記録が、そのまま確保になる。結果のない意図も、使ったものとして数える。
+        before：数える前に呼ぶ（停止の依頼の確認など。止めるときは例外）。戻り値：呼び出しの ID。"""
+        with hold(self.path.parent.parent, APPEND_LOCK, timeout=APPEND_TIMEOUT):
+            if before:
+                before()
+            qstate = self.gate(policy, run_id, input_chars, profile, unattended=unattended, first_call=first_call)
+            return self.intent(profile, purpose, input_chars, run_id, quota_state=qstate)
 
     def intent(self, profile, purpose, input_chars, run_id, quota_state=None):
         cid = uuid.uuid4().hex[:12]

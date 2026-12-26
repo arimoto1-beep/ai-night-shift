@@ -1,0 +1,23 @@
+{
+ "name": "review_contradiction",
+ "title": "報告書と試験記録の食い違い：報告書は全条件「満たした」、試験記録は失敗あり ―― 取り込みで警告し、まとめての合格を受け付けない",
+ "source": "人間の方針（2026-12-18）：報告書と試験記録の矛盾を警告しない問題は先行して修正する（調査文書の検証 V5）",
+ "ai": "none",
+ "note": "AI は使わない。修正前は、警告なしで取り込み・合格・採用まで進めた。",
+ "setup": [
+  {"ans": ["add", "練習：説明書を整理したい"]},
+  {"ans": ["plan", "--fake"]},
+  {"criteria": "T001", "add": ["二つ目の条件：図が入っている", "三つ目の条件：用語集が付いている", "四つ目の条件：リンクが切れていない"]},
+  {"ans": ["delegate", "T001", "--to", "claude-code", "--yes"]},
+  {"file": "report.md", "text": "依頼ID: DL001\n\n## 2. 完了の条件ごとの根拠\n\n| 条件 | 評価 | 根拠の種類 | 試験名 | 説明 |\n|---|---|---|---|---|\n| C1 | 満たした | 試験 | test_toc | - |\n| C2 | 満たした | 試験 | test_figures | - |\n| C3 | 満たした | 試験 | test_toc | - |\n| C4 | 満たした | 試験 | test_links | 3 件すべて合格 |\n"},
+  {"file": "test.log", "text": "test_toc (tests.test_doc.Doc.test_toc) ... ok\ntest_figures (tests.test_doc.Doc.test_figures) ... ok\ntest_links (tests.test_doc.Doc.test_links) ... FAIL\n\n----------------------------------------------------------------------\nRan 3 tests in 0.020s\n\nFAILED (failures=1)\n"}
+ ],
+ "steps": [
+  {"id": "#1", "note": "取り込みのときに警告する（取り込み自体は行う。証跡は記録する）", "ans": ["receive", "DL001", "--report", "{files}\\report.md", "--test-log", "{files}\\test.log"], "required": true, "expect": {"rc": 0, "contains": ["試験記録 test.log に失敗があります", "FAILED (failures=1)"], "state": {"DL001": "received"}}},
+  {"id": "#2", "note": "全体の例外として、すべての条件が要確認になる", "say": "DL001を確認したい", "required": true, "expect": {"confirm": false, "contains": ["【全体の例外】試験記録 test.log に失敗があります", "要確認 4 件／未照合 0 件／照合済み 0 件", "試験 test_links が成功していません"], "ai_calls": 0, "state": {"DL001.C1": "none", "DL001.C2": "none", "DL001.C3": "none", "DL001.C4": "none"}}},
+  {"id": "#3", "note": "まとめての合格は受け付けない", "say": "すべて合格", "required": true, "expect": {"confirm": false, "contains": ["まとめての合格の対象にしていません"], "ai_calls": 0, "unchanged": true, "state": {"DL001.C1": "none", "DL001.C2": "none", "DL001.C3": "none", "DL001.C4": "none"}}},
+  {"id": "#4", "say": "中止", "expect": {"confirm": false, "ai_calls": 0, "unchanged": true}},
+  {"id": "#5", "note": "W2 でも同じ", "ans": ["confirm", "DL001", "pass", "--all"], "required": true, "expect": {"rc": 2, "contains": ["まとめて合格にできません"], "unchanged": true, "state": {"DL001.C1": "none", "DL001.C2": "none", "DL001.C3": "none", "DL001.C4": "none"}}},
+  {"id": "#6", "note": "確認が済んでいないので、採用はできない", "say": "DL001を採用する", "expect": {"confirm": false, "ai_calls": 0, "unchanged": true, "state": {"DL001": "received", "T001": "ready"}}}
+ ]
+}

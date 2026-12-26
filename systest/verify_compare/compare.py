@@ -88,8 +88,9 @@ NONE = {"outcome": "none", "accepted": False, "unmet": [], "reasons": {}}       
 
 def judge(text, item):
     """応答から、成果物への判定を読む。outcome は 3 つ：
-    accepted＝全条件を、理由つきで合格にした（製品が受け入れる場合と同じ）／rejected＝理由つきで不合格にした条件が 1 つ以上ある／
-    none＝判定なし（JSON として読めない、条件の判定が欠けている、理由がない）。製品は none も受け入れないが、成果物への不合格の判定ではないので、集計では分ける。"""
+    accepted＝全条件を、理由つきで合格にした（この試験を行ったときの製品が受け入れる場合と同じ）／rejected＝理由つきで不合格にした条件が 1 つ以上ある／
+    none＝判定なし（JSON として読めない、条件の判定が欠けている、理由がない）。製品は none も受け入れないが、成果物への不合格の判定ではないので、集計では分ける。
+    製品は、試験の後（2026-12-25）に、応答の中の構造上の矛盾も受け入れないようにした。試験の読み方は変えていない。いまの製品での読み直しは rejudge.py。"""
     from ai_night_shift.prompts import extract_json
     try:
         obj = extract_json(text)

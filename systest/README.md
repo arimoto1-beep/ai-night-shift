@@ -126,3 +126,5 @@ python -m systest.review_real_ai --real-ai    # Fake の事前確認 → 実 AI 
 ## 確認 AI への入力の比較試験（機械による事実確認の段階 1）
 
 `python -m systest.verify_compare.compare`（既定は Fake だけのリハーサル）。`--real-ai` で、同じ成果物・同じ完了条件を、変更前の入力と変更後の入力で、確認 AI（haiku）に 10 回ずつ判定させる（9 ケース・計 180 回。試行の数と基準は固定）。人の操作は、開始時の `y` の 1 回。設計・基準・手順は [比較試験の設計と手順](../docs/product/VERIFY_COMPARE_PROCEDURE.md)。`y` を求める前に、AI を呼ばずに Claude Code の起動情報を確かめる。途中で止まったときは、理由を端末に出す。Claude Code の版が途中で変わったときは、まとめに出す。経緯は [2026-12-25 の安全停止の記録](../docs/product/VERIFY_COMPARE_STOP_20261225.md)。
+
+`python -m systest.verify_compare.rejudge <結果のフォルダ>`：試験で保存した応答の原文を、いまの製品の読み取りで読み直す（AI は呼ばない）。結果のフォルダは読むだけで、`results/systest/verify-rejudge-<日時>/` に書く。当初の判定は変えない。確認 AI への入力が試験のときと違えば知らせる。記録は [再判定](../docs/product/VERIFY_REJUDGE_20261225.md)。

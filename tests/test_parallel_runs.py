@@ -19,6 +19,7 @@ class PBase(Base):
     def setUp(self):
         super().setUp()
         self.env.update(PYTHONPATH=SITE + os.pathsep + str(ROOT), ANS_PAR_MARKS=str(self.marks), ANS_PAR_DELAY="0")
+        self.left = set()
         self.policy(max_calls_per_run=100)
 
     def policy(self, **kw):
@@ -45,6 +46,7 @@ class PBase(Base):
             rc, o = self.ans("parallel", str(par), "--yes")
             self.assertEqual(rc, 0, o)
         self.base = len(self.intents())
+        self.left = {x.name for x in self.marks.glob("*")} if self.marks.exists() else set()      # 準備の plan が残した印
         return ids
 
     def bg(self, *a, **env):
@@ -58,9 +60,10 @@ class PBase(Base):
         return r.returncode, r.stdout + r.stderr
 
     def wait_marks(self, *patterns, timeout=90):
+        """準備（prepare）の後に現れた印を待つ。準備の plan が残した印は数えない（数えると、実行が始まる前に先へ進む）。"""
         end = time.time() + timeout
         while time.time() < end:
-            if self.marks.exists() and all(list(self.marks.glob(p)) for p in patterns):
+            if self.marks.exists() and all(any(x.name not in self.left for x in self.marks.glob(p)) for p in patterns):
                 return
             time.sleep(0.02)
         self.fail(f"印 {patterns} が現れませんでした: {sorted(p.name for p in self.marks.glob('*')) if self.marks.exists() else []}")
@@ -132,10 +135,14 @@ class Setting(PBase):
         ids = self.prepare(1, 1)
         p = self.bg("run", "--fake", ANS_PAR_DELAY="60")
         self.wait_marks("*.start")
+        self.assertEqual(self.new_intents(), 1)                       # 実行は始まっていて、AI の呼び出しの最中
         rc, o = self.ans("parallel", "2", "--yes")
         self.assertEqual(rc, 2, o)
+        self.assertEqual(parallel.setting(self.data), 1)              # 設定は変わっていない
+        self.assertIsNone(p.poll())                                   # 断られたのは、実行の最中
         self.go()
-        p.communicate(timeout=120)
+        out, _ = p.communicate(timeout=120)
+        self.assertEqual(p.returncode, 0, out)
 
 
 class Conflicts(unittest.TestCase):

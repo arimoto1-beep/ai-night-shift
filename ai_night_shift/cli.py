@@ -869,12 +869,14 @@ def _vlabel(st, v):
 
 
 def _check_line(st, v):
+    from .run import contradiction_text
     c = st["checks"].get(str(v))
     ind = (c or {}).get("independent")
     if ind is None:
         return "AI の確認: まだ（採用の前に1回だけ行います）"
-    ok = not ind["unmet"] and not ind["global_unmet"]
-    return "AI の確認: " + ("問題は見つかりませんでした（AI の判定です。内容を確かめたことではありません）" if ok else "満たしていない点があります（" + "、".join(ind["unmet"] + [f"{a}/{b}" for a, b in ind["global_unmet"]]) + "）")
+    ok, clash = not ind["unmet"] and not ind["global_unmet"], contradiction_text(ind)
+    return "AI の確認: " + ("問題は見つかりませんでした（AI の判定です。内容を確かめたことではありません）" if ok else "満たしていない点があります（" + "、".join(ind["unmet"] + [f"{a}/{b}" for a, b in ind["global_unmet"]]) + "）"
+                            + (f"。確認 AI の応答の中で、判定が食い違っています: {clash}" if clash else ""))
 
 
 def _test_lines(st, v):
@@ -1117,6 +1119,7 @@ def cmd_adopt(args, box):
     if is_delegation_id(args.id):
         return _dl_adopt(args, box)
     from .ledger import BudgetStop
+    from .run import contradiction_text
     bl = _bl(box)
     iid = bl.resolve_item(args.id)
     rv = _reviser(args, box, False)
@@ -1128,6 +1131,9 @@ def cmd_adopt(args, box):
     ind = out["ind"]
     if not out["adopted"]:
         _out(f"AI の確認で、満たしていない点が見つかりました（採用していません）: " + "、".join(ind["unmet"] + [f"{a}/{b}" for a, b in ind["global_unmet"]]))
+        clash = contradiction_text(ind)
+        if clash:
+            _out("確認 AI の応答の中で判定が食い違っているため、合格として扱っていません: " + clash)
         _out(f"直すなら ans revise {iid} \"…\"。内容を読んで、それでも採用するなら ans adopt {iid} --anyway（AI の評価と、あなたが採用したことを両方記録します）")
         return 1
     _out(f"v{out['version']} を正式に採用しました" + ("（AI の評価は不合格でしたが、あなたの判断で採用。両方を記録しました）" if out["overridden"] else ""))

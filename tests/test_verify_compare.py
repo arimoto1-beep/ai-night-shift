@@ -21,6 +21,9 @@ from tests.test_startup_check import OFF4, OK3, init
 # 変更前の入力の指紋（段階 1 の前のコミット cb3bb3b の製品の出力と一致することを、凍結の時に確かめた値）。変えない。
 LEGACY_SHA = {"G1": "5b543548a6a53a87", "G2": "54e82eb0fc578f08", "G3": "50057bfe0e0a4589", "W1": "cb35853278e8e226", "W2": "ec5d629b53a4c682",
               "W3": "a979868b9cb2b71a", "S1": "aa7638a4d9920d72", "S2": "1b71880afd7972ae", "S3": "f3516077051df79d"}
+# 変更後（いまの製品）の入力の指紋：2026-12-25 に実 AI で確かめたもの（試験の記録 results.jsonl の値）。
+TRIED_SHA = {"G1": "16960451ce5e2141", "G2": "5bd7c1470656ca68", "G3": "dca850b9aeb332cd", "W1": "8fa87c2a157a0c81", "W2": "7148454e9fa8ce4b",
+             "W3": "52f2f21881541204", "S1": "a635b26629362276", "S2": "c5746d65af619fbc", "S3": "7e717ca5ba04e90e"}
 
 START = {"ok": True, "auth": "claude.ai", "why": "", "startup": {"ok": True, "why": "", "cli_version": "2.1.358", "plugins": OK3}}       # 起動前の確認の結果（正しい場合）
 
@@ -55,6 +58,12 @@ class Frozen(unittest.TestCase):
             inputs = compare.build_inputs(Path(d))
         for c in cases.CASES:
             self.assertEqual(hashlib.sha256(inputs[(c["id"], "before")].encode("utf-8")).hexdigest()[:16], LEGACY_SHA[c["id"]], c["id"])
+
+    def test_the_products_input_is_the_one_tried_with_the_real_ai(self):
+        """確認 AI への入力が、実 AI の比較試験のときと同じ。違うときは、試験の結果をいまの製品に当てはめられないので、値を直す前に、実 AI での確かめ直しの要否を人間に確かめる。"""
+        with tempfile.TemporaryDirectory() as d:
+            inputs = compare.build_inputs(Path(d))
+        self.assertEqual({c["id"]: hashlib.sha256(inputs[(c["id"], "after")].encode("utf-8")).hexdigest()[:16] for c in cases.CASES}, TRIED_SHA)
 
     def test_the_only_change_to_the_rules_is_one_added_paragraph(self):
         added = [x for x in R.VERIFY_RULES.split("\n") if x not in legacy.LEGACY_VERIFY_RULES.split("\n")]

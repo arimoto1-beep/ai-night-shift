@@ -15,7 +15,7 @@ from .fsutil import SimulatedCrash, StoreError, append_event, claim_number, cras
 from .ledger import BudgetStop, Halt, QuotaPause, ResponseFailure
 from .organize import Organizer, norm
 from .permits import Permits, active_criteria, content_hash
-from .prompts import extract_json
+from .prompts import extract_json, json_objects
 
 CATEGORY_JA = {
     "budget": "利用上限に達した",
@@ -148,6 +148,95 @@ def verify_prompt(ctx, deliverable):
         L.append("\n## 参考情報（確認済みの事実。成果物がこれと食い違っていないかも見る）\n" + ctx["reference"])
     L += ["\n## 成果物の本文", deliverable]
     return "\n".join(L)
+
+
+# ---------------------------------------------------------------- 独立した確認の応答の読み取り
+# Python が決めるのは、応答の「形」だけ：判定の欄（pass・verdict）の値と、どの条件への判定か。理由（reason）の文章は読まない。
+# 値は合格なのに文章では不合格と述べている、という食い違いは、意味の判断なので、ここでは見つけられない（言葉の検索で代えない）。
+class _Pairs(dict):
+    """JSON のオブジェクト。同じ名前の欄が重なると、ふつうの読み方では最後の値だけが残るので、全部の組も持つ。"""
+    def __init__(self, pairs):
+        super().__init__(pairs)
+        self.pairs = pairs
+
+
+def _verdict_value(field, v):
+    if field == "pass":
+        return "合格" if v is True else "不合格" if v is False else "不明な値"
+    return {"met": "合格", "not_met": "不合格", "not_applicable": "対象外"}.get(v if isinstance(v, str) else None, "不明な値")
+
+
+def _verdicts(text):
+    """応答の JSON にある判定を、場所や重なりによらず全部集める。[((item, 条件), 値)]。results の形の判定は、item が None。"""
+    out = []
+
+    def walk(x):
+        if isinstance(x, list):
+            for y in x:
+                walk(y)
+        elif isinstance(x, dict):
+            key = (str(x.get("item")), str(x["criterion"])) if "criterion" in x else (None, str(x["id"]) if "id" in x else "条件の指定なし")
+            out.extend((key, _verdict_value(k, v)) for k, v in x.pairs if k in ("pass", "verdict"))
+            for _, v in x.pairs:
+                walk(v)
+    for obj in json_objects(text, _Pairs):
+        walk(obj)
+    return out
+
+
+def contradictions(text, ctx):
+    """応答の中の、構造上の矛盾。同じ条件に違う値の判定がある（asked＝True）か、尋ねていない条件に不合格の判定がある（asked＝False）。"""
+    own = {c["id"] for c in ctx["item"]["criteria"]}
+    glob = {(g["id"], c["id"]) for g in ctx["global"] for c in g["criteria"]}
+    got = {}
+    for key, v in _verdicts(text):
+        if key not in glob and key[0] is not None and key[1] in own:      # 尋ねていない全体条件の欄に書いた、この仕事の条件への判定
+            if v == "対象外":                                             # 全体条件としては対象外、の意味。仕事の条件への判定ではない
+                continue
+            key = (None, key[1])
+        if v not in got.setdefault(key, []):
+            got[key].append(v)
+    out = []
+    for (item, crit), values in got.items():
+        asked = (item, crit) in glob or (item is None and crit in own)
+        if (len(values) > 1) if asked else ("不合格" in values):
+            out.append({"item": item, "criterion": crit, "values": values, "asked": asked})
+    return out
+
+
+def contradiction_text(ind):
+    """独立した確認の結果に、判定の食い違いがあれば、その説明。なければ空文字。"""
+    return "、".join((c["criterion"] if c["item"] is None else f"{c['item']}/{c['criterion']}")
+                     + ("（" + "・".join(c["values"]) + "の、食い違う判定がある）" if c["asked"] else "（尋ねていない条件に、不合格の判定がある）")
+                     for c in (ind or {}).get("contradictions") or [])
+
+
+def read_verification(text, ctx, claims):
+    """独立した確認の応答を読む。合格にするのは、理由つきの合格の判定があり、応答の中に食い違う判定がない条件だけ。"""
+    try:
+        obj = extract_json(text)
+        rs = {str(x.get("id")): x for x in obj.get("results", []) if isinstance(x, dict)}
+        gs = {(str(x.get("item")), str(x.get("criterion"))): x for x in obj.get("global", []) if isinstance(x, dict)}
+    except (ValueError, TypeError):          # JSON がない、results・global が並びでない（null など）：判定なし
+        rs, gs = {}, {}
+    bad = contradictions(text, ctx)
+    clash = {(c["item"], c["criterion"]) for c in bad}
+    good = lambda x: bool(x) and x.get("pass") is True and str(x.get("reason", "")).strip()
+    vd = lambda x: x.get("verdict") if isinstance(x, dict) and str(x.get("reason", "")).strip() else None
+    review, g_unmet = [], []
+    for g in ctx["global"]:
+        for c in g["criteria"]:
+            v = vd(gs.get((g["id"], c["id"])))
+            review.append({"item": g["id"], "criterion": c["id"], "executor": claims.get((g["id"], c["id"])), "verifier": v,
+                           "reason": str(gs.get((g["id"], c["id"]), {}).get("reason", ""))[:200]})
+            if v not in ("met", "not_applicable") or (g["id"], c["id"]) in clash:     # 適用されるのに満たしていない／判定がない／食い違っている
+                g_unmet.append([g["id"], c["id"]])
+    unmet = [c["id"] for c in ctx["item"]["criteria"] if not good(rs.get(c["id"])) or (None, c["id"]) in clash]
+    for c in bad:
+        if not c["asked"]:         # 尋ねていない条件への不合格も、満たしていない側に入れる（使う側は、この 2 つの一覧が空のときだけ合格にする）
+            unmet.append(c["criterion"]) if c["item"] is None else g_unmet.append([c["item"], c["criterion"]])
+    return {"unmet": unmet, "global_unmet": g_unmet, "global_review": review, "reasons": {k: str(v.get("reason", ""))[:200] for k, v in rs.items()},
+            **({"contradictions": bad} if bad else {})}
 
 
 # ---------------------------------------------------------------- 実行の記録
@@ -467,29 +556,10 @@ class Runner(Organizer):
 
     def ai_verify(self, ctx, deliverable, claims):
         """独立した AI の確認を1回行い、結果を返す（作り手の根拠は渡さない）。claims は実行担当の全体条件の判断（記録の比較用だけ。AI には渡さない）。"""
-        if True:
-            r = self.call("verify", verify_prompt(ctx, deliverable), {"item": ctx["item"]["id"], "ctx": ctx})
-            if r.status != "ok":
-                raise ResponseFailure(r.status)
-            try:
-                obj = extract_json(r.text)
-                rs = {str(x.get("id")): x for x in obj.get("results", []) if isinstance(x, dict)}
-                gs = {(str(x.get("item")), str(x.get("criterion"))): x for x in obj.get("global", []) if isinstance(x, dict)}
-            except (ValueError, AttributeError):
-                rs, gs = {}, {}
-            good = lambda x: bool(x) and x.get("pass") is True and str(x.get("reason", "")).strip()
-            vd = lambda x: x.get("verdict") if isinstance(x, dict) and str(x.get("reason", "")).strip() else None
-            review, g_unmet = [], []
-            for g in ctx["global"]:
-                for c in g["criteria"]:
-                    v = vd(gs.get((g["id"], c["id"])))
-                    review.append({"item": g["id"], "criterion": c["id"], "executor": claims.get((g["id"], c["id"])), "verifier": v,
-                                   "reason": str(gs.get((g["id"], c["id"]), {}).get("reason", ""))[:200]})
-                    if v not in ("met", "not_applicable"):     # 適用されるのに満たしていない／判定がない
-                        g_unmet.append([g["id"], c["id"]])
-            return {"unmet": [c["id"] for c in ctx["item"]["criteria"] if not good(rs.get(c["id"]))],
-                    "global_unmet": g_unmet, "global_review": review,
-                    "reasons": {k: str(v.get("reason", ""))[:200] for k, v in rs.items()}}
+        r = self.call("verify", verify_prompt(ctx, deliverable), {"item": ctx["item"]["id"], "ctx": ctx})
+        if r.status != "ok":
+            raise ResponseFailure(r.status)
+        return read_verification(r.text, ctx, claims)
 
     def _independent(self, it, ctx, rec, ver):
         """独立した AI の確認（作り手の根拠は渡さない）。AI の判定であり、人が内容を確かめたことではない。"""
@@ -525,17 +595,21 @@ class Runner(Organizer):
         if ver.get("independent") == "fail":       # 独立した確認を行い、確認 AI が不合格にした（作り手の AI は、満たしたと申告していた）
             ind = ind or {}
             why = {str(k): str(v).strip() for k, v in (ind.get("reasons") or {}).items()}
-            if ver["unmet"]:
+            clash = {(c["item"], c["criterion"]) for c in ind.get("contradictions") or []}
+            unmet, g_unmet = [u for u in ver["unmet"] if (None, u) not in clash], [(a, b) for a, b in ver["global_unmet"] if (a, b) not in clash]
+            if clash:
+                parts.append("独立した AI の確認を行いましたが、確認 AI の応答の中で判定が食い違っているため、合格として扱っていません: " + contradiction_text(ind))
+            if unmet:
                 parts.append("独立した AI の確認を行い、確認 AI が、満たしていると確かめられないと判定した完了条件: "
-                             + ", ".join(f"{u}（確認 AI の理由：{why[u]}）" if why.get(u) else f"{u}（確認 AI は、合格の判定と理由を示しませんでした）" for u in ver["unmet"]))
-            if ver["global_unmet"]:
+                             + ", ".join(f"{u}（確認 AI の理由：{why[u]}）" if why.get(u) else f"{u}（確認 AI は、合格の判定と理由を示しませんでした）" for u in unmet))
+            if g_unmet:
                 g = {(str(x.get("item")), str(x.get("criterion"))): x for x in ind.get("global_review") or [] if isinstance(x, dict)}
 
                 def one(a, b):
                     x = g.get((str(a), str(b))) or {}
                     r = str(x.get("reason", "")).strip()
                     return f"{a}/{b}（確認 AI の理由：{r}）" if x.get("verifier") and r else f"{a}/{b}（確認 AI は、判定と理由を示しませんでした）"
-                parts.append("確認 AI が、満たしていると判定しなかった製品全体の条件: " + ", ".join(one(a, b) for a, b in ver["global_unmet"]))
+                parts.append("確認 AI が、満たしていると判定しなかった製品全体の条件: " + ", ".join(one(a, b) for a, b in g_unmet))
             parts.append("作り手の AI は、満たした（実装した）と自己申告していました（その説明は、確認 AI には渡していません）")
             return " ／ ".join(parts)
         if ver["unmet"]:

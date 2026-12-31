@@ -2,7 +2,7 @@
 
 2026-12-18。ブランチ `feature/parallel-foundation`（起点 `feature/review-exceptions` b61b86f。review-exceptions の成果を含み、並列実行の改修はこのブランチだけにある）。人間の方針（2026-12-18）による。**実 AI の試験・本体データの変更・main へのマージ・push は行っていない。** 設計は [同じデータ環境の中での並列実行の設計案](../design/SAME_DATA_PARALLEL.md)、採否の根拠は [設計判断](../DECISIONS.md#parallel-foundation)。
 
-> **いまの状態（2026-12-26）**：main に統合済み（2026-12-26、dcbc3be）。実 AI の試験 B の中で動いた（2026-12-18）。正式採用の宣言は、まだ。本文は、作成したときの記録のまま。[統合の結果](MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)
+> **いまの状態（2026-12-31）**：main に統合済み（2026-12-26、dcbc3be）。実 AI の試験 B の中で動いた（2026-12-18）。2026-12-31 に正式採用。本文は、作成したときの記録のまま。[統合の結果](MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)
 
 区別：**確定**＝人間の方針／**設計案**＝開発 AI が技術的な判断で選んで実装したこと（正式採用は未）／**未検証**／**未決**。
 

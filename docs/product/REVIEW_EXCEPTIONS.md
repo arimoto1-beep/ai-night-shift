@@ -2,7 +2,7 @@
 
 2026-12-18。人間の方針 [EXC-01〜07](../REQUIREMENTS_ADDENDUM.md#review-exceptions) を、ブランチ `feature/review-exceptions`（起点 `feature/review-assist` bc5f168）で設計・試作し、Fake によるシステム試験と全回帰試験まで行った。**実 AI の試験・本体データの変更・main へのマージ・push・正式採用は行っていない。** 背景の調査は [人間の作業時間の最小化](../design/HUMAN_TIME_MINIMIZATION.md)、採否の根拠は [設計判断](../DECISIONS.md#review-exceptions)。
 
-> **いまの状態（2026-12-26）**：main に統合済み（2026-12-26、dcbc3be）。実 AI の試験 A に合格（2026-12-18）。外部 AI の書式の試験 C は未実施（既知の制約）。正式採用の宣言は、まだ。本文は、作成したときの記録のまま。[統合の結果](MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)
+> **いまの状態（2026-12-31）**：main に統合済み（2026-12-26、dcbc3be）。実 AI の試験 A に合格（2026-12-18）。外部 AI の書式の試験 C は未実施（既知の制約）。2026-12-31 に正式採用。本文は、作成したときの記録のまま。[統合の結果](MAIN_INTEGRATION_READINESS_20261225.md#integrated-20261226)
 
 区別：**確定**＝人間の方針で決まったこと／**設計案**＝開発 AI が技術的な判断で選び、試作したこと（正式採用は未）／**未検証**＝実 AI・実際の外部 AI の報告書で確かめていないこと／**未決**＝人間の判断が要ること（§7）。
 
